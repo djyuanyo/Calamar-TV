@@ -1,6 +1,6 @@
 {
  "source": "TDTChannels · https://github.com/LaQuay/TDTChannels",
- "updated_at": 1795768835578,
+ "updated_at": 1795896601579,
  "channels": [
   {
    "id": "la-1",
@@ -98,13 +98,39 @@
    "geo": true
   },
   {
-   "id": "dmax",
-   "name": "DMAX",
+   "id": "bom-cine",
+   "name": "BOM Cine",
    "group": "Generalistas",
    "region": "",
-   "logo": "https://graph.facebook.com/DMAXes/picture?width=200&height=200",
-   "web": "https://dmax.marca.com/en-directo",
-   "streams": [],
+   "logo": "https://pbs.twimg.com/profile_images/1450728866377568257/B8HFyLJe_200x200.jpg",
+   "web": "https://www.squirrelplus.com/videos/428852-bom-cine",
+   "streams": [
+    "https://squirrel.cdn.plenitas.pro/bomcine/hls/master.m3u8"
+   ],
+   "geo": false
+  },
+  {
+   "id": "squirrel",
+   "name": "Squirrel",
+   "group": "Generalistas",
+   "region": "",
+   "logo": "https://pbs.twimg.com/profile_images/1868605710218514432/98bLWAHa_200x200.jpg",
+   "web": "https://www.squirrelplus.com/videos/428849-squirrel",
+   "streams": [
+    "https://squirrel.cdn.plenitas.pro/squirrel-es/hls/master.m3u8"
+   ],
+   "geo": false
+  },
+  {
+   "id": "squirrel2",
+   "name": "Squirrel2",
+   "group": "Generalistas",
+   "region": "",
+   "logo": "https://pbs.twimg.com/profile_images/2007038154994294784/NqJe7hvI_200x200.jpg",
+   "web": "https://www.squirrelplus.com/videos/428850-squirreldos",
+   "streams": [
+    "https://squirrel.cdn.plenitas.pro/squirreldos/hls/master.m3u8"
+   ],
    "geo": false
   },
   {
@@ -133,58 +159,12 @@
    "geo": false
   },
   {
-   "id": "veo7",
-   "name": "VEO7",
+   "id": "dmax",
+   "name": "DMAX",
    "group": "Generalistas",
    "region": "",
-   "logo": "https://pbs.twimg.com/profile_images/2116100919091757056/FQIr-1ei_200x200.jpg",
-   "web": "https://www.veo7.com",
-   "streams": [],
-   "geo": false
-  },
-  {
-   "id": "squirrel",
-   "name": "Squirrel",
-   "group": "Generalistas",
-   "region": "",
-   "logo": "https://pbs.twimg.com/profile_images/1868605710218514432/98bLWAHa_200x200.jpg",
-   "web": "https://www.squirrelplus.com/videos/428849-squirrel",
-   "streams": [
-    "https://squirrel.cdn.plenitas.pro/squirrel-es/hls/master.m3u8"
-   ],
-   "geo": false
-  },
-  {
-   "id": "squirrel2",
-   "name": "Squirrel2",
-   "group": "Generalistas",
-   "region": "",
-   "logo": "https://pbs.twimg.com/profile_images/2007038154994294784/NqJe7hvI_200x200.jpg",
-   "web": "https://www.squirrelplus.com/videos/428850-squirreldos",
-   "streams": [
-    "https://squirrel.cdn.plenitas.pro/squirreldos/hls/master.m3u8"
-   ],
-   "geo": false
-  },
-  {
-   "id": "bom-cine",
-   "name": "BOM Cine",
-   "group": "Generalistas",
-   "region": "",
-   "logo": "https://pbs.twimg.com/profile_images/1450728866377568257/B8HFyLJe_200x200.jpg",
-   "web": "https://www.squirrelplus.com/videos/428852-bom-cine",
-   "streams": [
-    "https://squirrel.cdn.plenitas.pro/bomcine/hls/master.m3u8"
-   ],
-   "geo": false
-  },
-  {
-   "id": "ten",
-   "name": "Ten",
-   "group": "Generalistas",
-   "region": "",
-   "logo": "https://graph.facebook.com/televisionten/picture?width=200&height=200",
-   "web": "https://tentv.es",
+   "logo": "https://graph.facebook.com/DMAXes/picture?width=200&height=200",
+   "web": "https://dmax.marca.com/en-directo",
    "streams": [],
    "geo": false
   },
@@ -195,6 +175,26 @@
    "region": "",
    "logo": "https://graph.facebook.com/DKissTV/picture?width=200&height=200",
    "web": "https://www.dkiss.es",
+   "streams": [],
+   "geo": false
+  },
+  {
+   "id": "veo7",
+   "name": "VEO7",
+   "group": "Generalistas",
+   "region": "",
+   "logo": "https://pbs.twimg.com/profile_images/2116100919091757056/FQIr-1ei_200x200.jpg",
+   "web": "https://www.veo7.com",
+   "streams": [],
+   "geo": false
+  },
+  {
+   "id": "ten",
+   "name": "Ten",
+   "group": "Generalistas",
+   "region": "",
+   "logo": "https://graph.facebook.com/televisionten/picture?width=200&height=200",
+   "web": "https://tentv.es",
    "streams": [],
    "geo": false
   },
@@ -233,7 +233,7 @@
    "logo": "https://graph.facebook.com/es.euronews/picture?width=200&height=200",
    "web": "https://es.euronews.com/live",
    "streams": [
-    "https://euronews-live-spa-es.fast.rakuten.tv/v1/master/0547f18649bd788bec7b67b746e47670f558b6b2/production-LiveChannel-6571/bitok/eyJzdGlkIjoiMDA0YjY0NTMtYjY2MC00ZTZkLTlkNzEtMTk3YTM3ZDZhZWIxIiwibWt0IjoiZXMiLCJjaCI6NjU3MSwicHRmIjoxfQ==/26034/euronews-es.m3u8"
+    "https://69c8e7fb.wurl.com/master/f36d25e7e52f1ba8d7e56eb859c636563214f541/WGlhb21pLWV1X0V1cm9uZXdzU3BhbmlzaF9ITFM/playlist.m3u8"
    ],
    "geo": false
   },
@@ -1673,7 +1673,7 @@
    "name": "PTV Linares",
    "group": "Autonómicos",
    "region": "Andalucía",
-   "logo": "https://graph.facebook.com/tvlinares/picture?width=200&height=200",
+   "logo": "https://pbs.twimg.com/profile_images/2116898081459359744/IieY_bsb_200x200.jpg",
    "web": "https://www.ptvtelecom.com/canales/linares.html",
    "streams": [
     "https://streamer.zapitv.com/ptv-linarez/index.m3u8"
@@ -3107,7 +3107,7 @@
    "group": "Autonómicos",
    "region": "Cataluña",
    "logo": "https://graph.facebook.com/canalterrassa/picture?width=200&height=200",
-   "web": "https://terrassadigital.cat/directe/",
+   "web": "https://canalterrassa.cat/directe/",
    "streams": [
     "https://ingest2-video.streaming-pro.com/canalterrassa/stream/playlist.m3u8"
    ],
@@ -3308,7 +3308,7 @@
   },
   {
    "id": "canal-taronja-osona-i-moianes",
-   "name": "Canal Taronja Osona i Moianés",
+   "name": "Canal Taronja Osona i Moianès",
    "group": "Autonómicos",
    "region": "Cataluña",
    "logo": "https://graph.facebook.com/TaronjaTV/picture?width=200&height=200",
@@ -5333,7 +5333,7 @@
    "group": "Música",
    "region": "",
    "logo": "https://yt3.ggpht.com/NRCQpVxbetuJyjtPjotQ4H7rq3nfFm0J2VEc2aBs7XQV7-lBFqZMfu2tGZNGOfl7TPPdQjCMxQ=s200",
-   "web": "https://ok.ru/videoembed/230273326594?nochat=1&autoplay=1",
+   "web": "https://ru.tv/watch/online",
    "streams": [],
    "geo": false
   },
