@@ -6,6 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createIptvHls, createPressureGate } from '../hosting/iptv-vps/hls.mjs';
 import { openUpstream } from '../hosting/iptv-vps/upstream.mjs';
 import { iptvOverflow } from '../web/iptv-vps.js';
@@ -35,6 +36,45 @@ test('only a configured hosting decision becomes a local MPEG-TS playback addres
 
 test('the provider connection rejects private destinations', async () => {
   await assert.rejects(openUpstream('http://127.0.0.1:8080/test', AbortSignal.timeout(1000)), /dirección pública/);
+});
+
+test('reconnecting the provider keeps the sequence numbers of segments already in the HLS playlist', { timeout: 15000 }, async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'calamar-iptv-reconnect-'));
+  const key = 'a'.repeat(32);
+  let service;
+  try {
+    const sample = execFileSync('/usr/bin/ffmpeg', ['-nostdin', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', 'testsrc2=size=160x90:rate=25', '-t', '7', '-c:v', 'libx264', '-g', '50',
+      '-f', 'mpegts', 'pipe:1']);
+    service = await createIptvHls({ root: temp, channels: { [key]: 'test' },
+      input: async () => Readable.from([sample]) });
+    const { server } = service;
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const url = `http://127.0.0.1:${server.address().port}/iptv-hls/${key}/index.m3u8`;
+    async function readPlaylist() {
+      const response = await fetch(url);
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      const first = Number(text.match(/^#EXT-X-MEDIA-SEQUENCE:(\d+)$/m)[1]);
+      const segments = [...text.matchAll(/^seg(\d+)\.ts$/gm)].map(match => Number(match[1]));
+      return { first, segments };
+    }
+    const initial = await readPlaylist();
+    assert.equal(initial.first, initial.segments[0]);
+    const deadline = Date.now() + 6000;
+    let renewed;
+    do {
+      await delay(200);
+      renewed = await readPlaylist();
+    } while (renewed.segments.at(-1) < initial.first + 4 && Date.now() < deadline);
+    assert(renewed.segments.at(-1) >= initial.first + 4, 'the provider must reconnect');
+    assert(renewed.segments.includes(initial.segments.at(-1)), 'the previous segment must still be in the window');
+    assert.deepEqual(renewed.segments, renewed.segments.map((_, index) => renewed.first + index));
+  } finally {
+    if (service) await service.close();
+    await rm(temp, { recursive: true, force: true });
+  }
 });
 
 test('three HLS channels play concurrently and viewers of the same channel share its input', { timeout: 15000 }, async () => {

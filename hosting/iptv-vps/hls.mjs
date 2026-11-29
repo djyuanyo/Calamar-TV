@@ -131,7 +131,7 @@ export async function createIptvHls({ channels, root, register, input = openUpst
   }
   const running = new Map();
 
-  async function packageStream({ dir, source, stop }) {
+  async function packageStream({ dir, source, stop, startNumber }) {
     await mkdir(dir, { recursive: true, mode: 0o750 });
     const stream = await input(source, stop.signal);
     try {
@@ -148,7 +148,8 @@ export async function createIptvHls({ channels, root, register, input = openUpst
         '-threads', '1', '-f', 'mpegts', '-protocol_whitelist', 'pipe', '-i', 'pipe:0',
         '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', ...video, ...audio,
         '-f', 'hls', '-hls_time', '2', '-hls_list_size', '8', '-hls_delete_threshold', '4',
-        '-hls_start_number_source', 'epoch', '-hls_flags', 'delete_segments+temp_file+omit_endlist+append_list+independent_segments',
+        // A new epoch on reconnect would renumber the segments already in the playlist.
+        '-start_number', String(startNumber), '-hls_flags', 'delete_segments+temp_file+omit_endlist+append_list+independent_segments',
         '-hls_segment_filename', 'seg%d.ts', 'index.m3u8',
       ], { cwd: dir, signal: stop.signal, killSignal: 'SIGKILL', stdio: ['pipe', 'ignore', 'ignore'] });
       const closed = new Promise(resolve => { child.on('error', () => {}); child.once('close', resolve); });
@@ -218,7 +219,9 @@ export async function createIptvHls({ channels, root, register, input = openUpst
     let session = running.get(key);
     if (!session) {
       if (!manifest) return reply(res, 404);
-      session = { dir: join(root, key), source: channels[key], stop: new AbortController(), used: Date.now() };
+      const now = Date.now();
+      session = { dir: join(root, key), source: channels[key], stop: new AbortController(),
+        used: now, startNumber: Math.floor(now / 1000) };
       running.set(key, session);
       run(session);
     }
