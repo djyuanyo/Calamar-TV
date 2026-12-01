@@ -247,7 +247,11 @@ service cloud.firestore {
       allow read: if administrator();
       allow create: if request.auth != null && canReportChannel()
         && id.matches('^[A-Za-z0-9]{20}$')
-        && request.resource.data.keys().hasOnly(['target', 'title', 'device', 'createdAt', 'readAt'])
+        && request.resource.data.keys().hasOnly(['target', 'title', 'device', 'createdAt', 'readAt', 'reporterUid', 'reporterEmail'])
+        && (request.resource.data.keys().hasAny(['reporterUid', 'reporterEmail'])
+          ? request.resource.data.reporterUid == request.auth.uid
+            && request.resource.data.reporterEmail == request.auth.token.email
+          : true)
         && request.resource.data.target is string
         && request.resource.data.target.matches('^[ce]:[A-Za-z0-9_-]{1,200}$')
         && request.resource.data.title is string
@@ -255,10 +259,32 @@ service cloud.firestore {
         && request.resource.data.device in ['web', 'android', 'tv']
         && request.resource.data.createdAt == request.time
         && request.resource.data.readAt == null;
-      allow update: if administrator() && resource.data.readAt == null
+      allow update: if administrator() && (
+        (resource.data.readAt == null
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
+          && request.resource.data.readAt == request.time)
+        || (!('correctedAt' in resource.data)
+          && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt', 'correctedAt'])
+          && request.resource.data.correctedAt == request.time
+          && request.resource.data.readAt == (resource.data.readAt == null ? request.time : resource.data.readAt)
+          && (!('reporterUid' in resource.data)
+            || getAfter(/databases/$(database)/documents/calamarUsers/$(resource.data.reporterUid)/channelCorrections/$(id)).data.correctedAt == request.time))
+      );
+      allow delete: if false;
+    }
+    match /calamarUsers/{uid}/channelCorrections/{id} {
+      allow get, list: if viewer(uid);
+      allow create: if administrator() && validChannelCorrection(uid, id);
+      allow update: if viewer(uid) && resource.data.readAt == null
         && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['readAt'])
         && request.resource.data.readAt == request.time;
-      allow delete: if false;
+    }
+    function validChannelCorrection(uid, id) {
+      let report = getAfter(/databases/$(database)/documents/calamarChannelReports/$(id)).data;
+      let notice = request.resource.data;
+      return report.reporterUid == uid && report.correctedAt == request.time
+        && notice.keys().hasOnly(['title', 'correctedAt', 'readAt'])
+        && notice.title == report.title && notice.correctedAt == request.time && notice.readAt == null;
     }
     match /{document=**} {
       allow read, write: if false;

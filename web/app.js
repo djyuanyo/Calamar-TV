@@ -17,7 +17,7 @@ import { findBySlug, leagueSlugs, leagueEvents, merge, byChannelName, setLogoCop
 import { eventPath, eventShareLink, channelShareLink, leagueShareLink, liveShareLink, EVENT_STATES } from './sports.js';
 import { initControls, icon } from './player-controls.js';
 import { mountTs, videoFailure } from './ts-player.js';
-import { offerChannelReport } from './channel-reports.js';
+import { offerChannelReport, channelCorrectionNotice } from './channel-reports.js';
 import { findIptvOriginal, iptvHlsKey, iptvPilotCdn, iptvOverflow } from './iptv-vps.js';
 import { autoplay, soundChosen } from './autoplay.js';
 import { watchPlaybackStall } from './playback-stall.js';
@@ -43,12 +43,14 @@ let firebase = null;
 // True while the administrator is signed in on this browser (see the library section below).
 let libraryAdmin = false;
 const shared = () => (firebase ||= import('./firebase.js'));
+const showChannelCorrections = channelCorrectionNotice(el, shared);
 let accessReturnHash = null;
 let admissionSignature = '';
 const webAccess = createWebAccess(shared, admission => {
   const signature = JSON.stringify([admission.decision, admission.user?.uid || null, admission.administrator === true]);
   if (signature === admissionSignature) return;
   admissionSignature = signature;
+  showChannelCorrections(admission.decision === 'allowed' && !admission.user?.isAnonymous ? admission.user?.uid || null : null);
   if (typeof route === 'function') route();
 });
 let sharedValue = null;

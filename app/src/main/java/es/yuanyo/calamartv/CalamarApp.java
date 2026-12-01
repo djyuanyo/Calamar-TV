@@ -9,5 +9,6 @@ public final class CalamarApp extends Application {
     super.onCreate();
     updates = new AppUpdater(this);
     registerActivityLifecycleCallbacks(updates);
+    registerActivityLifecycleCallbacks(new ChannelReports.CorrectionNotices());
   }
 }

@@ -28,3 +28,37 @@ export function offerChannelReport(el, player, channel, submit) {
   const button = el('button', { type: 'button', class: 'ghost', onclick: open }, 'Avisar al administrador');
   return { button, open, close: () => { dialog.remove(); button.remove(); } };
 }
+
+export function channelCorrectionNotice(el, load) {
+  let account = null, stop = null, banner = null;
+  return uid => {
+    if (uid === account) return;
+    account = uid;
+    stop?.();
+    stop = null;
+    banner?.remove();
+    banner = null;
+    if (!uid) return;
+    load().then(service => {
+      if (account !== uid || !service.watchChannelCorrection) return;
+      stop = service.watchChannelCorrection(uid, notice => {
+        if (account !== uid) return;
+        banner?.remove();
+        banner = null;
+        if (!notice) return;
+        const status = el('p', { class: 'note', role: 'status' });
+        const acknowledge = el('button', { class: 'ghost', type: 'button', onclick: async () => {
+          acknowledge.disabled = true;
+          try { await service.acknowledgeChannelCorrection(uid, notice.id); }
+          catch {
+            acknowledge.disabled = false;
+            status.textContent = 'No se pudo cerrar el aviso. Vuelve a intentarlo.';
+          }
+        } }, 'Entendido');
+        banner = el('aside', { class: 'channel-correction', 'aria-label': 'Notificación de Calamar TV' },
+          el('p', { role: 'status' }, `La señal de «${notice.title}» ya está disponible.`), acknowledge, status);
+        document.body.append(banner);
+      }, () => {});
+    }).catch(() => {});
+  };
+}
