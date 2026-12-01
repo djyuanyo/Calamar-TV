@@ -33,7 +33,10 @@ Carpetas: las categorías de los canales, «Eventos En Directo», «Películas»
 - Enlace normal (M3U): cada entrada indica si es un directo, una película o un capítulo.
   Los capítulos llevan serie, temporada y número («Serie S01E01 - título»). Los documentales
   individuales se etiquetan como películas y los documentales por capítulos, como series.
-  Cada reproductor decide qué etiquetas lee y en qué sección muestra cada título.
+  Los episodios comparten una categoría por título (por ejemplo, «Series · Nombre de la serie»),
+  con la portada y los números de temporada y capítulo. Cada reproductor decide cómo presenta
+  los grupos M3U. Para actualizar una instalación existente, sustituye calamar-iptv.php en
+  public_html y recarga la lista en tu reproductor. El enlace y las credenciales se conservan.
 - Formato WisePlay (el enlace corto, o &formato=wiseplay): dentro de «Series» una carpeta por serie
   con su portada y, dentro, «Capítulo 1», «Capítulo 2»… (con varias temporadas, una carpeta por
   temporada). Igual en «Documentales». Los canales van todos dentro de la carpeta «Canales», cada
@@ -67,6 +70,8 @@ Los vídeos bajo demanda que dependen del conector de Drive, Vidara o LuluStream
 usando ese conector. El endpoint IPTV solo redirige: no descarga ni convierte el vídeo.
 
 Las listas personales registran la apertura antes de redirigir al reproductor a la señal.
+En M3U, los canales TDT con HLS HTTPS usan su URL pública directamente. Como la app los
+abre sin pasar por el hosting, esas aperturas nuevas no se registran en Calamar TV.
 Las aperturas se ven en las visitas, en el desglose por usuario del contenido y en su historial
 como «App IPTV · apertura» (hasta 2.000 por cuenta). La app externa no confirma que reprodujo
 ni comunica la duración o el cierre. Estas aperturas no aparecen en el contador de En vivo ahora.
