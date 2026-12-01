@@ -551,6 +551,7 @@ export async function sendChannelReport(channel) {
   }
   await setDoc(doc(channelReports), {
     target: `${channel.event ? 'e' : 'c'}:${channel.eventId || channel.id}`,
+    reporterUid: user.uid, reporterEmail: user.email,
     title: channel.name.slice(0, 250), device: 'web', createdAt: serverTimestamp(), readAt: null,
   });
 }
@@ -562,3 +563,24 @@ export const watchChannelReports = (size, next, failed) =>
     snapshot => next(snapshot.docs.map(item => ({ ...item.data(), id: item.id }))), failed);
 export const markChannelReportRead = id =>
   updateDoc(doc(channelReports, id), { readAt: serverTimestamp() });
+
+const channelCorrections = uid => collection(db, USERS_PATH, uid, 'channelCorrections');
+export function correctChannelReport(id) {
+  requireAdministrator();
+  const ref = doc(channelReports, id);
+  return runTransaction(db, async transaction => {
+    const report = (await transaction.get(ref)).data();
+    if (!report || report.correctedAt) return;
+    transaction.update(ref, { correctedAt: serverTimestamp(), ...(report.readAt ? {} : { readAt: serverTimestamp() }) });
+    if (report.reporterUid) transaction.set(doc(channelCorrections(report.reporterUid), id), {
+      title: report.title, correctedAt: serverTimestamp(), readAt: null,
+    });
+  });
+}
+export const watchChannelCorrection = (uid, next, failed) =>
+  onSnapshot(query(channelCorrections(uid), where('readAt', '==', null), limit(1)), snapshot => {
+    const notice = snapshot.docs[0];
+    next(notice ? { id: notice.id, title: notice.data().title } : null);
+  }, failed);
+export const acknowledgeChannelCorrection = (uid, id) =>
+  updateDoc(doc(channelCorrections(uid), id), { readAt: serverTimestamp() });

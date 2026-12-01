@@ -7,10 +7,16 @@ export function notificationsPanel(el, service) {
   const status = el('p', { class: 'note', role: 'status' }, 'Cargando notificaciones…');
   const more = el('button', { type: 'button', class: 'ghost', hidden: true }, 'Ver más');
   const panel = el('section', {}, el('h2', {}, 'Notificaciones'), status, rows, more);
-  const read = async (report, button) => {
-    button.disabled = true;
-    try { await service.markChannelReportRead(report.id); }
-    catch { status.textContent = 'No se pudo marcar el aviso como leído.'; button.disabled = false; }
+  const act = async (report, button, correct) => {
+    const actions = [...button.parentElement.querySelectorAll('button')];
+    actions.forEach(action => { action.disabled = true; });
+    try {
+      if (correct) await service.correctChannelReport(report.id);
+      else await service.markChannelReportRead(report.id);
+    } catch {
+      status.textContent = correct ? 'No se pudo marcar el aviso como corregido.' : 'No se pudo marcar el aviso como leído.';
+      actions.forEach(action => { action.disabled = false; });
+    }
   };
   let size = 30;
   const load = () => {
@@ -20,8 +26,12 @@ export function notificationsPanel(el, service) {
         const when = report.createdAt?.toDate();
         return el('article', { class: 'report-row' },
           el('div', {}, el('strong', {}, report.title),
-            el('p', { class: 'note' }, [report.target.startsWith('e:') ? 'Evento' : 'Canal', devices[report.device], when && dates.format(when)].filter(Boolean).join(' · '))),
-          report.readAt ? null : el('button', { type: 'button', class: 'ghost', onclick: event => read(report, event.currentTarget) }, 'Marcar como leída'));
+            el('p', { class: 'note' }, [report.target.startsWith('e:') ? 'Evento' : 'Canal', devices[report.device], when && dates.format(when)].filter(Boolean).join(' · ')),
+            el('p', { class: 'note' }, report.reporterEmail ? `Enviado por ${report.reporterEmail}` : 'Usuario sin identificar'),
+            report.correctedAt ? el('p', { class: 'note' }, report.reporterUid ? 'Corregido · Aviso enviado' : 'Corregido') : null),
+          el('div', { class: 'actions' },
+            report.readAt ? null : el('button', { type: 'button', class: 'ghost', onclick: event => act(report, event.currentTarget, false) }, 'Marcar como leída'),
+            report.correctedAt ? null : el('button', { type: 'button', class: 'ghost', onclick: event => act(report, event.currentTarget, true) }, 'Marcar como corregido')));
       }));
       status.textContent = reports.length ? '' : 'Todavía no hay avisos de reproducción.';
       more.hidden = reports.length < size;

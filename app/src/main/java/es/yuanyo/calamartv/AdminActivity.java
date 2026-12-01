@@ -965,6 +965,14 @@ public class AdminActivity extends Activity {
             String when = date == null ? "" : " · " + java.text.DateFormat.getDateTimeInstance(
                 java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(date);
             items.addView(label(report.getString("title") + "\n" + (target != null && target.startsWith("e:") ? "Evento" : "Canal") + " · " + platform + when, 16));
+            String reporter = report.getString("reporterEmail");
+            items.addView(label(reporter == null ? "Usuario sin identificar" : "Enviado por " + reporter, 15));
+            if (report.get("correctedAt") != null) {
+              items.addView(label(reporter == null ? "Corregido" : "Corregido · Aviso enviado", 15));
+            } else {
+              addButton("Marcar como corregido", () -> ChannelReports.correct(report).addOnFailureListener(
+                  error -> message.setText("No se pudo marcar el aviso como corregido.")));
+            }
             if (report.get("readAt") == null) {
               addButton("Marcar como leída", () -> ChannelReports.markRead(report).addOnFailureListener(
                   error -> message.setText("No se pudo marcar el aviso como leído.")));
