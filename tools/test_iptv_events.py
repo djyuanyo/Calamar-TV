@@ -3,6 +3,7 @@ import json
 import pathlib
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 
@@ -16,6 +17,10 @@ $channels = iptvChannels($folders, $input['catalog'], $input['tdt'], $input['ori
 $events = iptvLiveEvents($input['catalog'], $channels, strtotime($input['now']), $input['originals']);
 iptvAddLiveFolder($folders, $events, $input['covers']);
 iptvLibrary($folders, function ($path) use ($input) { return $input['library'][$path] ?? null; });
+if (!empty($input['tracking'])) {
+    putenv('CALAMAR_IPTV_STATE=' . $input['tracking']);
+    iptvTrackedFolders($folders, 'testlist1234');
+}
 if (!empty($input['xtream'])) {
     $catalog = iptvXcCatalog($folders);
     $series = iptvXcRows($catalog, 'series');
@@ -29,11 +34,11 @@ if (!empty($input['xtream'])) {
 
 @unittest.skipUnless(shutil.which('php'), 'PHP CLI is required')
 class IptvEventsTest(unittest.TestCase):
-    def render(self, catalog, tdt=None, covers=None, library=None, xtream=False, originals=None):
+    def render(self, catalog, tdt=None, covers=None, library=None, xtream=False, originals=None, tracking=None):
         result = subprocess.run(['php', '-r', PHP], cwd=ROOT, check=True, capture_output=True, text=True,
                                 input=json.dumps({'catalog': catalog, 'tdt': tdt or {}, 'covers': covers or {},
                                                   'now': '2026-11-21T23:30:00Z', 'library': library or {},
-                                                  'xtream': xtream, 'originals': originals or {}}))
+                                                  'xtream': xtream, 'originals': originals or {}, 'tracking': tracking}))
         self.assertEqual(result.stderr, '')
         return json.loads(result.stdout)
 
@@ -131,14 +136,18 @@ class IptvEventsTest(unittest.TestCase):
         library = {
             'calamarLibrary/index': {'sections': {'movies': 1, 'series': 1, 'documentaries': 1}},
             'calamarLibrary/movies-0': {'items': [{'title': 'Una película', 'url': base + 'movie.m3u8'}]},
-            'calamarLibrary/series-0': {'items': [{'id': 'serie42', 'title': 'Una serie', 'episodes': [
+            'calamarLibrary/series-0': {'items': [{'id': 'serie42', 'title': 'Una serie',
+                                                             'tmdb': {'poster': base + 'serie.jpg'}, 'episodes': [
                 {'season': 2, 'episode': 1, 'url': base + 'episode2.m3u8'},
                 {'season': 1, 'episode': 3, 'name': 'Piloto', 'url': base + 'episode1.m3u8'},
                 {'season': 2, 'episode': 2, 'aired': '2099-01-01', 'url': base + 'future.m3u8'},
             ]}]},
             'calamarLibrary/documentaries-0': {'items': [
                 {'title': 'Un documental', 'url': base + 'documentary.mp4'},
-                {'title': 'Otra serie', 'episodes': [{'season': 1, 'episode': 1, 'url': base + 'doc-ep.mp4'}]},
+                {'title': 'Otra serie', 'episodes': [
+                    {'season': 1, 'episode': 1, 'url': base + 'doc-ep.mp4'},
+                    {'season': 2, 'episode': 1, 'url': base + 'doc-ep2.mp4'},
+                ]},
             ]},
         }
         wiseplay, m3u = self.render(channels, library=library)
@@ -163,8 +172,26 @@ class IptvEventsTest(unittest.TestCase):
         self.assertTrue(second.endswith(',Una serie S02E01'))
         self.assertEqual(first.split('tvg-serie="')[1].split('"')[0], second.split('tvg-serie="')[1].split('"')[0])
         self.assertIn('tvg-type="serie"', rows[base + 'doc-ep.mp4'])
-        self.assertIn('group-title="Documentales"', rows[base + 'doc-ep.mp4'])
+        for row in (first, second):
+            self.assertIn('group-title="Series · Una serie"', row)
+            self.assertIn(f'group-logo="{base}serie.jpg"', row)
+        for url in ('doc-ep.mp4', 'doc-ep2.mp4'):
+            self.assertIn('group-title="Documentales · Otra serie"', rows[base + url])
         self.assertNotIn(base + 'future.m3u8', rows)
+
+    def test_m3u_uses_public_tdt_hls_directly_and_still_signs_private_channels(self):
+        public = 'https://broadcast.example/live.m3u8?a=1'
+        private = 'https://video.calamarmenciano.com/iptv-hls/' + 'a' * 32 + '/index.m3u8'
+        custom = {'channels': [{'id': 'own', 'name': 'Calamar Canal', 'streams': [private]}]}
+        tdt = {'channels': [{'id': 'tdt', 'name': 'La 1', 'streams': [public]}]}
+        with tempfile.TemporaryDirectory() as state:
+            wiseplay, m3u = self.render(custom, tdt, tracking=state)
+        self.assertEqual(m3u[3], public)
+        self.assertTrue(m3u[1].startswith('https://calamarmenciano.com/calamar-iptv.php?lista=testlist1234&play='))
+        stations = [station for group in wiseplay['groups'][0]['groups'] for station in group['stations']]
+        self.assertEqual(stations[0]['url'], m3u[1])
+        self.assertTrue(stations[1]['url'].startswith('https://calamarmenciano.com/calamar-iptv.php?lista=testlist1234&play='))
+        self.assertNotEqual(stations[1]['url'], public)
 
     def test_wiseplay_keeps_linear_series_group_without_vod(self):
         channels = {'channels': [
