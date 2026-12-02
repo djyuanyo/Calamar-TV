@@ -1172,9 +1172,27 @@ const plural = (n, one, many) => `${n.toLocaleString('es-ES')} ${n === 1 ? one :
 const shiftDay = (day, delta) => new Date(Date.parse(`${day}T12:00:00Z`) + delta * 86400000).toISOString().slice(0, 10);
 
 /** People watching right now, shown on the statistics tab. */
+function combinedLiveCounts(docs, rows) {
+  const counts = liveCounts(docs);
+  const named = new Map();
+  for (const row of rows) {
+    if (!named.has(row.target)) named.set(row.target, []);
+    named.get(row.target).push(row);
+  }
+  for (const [target, sessions] of named) {
+    const external = new Set(sessions.filter(row => row.device === 'iptv').map(row => row.uid)).size;
+    const native = sessions.filter(row => row.device !== 'iptv').length;
+    counts.set(target, Math.max(counts.get(target) || 0, native) + external);
+  }
+  return counts;
+}
+
 function liveTile() {
   const value = el('b', { title: 'Personas viendo ahora' }, '…');
-  audience().then((docs) => { value.textContent = [...liveCounts(docs).values()].reduce((a, b) => a + b, 0).toLocaleString('es-ES'); }).catch(() => { value.textContent = '–'; });
+  if (location.hash === '#/admin/estadisticas') return value;
+  Promise.all([audience(), userService.readLiveViewers().catch(() => [])])
+    .then(([docs, rows]) => { value.textContent = [...combinedLiveCounts(docs, rows).values()].reduce((a, b) => a + b, 0).toLocaleString('es-ES'); })
+    .catch(() => { value.textContent = '–'; });
   return value;
 }
 
@@ -1228,16 +1246,11 @@ function statsPanel(state) {
       const [docs, viewersResult] = await Promise.all([
         audience(), userService.readLiveViewers().then(rows => ({ rows })).catch(() => ({ rows: [], unavailable: true })),
       ]);
-      const counts = liveCounts(docs);
+      const counts = combinedLiveCounts(docs, viewersResult.rows);
       const named = new Map();
       for (const row of viewersResult.rows) {
         if (!named.has(row.target)) named.set(row.target, []);
         named.get(row.target).push(row);
-      }
-      for (const [target, rows] of named) {
-        const external = new Set(rows.filter(row => row.device === 'iptv').map(row => row.uid)).size;
-        const native = rows.filter(row => row.device !== 'iptv').length;
-        counts.set(target, Math.max(counts.get(target) || 0, native) + external);
       }
       const lists = { c: [], e: [], l: [] };
       for (const [target, viewers] of counts) {
@@ -1245,6 +1258,8 @@ function statsPanel(state) {
         lists[target[0]]?.push({ target, name: names.get(target) || people[0]?.title || target.slice(2), viewers, people });
       }
       liveTotal.textContent = [...counts.values()].reduce((a, b) => a + b, 0).toLocaleString('es-ES');
+      const tile = document.querySelector('.admin-stats a[href="#/admin/estadisticas"] b');
+      if (tile) tile.textContent = liveTotal.textContent;
       updated.textContent = `Actualizado a las ${new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
       const viewer = (person, title, sessions) => {
         const subtitle = sessions.map(session => [
