@@ -142,7 +142,7 @@ function iptvChannels(&$folders, $custom, $tdt, $originals = array()) {
     $names = array();
     foreach ((array)($custom['categories'] ?? array()) as $c) if (is_array($c) && isset($c['id'])) $names[(string)$c['id']] = (string)($c['name'] ?? $c['id']);
     $stations = array();
-    $add = function ($o, $own, $publicTdt = false) use (&$folders, &$stations, $names, $originals) {
+    $add = function ($o, $own) use (&$folders, &$stations, $names, $originals) {
         $id = (string)($o['id'] ?? '');
         if ($id === '' || isset($stations[$id])) return;
         foreach ((array)($o['streams'] ?? array()) as $stream) {
@@ -155,11 +155,6 @@ function iptvChannels(&$folders, $custom, $tdt, $originals = array()) {
             $folder = &iptvFolder($folders, $label);
             $station = array('name' => $name, 'full' => $name, 'image' => iptvImage($o['logo'] ?? ''),
                 'url' => $address, 'id' => $id, 'target' => 'c:' . $id);
-            // Give generic M3U clients the public HLS address with its original extension.
-            if ($publicTdt && parse_url($address, PHP_URL_SCHEME) === 'https'
-                && preg_match('/\.m3u8$/iD', parse_url($address, PHP_URL_PATH) ?? '')) {
-                $station['tdtHls'] = $address;
-            }
             $stations[$id] = $station;
             $folder['stations'][] = $station;
             return; // The first source that an IPTV app can open.
@@ -171,7 +166,7 @@ function iptvChannels(&$folders, $custom, $tdt, $originals = array()) {
         $add($o, empty($o['tdt']));
     }
     foreach ((array)($tdt['channels'] ?? array()) as $o) {
-        if (is_array($o) && !isset($hidden[(string)($o['id'] ?? '')])) $add($o, false, true);
+        if (is_array($o) && !isset($hidden[(string)($o['id'] ?? '')])) $add($o, false);
     }
     foreach ($folders as &$folder) {
         usort($folder['stations'], function ($a, $b) { return iptvCompareChannelNames($a['name'], $b['name']); });
@@ -347,7 +342,7 @@ function iptvChannelsFolder($folders, $icon) {
     return $out;
 }
 
-/** M3U has one level of groups: give each episodic title a group shared by all its seasons. */
+/** M3U: one level of folders, so every episode of «Series» is in «Series» with its series in the name. */
 function iptvM3u($folders) {
     $out = array();
     $line = function ($station, $group, $icon) use (&$out) {
@@ -370,22 +365,17 @@ function iptvM3u($folders) {
         $attrs .= ' group-title="' . iptvText($group) . '"';
         if ($icon !== '') $attrs .= ' group-logo="' . iptvText($icon) . '"';
         $out[] = '#EXTINF:' . ($type === 'live' ? '-1' : '0') . $attrs . ',' . iptvText($title);
-        $out[] = $station['tdtHls'] ?? $station['url'];
-    };
-    $walk = function ($folder, $group, $icon) use (&$walk, $line) {
-        foreach ($folder['stations'] as $station) $line($station, $group, $icon);
-        foreach ($folder['groups'] as $inner) $walk($inner, $group, $icon);
+        $out[] = $station['url'];
     };
     foreach ($folders as $name => $folder) {
         // Some M3U players detect series by their category name even on a linear channel.
         if ($name === 'Series (canales)') $name = 'Cine y ficción TV';
         foreach ($folder['stations'] as $station) $line($station, $name, $folder['image']);
-        foreach ($folder['groups'] as $title => $inner) {
-            $episodic = $name === 'Series' || $name === 'Documentales';
-            $group = $episodic ? "$name · $title" : $name;
-            $icon = $episodic && $inner['image'] !== '' ? $inner['image'] : $folder['image'];
-            $walk($inner, $group, $icon);
-        }
+        $walk = function ($inner) use (&$walk, $line, $name, $folder) {
+            foreach ($inner['stations'] as $station) $line($station, $name, $folder['image']);
+            foreach ($inner['groups'] as $deeper) $walk($deeper);
+        };
+        foreach ($folder['groups'] as $inner) $walk($inner);
     }
     return $out;
 }
