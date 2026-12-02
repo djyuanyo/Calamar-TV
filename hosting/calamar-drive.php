@@ -99,6 +99,13 @@ function drivePublicDownload($file) {
 
 /** Sends the media and exits, or returns the last HTTP status before any bytes were sent. */
 function driveTransfer($file, $url, $head, $range, $bearer = '') {
+    $beat = null;
+    if (!$head && isset($_GET['iptv_watch']) && is_string($_GET['v'] ?? null)) {
+        try {
+            require_once __DIR__ . '/calamar-iptv-presence.php';
+            $beat = iptvPresenceBeat($_GET['iptv_watch'], 'drive', hash('sha256', $_GET['v']));
+        } catch (Throwable $error) { /* Presence is optional for video delivery. */ }
+    }
     for ($redirect = 0; $redirect < 5; $redirect++) {
         $ch = driveCurl($url, $file['key'], $file['id'], $file['resourceKey'], $range, $bearer);
         if (!$ch) break;
@@ -119,13 +126,16 @@ function driveTransfer($file, $url, $head, $range, $bearer = '') {
             }
             return true;
         };
-        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function($ch, $data) use (&$status, &$failure, $send) {
+        curl_setopt($ch, CURLOPT_WRITEFUNCTION, function($ch, $data) use (&$status, &$failure, $send, $beat) {
             if ($status >= 300 && $status < 400) return strlen($data);
             if (!$send()) {
                 $failure .= substr($data, 0, 16384 - strlen($failure));
                 return strlen($failure) < 16384 ? strlen($data) : 0;
             }
-            echo $data; flush(); return connection_aborted() ? 0 : strlen($data);
+            echo $data; flush();
+            if (connection_aborted()) return 0;
+            if ($beat && $data !== '') $beat();
+            return strlen($data);
         });
         curl_exec($ch); curl_close($ch);
         if ($head && $send()) exit;

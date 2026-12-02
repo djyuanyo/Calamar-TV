@@ -68,8 +68,13 @@ usando ese conector. El endpoint IPTV solo redirige: no descarga ni convierte el
 
 Las listas personales registran la apertura antes de redirigir al reproductor a la señal.
 Las aperturas se ven en las visitas, en el desglose por usuario del contenido y en su historial
-como «App IPTV · apertura» (hasta 2.000 por cuenta). La app externa no confirma que reprodujo
-ni comunica la duración o el cierre. Estas aperturas no aparecen en el contador de En vivo ahora.
+como «App IPTV · apertura» (hasta 2.000 por cuenta).
+«Viendo ahora» muestra las listas personales que han pedido vídeo al HLS de IONOS, al puente de
+Google Drive o al HLS del puente de LuluStream en los últimos 45 segundos. El panel refresca cada
+20 segundos. Los enlaces a proveedores externos y las redirecciones de Vidara mantienen las
+aperturas en el historial. Para activar la presencia, instala primero calamar-iptv-presence.php,
+luego calamar-iptv-xtream.php, calamar-drive.php y calamar-lulu.php en el hosting, y actualiza
+hls.mjs en el VPS. Las URLs de lista, los accesos Xtream y sus contraseñas se conservan.
 
 ICONOS DE LAS CARPETAS
 Administración → «Lista IPTV»: pega el enlace de una imagen o pulsa «Subir imagen» en cada categoría,

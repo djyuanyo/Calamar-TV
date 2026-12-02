@@ -27,9 +27,12 @@ function luluSecret() {
     if (@file_put_contents($path, '<?php return ' . var_export($secret, true) . ";\n", LOCK_EX) !== false) @chmod($path, 0600);
     return $secret;
 }
-function luluSign($url, $secret) { return substr(hash_hmac('sha256', $url, $secret), 0, 32); }
-function luluRelayed($url, $secret) {
-    return 'calamar-lulu.php?seg=' . rtrim(strtr(base64_encode($url), '+/', '-_'), '=') . '&sig=' . luluSign($url, $secret);
+function luluSign($url, $secret, $watch = '') {
+    return substr(hash_hmac('sha256', $watch === '' ? $url : $url . "\n" . $watch, $secret), 0, 32);
+}
+function luluRelayed($url, $secret, $watch = '') {
+    return 'calamar-lulu.php?seg=' . rtrim(strtr(base64_encode($url), '+/', '-_'), '=') . '&sig=' . luluSign($url, $secret, $watch)
+        . ($watch === '' ? '' : '&iptv_watch=' . $watch);
 }
 
 /** An address in a list, made absolute against the list's own address. */
@@ -44,14 +47,14 @@ function luluResolve($base, $ref) {
 }
 
 /** Every address of an HLS list (variants, pieces, keys, subtitles) goes through the relay. */
-function luluRewrite($list, $base, $secret) {
+function luluRewrite($list, $base, $secret, $watch = '') {
     $out = array();
     foreach (preg_split('/\r?\n/', $list) as $line) {
         $trimmed = trim($line);
         if ($trimmed === '') { $out[] = $line; continue; }
-        if ($trimmed[0] !== '#') { $out[] = luluRelayed(luluResolve($base, $trimmed), $secret); continue; }
-        $out[] = preg_replace_callback('/URI="([^"]+)"/', function ($m) use ($base, $secret) {
-            return 'URI="' . luluRelayed(luluResolve($base, $m[1]), $secret) . '"';
+        if ($trimmed[0] !== '#') { $out[] = luluRelayed(luluResolve($base, $trimmed), $secret, $watch); continue; }
+        $out[] = preg_replace_callback('/URI="([^"]+)"/', function ($m) use ($base, $secret, $watch) {
+            return 'URI="' . luluRelayed(luluResolve($base, $m[1]), $secret, $watch) . '"';
         }, $line);
     }
     return implode("\n", $out);
@@ -115,7 +118,7 @@ function luluList($body) {
 }
 
 /** Streams one piece of the video from LuluStream to the browser as it arrives, without storing it. */
-function luluStream($url) {
+function luluStream($url, $beat = null) {
     @set_time_limit(300);
     @ini_set('zlib.output_compression', '0');
     while (ob_get_level() > 0) { if (!@ob_end_clean()) break; }
@@ -128,7 +131,7 @@ function luluStream($url) {
         elseif (preg_match('/^(content-type|content-length|content-range|accept-ranges):\s*(.+?)\s*$/i', $line, $m)) $headers[strtolower($m[1])] = $m[2];
         return strlen($line);
     });
-    curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $data) use (&$headers, &$status, &$sent) {
+    curl_setopt($ch, CURLOPT_WRITEFUNCTION, function ($ch, $data) use (&$headers, &$status, &$sent, $beat) {
         if (!$sent) {
             $sent = true;
             http_response_code($status ?: 200);
@@ -138,7 +141,9 @@ function luluStream($url) {
                 if (isset($headers[$k])) header($name . ': ' . $headers[$k]);
         }
         echo $data; flush();
-        return connection_aborted() ? -1 : strlen($data);
+        if (connection_aborted()) return -1;
+        if ($beat && $data !== '' && in_array($status, [200, 206], true)) $beat();
+        return strlen($data);
     });
     curl_exec($ch);
     $failed = !$sent;
@@ -206,14 +211,23 @@ function luluMain() {
     // A list or piece handed out by this file: relayed only with its signature.
     if (isset($_GET['seg'])) {
         $url = base64_decode(strtr((string)$_GET['seg'], '-_', '+/'), true);
-        if (!is_string($url) || !preg_match('#^https://#', $url) || !hash_equals(luluSign($url, luluSecret()), (string)($_GET['sig'] ?? '')))
+        $watch = $_GET['iptv_watch'] ?? '';
+        if (!is_string($watch) || ($watch !== '' && !preg_match('/^[a-f0-9]{32}$/D', $watch))
+            || !is_string($url) || !preg_match('#^https://#', $url) || !hash_equals(luluSign($url, luluSecret(), $watch), (string)($_GET['sig'] ?? '')))
             answer(array('error' => 'Dirección no válida.'), 403);
         if (preg_match('/\.m3u8$/i', parse_url($url, PHP_URL_PATH) ?: '')) {
             list($status, $body) = luluGet($url);
             if ($status !== 200 || $body === null) answer(array('error' => 'LuluStream no entrega la lista (' . $status . ').'), 502);
-            luluList(luluRewrite($body, $url, luluSecret()));
+            luluList(luluRewrite($body, $url, luluSecret(), $watch));
         }
-        luluStream($url);
+        $beat = null;
+        if ($watch !== '' && preg_match('/\.(?:ts|m4s|mp4|aac)$/iD', parse_url($url, PHP_URL_PATH) ?: '')) {
+            try {
+                require_once __DIR__ . '/calamar-iptv-presence.php';
+                $beat = iptvPresenceBeat($watch, 'lulu', null);
+            } catch (Throwable $error) { /* Presence is optional for video delivery. */ }
+        }
+        luluStream($url, $beat);
     }
 
     $code = $_GET['code'] ?? '';
@@ -246,7 +260,14 @@ function luluMain() {
             require_once __DIR__ . '/calamar-cast-audio.php';
             $body = castAudioManifest($body, $_GET['cast_audio'], $_GET['cast_audio_name'] ?? '');
         }
-        luluList(luluRewrite($body, $video, luluSecret()));
+        $watch = '';
+        if (isset($_GET['iptv_watch'])) {
+            try {
+                require_once __DIR__ . '/calamar-iptv-presence.php';
+                if (iptvPresenceSession($_GET['iptv_watch'], 'lulu', $code, time())) $watch = $_GET['iptv_watch'];
+            } catch (Throwable $error) { /* Presence is optional for video delivery. */ }
+        }
+        luluList(luluRewrite($body, $video, luluSecret(), $watch));
     }
     answer(array('url' => $video));
 }

@@ -3,6 +3,7 @@ import json
 import pathlib
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 
@@ -29,6 +30,39 @@ if (!empty($input['xtream'])) {
 
 @unittest.skipUnless(shutil.which('php'), 'PHP CLI is required')
 class IptvEventsTest(unittest.TestCase):
+    def test_presence_preserves_routes_and_requires_recent_video(self):
+        php = r'''
+define('CALAMAR_IPTV_LIBRARY', true);
+require 'hosting/calamar-iptv.php';
+require 'hosting/calamar-iptv-presence.php';
+putenv('CALAMAR_IPTV_STATE=' . trim(stream_get_contents(STDIN)));
+$now = time();
+$uid = 'account';
+$source = 'https://video.calamarmenciano.com/iptv-hls/' . str_repeat('3', 32) . '/index.m3u8';
+$live = iptvPresenceOpen($uid, ['target' => 'c:live', 'full' => 'Directo', 'url' => $source], $now);
+$drive = 'https://calamarmenciano.com/calamar-drive.php?id=x&v=video';
+$movie = iptvPresenceOpen($uid, ['target' => 'l:movie', 'full' => 'Película', 'url' => $drive], $now);
+parse_str(parse_url($movie, PHP_URL_QUERY), $params);
+$external = 'https://broadcast.example/live.m3u8';
+$unchanged = iptvPresenceOpen($uid, ['target' => 'c:tdt', 'url' => $external], $now);
+$pending = iptvPresenceRows($now);
+$wrong = iptvPresenceBeat($params['iptv_watch'], 'drive', hash('sha256', 'other'));
+$beat = iptvPresenceBeat($params['iptv_watch'], 'drive', hash('sha256', 'video'));
+$beat();
+echo json_encode([$live, $movie, $unchanged, $pending, $wrong, iptvPresenceRows($now), iptvPresenceRows($now + 46)]);
+'''
+        with tempfile.TemporaryDirectory() as state:
+            result = subprocess.run(['php', '-r', php], cwd=ROOT, check=True, capture_output=True, text=True, input=state)
+        self.assertEqual(result.stderr, '')
+        live, movie, external, pending, wrong, active, expired = json.loads(result.stdout)
+        self.assertRegex(live, r'/index\.m3u8\?iptv_watch=[a-f0-9]{32}$')
+        self.assertRegex(movie, r'\?id=x&v=video&iptv_watch=[a-f0-9]{32}$')
+        self.assertEqual(external, 'https://broadcast.example/live.m3u8')
+        self.assertIsNone(wrong)
+        self.assertEqual([row['target'] for row in pending], ['c:live'])
+        self.assertEqual([row['target'] for row in active], ['c:live', 'l:movie'])
+        self.assertEqual([row['target'] for row in expired], ['c:live'])
+
     def render(self, catalog, tdt=None, covers=None, library=None, xtream=False, originals=None):
         result = subprocess.run(['php', '-r', PHP], cwd=ROOT, check=True, capture_output=True, text=True,
                                 input=json.dumps({'catalog': catalog, 'tdt': tdt or {}, 'covers': covers or {},
