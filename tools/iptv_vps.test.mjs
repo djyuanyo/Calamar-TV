@@ -6,9 +6,10 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Readable } from 'node:stream';
 import test from 'node:test';
+import { setTimeout as delay } from 'node:timers/promises';
 import { createIptvHls, createPressureGate } from '../hosting/iptv-vps/hls.mjs';
 import { openUpstream } from '../hosting/iptv-vps/upstream.mjs';
-import { iptvOverflow } from '../web/iptv-vps.js';
+import { activeIptvViewers, iptvOverflow } from '../web/iptv-vps.js';
 import { webPlayback } from '../web/catalog.js';
 
 test('IPTV pressure requires sustained load and has a lower recovery threshold', () => {
@@ -33,8 +34,65 @@ test('only a configured hosting decision becomes a local MPEG-TS playback addres
   assert.equal(await iptvOverflow('https://example.com/live.m3u8', async () => assert.fail('unexpected request')), null);
 });
 
+test('IPTV presence requires a matching VPS session and deduplicates reconnects', async () => {
+  const rows = [
+    { id: 'one', uid: 'a', target: 'c:one', title: 'Canal', vpsKey: 'key' },
+    { id: 'two', uid: 'a', target: 'c:one', title: 'Canal', vpsKey: 'key' },
+    { id: 'three', uid: 'b', target: 'c:one', title: 'Canal', vpsKey: 'key' },
+    { id: 'four', uid: 'b', target: 'c:two', title: 'Otro', vpsKey: 'key' },
+    { id: 'five', uid: 'b', target: 'l:series', title: 'Capítulo 2', vpsKey: null },
+  ];
+  const found = await activeIptvViewers('token', async (url, options) => {
+    assert.equal(options.headers.Authorization, 'Bearer token');
+    return Response.json(url.endsWith('/presence') ? { rows: [
+      { id: 'one', key: 'key' }, { id: 'two', key: 'key' }, { id: 'three', key: 'other' },
+    ] } : { rows });
+  });
+  assert.deepEqual(found.map(viewer => [viewer.uid, viewer.target, viewer.device]),
+    [['a', 'c:one', 'iptv'], ['b', 'l:series', 'iptv']]);
+});
+
 test('the provider connection rejects private destinations', async () => {
   await assert.rejects(openUpstream('http://127.0.0.1:8080/test', AbortSignal.timeout(1000)), /dirección pública/);
+});
+
+test('reconnecting the provider keeps the sequence numbers of segments already in the HLS playlist', { timeout: 15000 }, async () => {
+  const temp = await mkdtemp(join(tmpdir(), 'calamar-iptv-reconnect-'));
+  const key = 'a'.repeat(32);
+  let service;
+  try {
+    const sample = execFileSync('/usr/bin/ffmpeg', ['-nostdin', '-loglevel', 'error', '-f', 'lavfi',
+      '-i', 'testsrc2=size=160x90:rate=25', '-t', '7', '-c:v', 'libx264', '-g', '50',
+      '-f', 'mpegts', 'pipe:1']);
+    service = await createIptvHls({ root: temp, channels: { [key]: 'test' },
+      input: async () => Readable.from([sample]) });
+    const { server } = service;
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    const url = `http://127.0.0.1:${server.address().port}/iptv-hls/${key}/index.m3u8`;
+    async function readPlaylist() {
+      const response = await fetch(url);
+      assert.equal(response.status, 200);
+      const text = await response.text();
+      const first = Number(text.match(/^#EXT-X-MEDIA-SEQUENCE:(\d+)$/m)[1]);
+      const segments = [...text.matchAll(/^seg(\d+)\.ts$/gm)].map(match => Number(match[1]));
+      return { first, segments };
+    }
+    const initial = await readPlaylist();
+    assert.equal(initial.first, initial.segments[0]);
+    const deadline = Date.now() + 6000;
+    let renewed;
+    do {
+      await delay(200);
+      renewed = await readPlaylist();
+    } while (renewed.segments.at(-1) < initial.first + 4 && Date.now() < deadline);
+    assert(renewed.segments.at(-1) >= initial.first + 4, 'the provider must reconnect');
+    assert(renewed.segments.includes(initial.segments.at(-1)), 'the previous segment must still be in the window');
+    assert.deepEqual(renewed.segments, renewed.segments.map((_, index) => renewed.first + index));
+  } finally {
+    if (service) await service.close();
+    await rm(temp, { recursive: true, force: true });
+  }
 });
 
 test('three HLS channels play concurrently and viewers of the same channel share its input', { timeout: 15000 }, async () => {
@@ -55,7 +113,7 @@ test('three HLS channels play concurrently and viewers of the same channel share
       [channels[first], sample('mpeg2video', 'mp2')], [channels[second], sample('libx264', 'aac')],
       [channels[third], sample('libx264', 'mp2')],
     ]);
-    service = await createIptvHls({ root: temp, channels, underPressure: () => busy,
+    service = await createIptvHls({ root: temp, channels, underPressure: () => busy, authorizePresence: async token => token === 'admin.test.token',
       input: async source => { inputs.push(source); return Readable.from([samples.get(source)]); } });
     const { server } = service;
     server.listen(0, '127.0.0.1');
@@ -99,6 +157,20 @@ test('three HLS channels play concurrently and viewers of the same channel share
     assert.equal(stillWatching.status, 200);
     assert.deepEqual(Buffer.from(await stillWatching.arrayBuffer()), mediaFiles[1]);
     assert.equal(inputs.filter(source => source === channels[first]).length, 1);
+    const watch = '9'.repeat(32);
+    const auth = { headers: { Authorization: 'Bearer admin.test.token' } };
+    const present = async () => (await (await fetch(`${endpoint}/presence`, auth)).json()).rows;
+    assert.equal((await fetch(`${endpoint}/presence`)).status, 401);
+    const playlist = await (await fetch(`${endpoint}/${first}/index.m3u8?iptv_watch=${watch}`)).text();
+    const tracked = playlist.match(/^seg\d+\.ts\?iptv_watch=[a-f0-9]{32}$/m)[0];
+    assert.ok(tracked.endsWith(watch));
+    assert.deepEqual(await present(), []);
+    assert.equal((await fetch(`${endpoint}/${first}/${tracked}`, { method: 'HEAD' })).status, 200);
+    assert.deepEqual(await present(), []);
+    const media = await fetch(`${endpoint}/${first}/${tracked}`);
+    assert.equal(media.status, 200);
+    await media.arrayBuffer();
+    assert.deepEqual(await present(), [{ id: watch, key: first }]);
     assert.equal((await fetch(`${endpoint}/${unknown}/index.m3u8`)).status, 404);
   } finally {
     if (service) await service.close();

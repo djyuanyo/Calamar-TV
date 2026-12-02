@@ -1234,7 +1234,11 @@ function statsPanel(state) {
         if (!named.has(row.target)) named.set(row.target, []);
         named.get(row.target).push(row);
       }
-      for (const [target, rows] of named) counts.set(target, Math.max(counts.get(target) || 0, rows.length));
+      for (const [target, rows] of named) {
+        const external = new Set(rows.filter(row => row.device === 'iptv').map(row => row.uid)).size;
+        const native = rows.filter(row => row.device !== 'iptv').length;
+        counts.set(target, Math.max(counts.get(target) || 0, native) + external);
+      }
       const lists = { c: [], e: [], l: [] };
       for (const [target, viewers] of counts) {
         const people = named.get(target) || [];
@@ -1245,7 +1249,7 @@ function statsPanel(state) {
       const viewer = (person, title, sessions) => {
         const subtitle = sessions.map(session => [
           session.profile !== person.name ? session.profile : '',
-          viewerDevice(session.device), session.title !== title ? session.title : '',
+          session.device === 'iptv' ? 'App IPTV' : viewerDevice(session.device), session.title !== title ? session.title : '',
         ].filter(Boolean).join(' · ')).filter(Boolean);
         return el('li', {}, el('a', { href: '#/admin/usuarios/' + encodeURIComponent(person.uid) }, person.name),
           el('small', {}, [...new Set(subtitle)].join(' / ')));

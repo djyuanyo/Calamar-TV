@@ -110,13 +110,21 @@ function iptvRecordOpen($uid, $target, $title, $now) {
 
 function iptvRedirect($uid, $station) {
     if (empty($station['url']) || !iptvMediaUrl($station['url'])) iptvFail(404, 'Señal no disponible.');
+    $url = $station['url'];
     if (($_SERVER['REQUEST_METHOD'] ?? 'GET') === 'GET') {
         try { iptvRecordOpen($uid, $station['target'] ?? '', $station['full'] ?? 'IPTV', time()); }
         catch (Throwable $error) { error_log('Calamar IPTV: no se pudo registrar una apertura.'); }
+        $presence = __DIR__ . '/calamar-iptv-presence.php';
+        if (is_file($presence)) {
+            try {
+                require_once $presence;
+                $url = iptvPresenceOpen($uid, $station, time());
+            } catch (Throwable $error) { /* Presence must never interrupt an existing playlist. */ }
+        }
     }
     header('Cache-Control: no-store');
     header('Referrer-Policy: no-referrer');
-    header('Location: ' . $station['url'], true, 302);
+    header('Location: ' . $url, true, 302);
     exit;
 }
 
@@ -373,6 +381,10 @@ function iptvManage() {
                 iptvStateLocked($name, function () use ($dir, $name) { if (is_file("$dir/$name")) @unlink("$dir/$name"); });
             }
             iptvXcReply(200, ['saved' => count($originals)]);
+        }
+        if ($action === 'live') {
+            require_once __DIR__ . '/calamar-iptv-presence.php';
+            iptvXcReply(200, ['rows' => iptvPresenceRows(time())]);
         }
         if ($action === 'history') {
             $uid = $data['uid'] ?? '';

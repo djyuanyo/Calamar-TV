@@ -16,6 +16,8 @@ import { verifyViewer } from './access.mjs';
 const route = /^\/iptv-hls\/([a-f0-9]{32})\/(index\.m3u8|seg[0-9]{1,16}\.ts)$/;
 const origins = new Set(['https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com']);
 const sampleBytes = 256 * 1024;
+const presenceIdle = 45000;
+const watchId = /^[a-f0-9]{32}$/;
 
 function serviceCpu() {
   try {
@@ -124,14 +126,16 @@ async function inspectInput(source, signal, ffprobe) {
 }
 
 export async function createIptvHls({ channels, root, register, input = openUpstream, underPressure = () => false,
+  authorizePresence = async () => false,
   idleMs = 45000, startupMs = 9000, ffmpeg = '/usr/bin/ffmpeg', ffprobe = '/usr/bin/ffprobe' }) {
   await mkdir(root, { recursive: true, mode: 0o750 });
   for (const entry of await readdir(root, { withFileTypes: true })) {
     if (entry.isDirectory() && /^[a-f0-9]{32}$/.test(entry.name)) await rm(join(root, entry.name), { recursive: true });
   }
   const running = new Map();
+  const viewers = new Map();
 
-  async function packageStream({ dir, source, stop }) {
+  async function packageStream({ dir, source, stop, startNumber }) {
     await mkdir(dir, { recursive: true, mode: 0o750 });
     const stream = await input(source, stop.signal);
     try {
@@ -148,7 +152,8 @@ export async function createIptvHls({ channels, root, register, input = openUpst
         '-threads', '1', '-f', 'mpegts', '-protocol_whitelist', 'pipe', '-i', 'pipe:0',
         '-map', '0:v:0', '-map', '0:a:0?', '-sn', '-dn', ...video, ...audio,
         '-f', 'hls', '-hls_time', '2', '-hls_list_size', '8', '-hls_delete_threshold', '4',
-        '-hls_start_number_source', 'epoch', '-hls_flags', 'delete_segments+temp_file+omit_endlist+append_list+independent_segments',
+        // Keep the existing sequence when the provider reconnects during the same session.
+        '-start_number', String(startNumber), '-hls_flags', 'delete_segments+temp_file+omit_endlist+append_list+independent_segments',
         '-hls_segment_filename', 'seg%d.ts', 'index.m3u8',
       ], { cwd: dir, signal: stop.signal, killSignal: 'SIGKILL', stdio: ['pipe', 'ignore', 'ignore'] });
       const closed = new Promise(resolve => { child.on('error', () => {}); child.once('close', resolve); });
@@ -181,6 +186,9 @@ export async function createIptvHls({ channels, root, register, input = openUpst
       if (now - session.used >= idleMs) void dispose(key, session).catch(() => {});
       else if (!session.work && now >= session.retryAt) run(session);
     }
+    for (const [id, viewer] of viewers) {
+      if (viewer.at <= now - presenceIdle) viewers.delete(id);
+    }
   }, 1000);
   interval.unref();
 
@@ -197,7 +205,23 @@ export async function createIptvHls({ channels, root, register, input = openUpst
     if (origin && !origins.has(origin)) return reply(res, 403);
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     if ((req.url === '/iptv-hls/register' || req.url === '/iptv-hls/original') && register) return register(req, res);
-    const match = route.exec(req.url.split('?', 1)[0]);
+    const url = new URL(req.url, 'http://localhost');
+    if (url.pathname === '/iptv-hls/presence') {
+      if (req.method === 'OPTIONS') {
+        res.setHeader('Access-Control-Allow-Methods', 'GET, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Authorization');
+        return reply(res, 204);
+      }
+      if (req.method !== 'GET') return reply(res, 405);
+      const token = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/.exec(req.headers.authorization || '')?.[1];
+      if (!token || token.length > 8192 || !await authorizePresence(token)) return reply(res, 401);
+      const rows = [];
+      const cutoff = Date.now() - presenceIdle;
+      for (const [id, viewer] of viewers) if (viewer.at > cutoff) rows.push({ id, key: viewer.key });
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' }).end(JSON.stringify({ rows }));
+      return;
+    }
+    const match = route.exec(url.pathname);
     if (!match || !Object.hasOwn(channels, match[1])) return reply(res, 404);
     if (req.method === 'OPTIONS') {
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
@@ -207,9 +231,11 @@ export async function createIptvHls({ channels, root, register, input = openUpst
     if (req.method !== 'GET' && req.method !== 'HEAD') return reply(res, 405);
 
     const [, key, name] = match;
+    const watch = url.searchParams.get('iptv_watch');
+    const tracked = watchId.test(watch ?? '');
     const manifest = name === 'index.m3u8';
     if (manifest && req.method === 'HEAD') {
-      if (new URL(req.url, 'http://localhost').searchParams.get('admission') === '1') {
+      if (url.searchParams.get('admission') === '1') {
         res.setHeader('X-Calamar-Admission', underPressure() ? 'busy' : 'normal');
       }
       res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl' }).end();
@@ -218,7 +244,9 @@ export async function createIptvHls({ channels, root, register, input = openUpst
     let session = running.get(key);
     if (!session) {
       if (!manifest) return reply(res, 404);
-      session = { dir: join(root, key), source: channels[key], stop: new AbortController(), used: Date.now() };
+      const now = Date.now();
+      session = { dir: join(root, key), source: channels[key], stop: new AbortController(),
+        used: now, startNumber: Math.floor(now / 1000) };
       running.set(key, session);
       run(session);
     }
@@ -235,9 +263,19 @@ export async function createIptvHls({ channels, root, register, input = openUpst
           const { size, mtimeMs } = await file.stat();
           if (res.destroyed) return;
           if (!manifest || Date.now() - mtimeMs < 12000) {
+            if (manifest && tracked) {
+              const playlist = (await file.readFile('utf8')).replace(/^(seg\d{1,16}\.ts)(?=\r?$)/gm, `$1?iptv_watch=${watch}`);
+              res.writeHead(200, { 'Content-Type': 'application/vnd.apple.mpegurl', 'Content-Length': Buffer.byteLength(playlist) }).end(playlist);
+              return;
+            }
             res.writeHead(200, { 'Content-Type': manifest ? 'application/vnd.apple.mpegurl' : 'video/mp2t', 'Content-Length': size });
             if (req.method === 'HEAD') res.end();
-            else await pipeline(file.createReadStream({ autoClose: false }), res);
+            else {
+              await pipeline(file.createReadStream({ autoClose: false }), res);
+              if (!manifest && tracked && size > 0 && (viewers.size < 4096 || viewers.has(watch))) {
+                viewers.set(watch, { key, at: Date.now() });
+              }
+            }
             return;
           }
         } finally { await file.close(); }
@@ -276,7 +314,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
   const registry = await createRegistry({ seed: channels, authorize: verifyAdmin, authorizeViewer: verifyViewer, accepts: vpsIptvSource,
     stateFile: join(process.env.STATE_DIRECTORY || '/var/lib/calamar-iptv-vps', 'registered.json') });
   const pressure = startPressureSampler();
-  const service = await createIptvHls({ ...registry, underPressure: pressure.busy,
+  const service = await createIptvHls({ ...registry, underPressure: pressure.busy, authorizePresence: verifyAdmin,
     root: process.env.CACHE_DIRECTORY || '/var/cache/calamar-iptv-vps' });
   service.server.listen(6883, '127.0.0.1');
   for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => {

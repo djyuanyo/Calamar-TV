@@ -4,7 +4,7 @@ import { ADMIN_EMAIL, CATALOG_PATH, validateCatalog } from './shared-catalog.js'
 import { AUDIENCE_PATH, VISITS_PATH, presence, liveBeats, liveFrom, minuteOf, viewingSummary } from './audience.js';
 import { DEVICE_LOGIN_PATH } from './device-login.js';
 import { REMINDER_ENDPOINT, verificationCode, verificationDraft } from './verification-reminder.js';
-import { iptvManagement } from './iptv-vps.js';
+import { iptvManagement, activeIptvViewers } from './iptv-vps.js';
 import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js';
 import { getAuth, GoogleAuthProvider, signInWithCredential, signInWithPopup, reauthenticateWithPopup, signOut, onAuthStateChanged, createUserWithEmailAndPassword, signInWithEmailAndPassword, sendEmailVerification, sendPasswordResetEmail, updateProfile } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
 import { getFirestore, doc, getDocFromServer, onSnapshot, runTransaction, serverTimestamp, setDoc, updateDoc, deleteDoc, increment, collection, query, where, documentId, getDocs, getCountFromServer, writeBatch, orderBy, limit, startAfter } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-firestore.js';
@@ -531,8 +531,11 @@ export async function readContentViewers(users, targets, from, to) {
 
 export async function readLiveViewers() {
   requireAdministrator();
-  const live = await getDocs(query(collection(db, 'calamarLiveViewers'), where('updatedAt', '>=', new Date(Date.now() - 5 * 60000))));
-  const entries = live.docs.map(d => d.data());
+  const [live, iptv] = await Promise.all([
+    getDocs(query(collection(db, 'calamarLiveViewers'), where('updatedAt', '>=', new Date(Date.now() - 5 * 60000)))),
+    auth.currentUser.getIdToken().then(token => activeIptvViewers(token)).catch(() => []),
+  ]);
+  const entries = [...live.docs.map(d => d.data()), ...iptv];
   const uids = [...new Set(entries.map(entry => entry.uid))];
   const names = new Map(await Promise.all(uids.map(async uid => {
     const member = await getDocFromServer(doc(db, 'calamarMembers', uid)).catch(() => null);

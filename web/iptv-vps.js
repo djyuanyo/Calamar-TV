@@ -9,6 +9,23 @@ const overflowStream = `${overflowRelay}?stream=1&backup=`;
 
 export const iptvHlsKey = link => hlsLink.exec(link)?.[1] || null;
 
+export async function activeIptvViewers(token, request = fetch) {
+  const [hosting, vps] = await Promise.all([
+    iptvManagement('live', {}, token, request).catch(() => null),
+    request(`${base}/presence`, { headers: { Authorization: `Bearer ${token}` },
+      redirect: 'error', signal: AbortSignal.timeout(4500) }).then(res => res.ok ? res.json() : null).catch(() => null),
+  ]);
+  const active = new Map((vps?.rows || []).map(row => [row.id, row.key]));
+  const accounts = new Map();
+  for (const row of hosting?.rows || []) {
+    if (row.vpsKey && active.get(row.id) !== row.vpsKey) continue;
+    accounts.set(JSON.stringify([row.uid, row.target, row.title]), {
+      uid: row.uid, target: row.target, title: row.title, device: 'iptv', profile: '',
+    });
+  }
+  return [...accounts.values()];
+}
+
 export const isIptvOverflow = link => typeof link === 'string' && link.startsWith(overflowStream)
   && /^[a-f0-9]{32}$/.test(link.slice(overflowStream.length));
 
