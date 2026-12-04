@@ -275,6 +275,25 @@ function driveStream($file, $head = false) {
 }
 const DRIVE_SEGMENT_SECONDS = 8;
 const DRIVE_COMPAT_ORIGIN = 'https://calamarmenciano.com/calamar-drive.php';
+const DRIVE_VPS_ORIGIN = 'https://video.calamarmenciano.com/calamar-drive.php';
+
+function driveCompatOrigin() {
+    return getenv('CALAMAR_DRIVE_ORIGIN') === 'vps' ? DRIVE_VPS_ORIGIN : DRIVE_COMPAT_ORIGIN;
+}
+
+// Only enable this on the hosting after testing the VPS with the existing private key.
+// IPTV sessions still belong to the hosting and must retain their current presence tracking.
+function driveVpsRedirect($file, $token) {
+    if (getenv('CALAMAR_DRIVE_ORIGIN') === 'vps' || isset($_GET['iptv_watch'])
+        || !is_file(dirname(__DIR__) . '/calamar-drive-vps.enabled')) return;
+    $params = array('id' => $file['id'], 'v' => $token);
+    if (($_GET['hls'] ?? '') === '1') {
+        $params['hls'] = '1';
+        if (isset($_GET['seg']) && is_string($_GET['seg'])) $params['seg'] = $_GET['seg'];
+    }
+    header('Location: ' . DRIVE_VPS_ORIGIN . '?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986), true, 307);
+    exit;
+}
 
 function driveCompatBinary() {
     $bundled = __DIR__ . '/calamar-cast-bin/ffmpeg';
@@ -310,7 +329,7 @@ function driveCompatWorker($dir) {
 function driveCompatInput($url) {
     $args = array('-protocol_whitelist', 'https,tls,tcp', '-format_whitelist',
         'mov,mp4,m4a,3gp,3g2,mj2,matroska,webm,avi,mpegts,mpeg,flv,ogg,asf,rm,wtv,mxf,dv,nut,ivf,yuv4mpegpipe',
-        '-tls_verify', '1', '-verifyhost', 'calamarmenciano.com', '-rw_timeout', '16000000',
+        '-tls_verify', '1', '-verifyhost', parse_url(driveCompatOrigin(), PHP_URL_HOST), '-rw_timeout', '16000000',
         '-seekable', '1', '-threads', '2');
     foreach (array('/etc/pki/tls/certs/ca-bundle.crt', '/etc/ssl/certs/ca-certificates.crt') as $ca) {
         if (is_readable($ca)) { array_push($args, '-ca_file', $ca); break; }
@@ -392,7 +411,7 @@ function driveCompatSegmentArguments($input, $start, $length, $audio, $tmp) {
 function driveCompat($file, $token, $head) {
     if (!driveCompatReady()) driveAnswer(array('error' => 'El hosting no tiene disponible el conversor de vídeo.'), 503);
     $dir = driveCompatCache();
-    $url = DRIVE_COMPAT_ORIGIN . '?' . http_build_query(array('id' => $file['id'], 'v' => $token));
+    $url = driveCompatOrigin() . '?' . http_build_query(array('id' => $file['id'], 'v' => $token));
     $inputUrl = $url;
     $key = hash('sha256', 'drive-hls-v1:' . $token);
     $meta = driveCompatCacheFile($dir, $key, 'info', function($tmp) use ($inputUrl) {
@@ -453,6 +472,7 @@ function driveMain() {
         if ($video) {
             $file = driveOpen($_GET['v'] ?? '', $secret);
             if (!$file || $file['id'] !== ($_GET['id'] ?? '')) driveAnswer(array('error' => 'Enlace de vídeo no válido.'), 403);
+            driveVpsRedirect($file, $_GET['v']);
             if (($_GET['hls'] ?? '') === '1') driveCompat($file, $_GET['v'], $method === 'HEAD');
             driveStream($file, $method === 'HEAD');
         }
