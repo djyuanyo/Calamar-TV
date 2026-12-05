@@ -54,6 +54,24 @@ test('once the browser may not call the API, the hosting is used directly and re
   resetLuluRoute();
 });
 
+test('when the hosting connector is unavailable, use IONOS for remaining folder reads', async () => {
+  resetLuluRoute();
+  const calls = [];
+  const fetcher = async (url, options) => {
+    if (isDirect(url)) throw new TypeError('Failed to fetch');
+    calls.push(url);
+    assert.equal(options.method, 'POST');
+    if (url.startsWith('https://calamarmenciano.com/')) return json(null, 404);
+    return json({ status: 200, result: { folders: [], files: [] } });
+  };
+  try {
+    await luluFolder(0, 'clave123456', fetcher);
+    await luluFolder(1, 'clave123456', fetcher);
+    assert.deepEqual(calls, ['https://calamarmenciano.com/calamar-lulu.php',
+      'https://video.calamarmenciano.com/calamar-lulu.php', 'https://video.calamarmenciano.com/calamar-lulu.php']);
+  } finally { resetLuluRoute(); }
+});
+
 // Peliculas/ (two films, one in a subfolder), Series/Los hombres de Paco/Temporada 1 + 2, Documentales/.
 const folders = {
   0: { folders: [{ fld_id: 10, name: 'Peliculas' }, { fld_id: 20, name: 'Series' }, { fld_id: 30, name: 'Documentales' }, { fld_id: 40, name: 'Otros' }], files: [] },
