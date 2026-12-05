@@ -233,17 +233,6 @@ function luluMain() {
 
     $code = $_GET['code'] ?? '';
     if (!is_string($code) || !preg_match('/^[A-Za-z0-9]{8,20}$/', $code)) answer(array('error' => 'Código de vídeo no válido.'), 400);
-    // Leave existing IPTV presence sessions and signed segments on their original server.
-    // Opt in only after validating a real video on the VPS.
-    if (getenv('CALAMAR_LULU_ORIGIN') !== 'vps' && !isset($_GET['iptv_watch'])
-        && ($_GET['hls'] ?? '') === '1' && !isset($_GET['debug']) && !isset($_GET['probar'])
-        && is_file(dirname(__DIR__) . '/calamar-lulu-vps.enabled')) {
-        $params = array('code' => $code, 'hls' => '1');
-        foreach (array('cast_audio', 'cast_audio_name') as $name)
-            if (isset($_GET[$name]) && is_string($_GET[$name])) $params[$name] = $_GET[$name];
-        header('Location: https://video.calamarmenciano.com/calamar-lulu.php?' . http_build_query($params, '', '&', PHP_QUERY_RFC3986), true, 307);
-        exit;
-    }
     foreach (LULU_PAGES as $page) {
         list($status, $html) = luluGet($page . $code);
         if ($status === 200 && $html !== null) break;
