@@ -1023,6 +1023,14 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     finally { toggle.disabled = false; }
   });
   let settings = {}, current = { sections: {} }, remembered = {};
+  let libraryReady = false;
+  const requireLibraryReady = () => { if (!libraryReady) throw new Error('No se ha cargado la biblioteca y su configuración. Recarga la página antes de actualizar los vídeos.'); };
+  const reloadSettings = async () => {
+    const { importState, ...configuration } = await readSettings();
+    settings = configuration;
+    if (settings.lulu) luluKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
+  };
+  const updateSettings = async patch => { await saveSettings(patch); settings = { ...settings, ...patch }; };
   const key = el('input', { type: 'password', autocomplete: 'off', placeholder: 'Clave de la API de TMDB (v3) o token de lectura (v4)' });
   const saveKey = el('button', { class: 'btn secondary', type: 'button' }, 'Guardar clave');
   const tmdbKey = () => { if (!settings.tmdb) throw new Error('Primero añade la clave de TMDB en «Configuración».'); return settings.tmdb; };
@@ -1277,8 +1285,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     try {
       const value = driveKey.value.trim();
       if (!/^AIza[A-Za-z0-9_-]{35}$/.test(value)) throw Error('Pega una clave válida de Google Drive API.');
-      const next = { ...settings, drive: value };
-      await saveSettings(next); settings = next; driveKey.value = ''; driveKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
+      await updateSettings({ drive: value }); driveKey.value = ''; driveKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       say('Clave de Drive guardada. Se comprobará al leer una carpeta.');
     } catch (error) { say(error.message, true); } finally { saveDrive.disabled = false; }
   } }, 'Guardar clave de Google Drive');
@@ -1322,9 +1329,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     try {
       const value = vidaraKey.value.trim();
       const folders = await vidaraFolders(value);
-      const next = { ...settings, vidara: value };
-      await saveSettings(next);
-      settings = next;
+      await updateSettings({ vidara: value });
       vidaraKey.value = '';
       vidaraKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       drawVidaraFolders(folders, vidaraCategories());
@@ -1342,7 +1347,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
   const folderReport = el('div', { class: 'library-folder-report' });
   const saveFolders = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
     saveFolders.disabled = true;
-    try { const next = {...settings, sourceFolders: configuredFolders()}; await saveSettings(next); settings=next; folderNote.textContent='Carpetas guardadas.'; }
+    try { requireLibraryReady(); await updateSettings({ sourceFolders: configuredFolders() }); folderNote.textContent='Carpetas guardadas.'; }
     catch(error) { folderNote.textContent=error.message; } finally { saveFolders.disabled=false; }
   } }, 'Guardar carpetas');
   const mixedScan = el('button', { class:'btn', type:'button', onclick: async () => {
@@ -1350,10 +1355,13 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     mixedScan.disabled = true; scanButton.disabled = true; saveFolders.disabled = true;
     folderReport.replaceChildren();
     try {
+      requireLibraryReady();
+      folderNote.textContent = 'Comprobando configuración guardada…';
+      await reloadSettings();
       const sources = configuredFolders();
       if (!sources.length) throw Error('Añade o selecciona al menos una carpeta.');
       const tmdb = tmdbKey();
-      const next = {...settings, sourceFolders:sources}; await saveSettings(next); settings=next;
+      await updateSettings({ sourceFolders: sources });
       folderNote.textContent='Leyendo carpetas…';
       const scan = await scanFolders(sources, settings, {onFolder:name=>{folderNote.textContent=`Leyendo «${name}»…`;}});
       folderReport.replaceChildren(...scan.vidaraReport.map(({ name, count, unavailable, error }) =>
@@ -1381,7 +1389,10 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     if (mixedScan.disabled) return;
     scanButton.disabled = true; mixedScan.disabled = true; saveFolders.disabled = true; scanReport.replaceChildren();
     try {
-      if (!settings.lulu) throw new Error('Primero añade la clave de la API de LuluStream en «Configuración».');
+      requireLibraryReady();
+      scanNote.textContent = 'Comprobando la clave guardada en Firebase…';
+      await reloadSettings();
+      if (!settings.lulu) { configurationPanel.open = true; luluKey.focus(); throw new Error('No hay una clave de LuluStream guardada en Firebase. Pégala en «Configuración» y pulsa «Guardar clave de LuluStream».'); }
       const key = tmdbKey();
       scanNote.textContent = 'Leyendo las carpetas de LuluStream…';
       const scan = await scanLulu(settings.lulu, { onFolder: (name) => { scanNote.textContent = `Leyendo «${name}» en LuluStream…`; } });
@@ -1638,6 +1649,10 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     if (search && !list.children.length) list.append(el('p', { class: 'note', role: 'status' }, 'No hay títulos publicados que coincidan.'));
   }
 
+  const configurationPanel = el('details', { class: 'image-settings' }, el('summary', {}, 'Configuración: TMDB, LuluStream, Google Drive y Vidara'));
+  const initialControls = [scanButton, mixedScan, saveFolders, saveKey, saveLulu, saveDrive, saveVidara, readVidara];
+  initialControls.forEach(control => { control.disabled = true; });
+  scanNote.textContent = 'Cargando configuración…';
   (async () => {
     try {
       const library = await fetchLibrary({ fresh: true });
@@ -1656,20 +1671,21 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
         key, [...(library.sections[key] || []), ...(pending[key] || [])],
       ])) };
       drawList();
+      libraryReady = true;
+      scanNote.textContent = settings.lulu ? 'Clave de LuluStream guardada.' : 'No hay una clave de LuluStream guardada.';
       // The top follows TMDB by itself: once a day, when the administrator opens this page.
       let last = '';
       try { last = localStorage.getItem(TOP_REFRESHED) || ''; } catch {}
       if (!unidentified && settings.tmdb && last !== new Date().toISOString().slice(0, 10)) refreshTop(true).catch(() => {});
-    } catch (error) { say(error.message, true); list.replaceChildren(); }
+    } catch (error) { say(error.message, true); scanNote.textContent = 'No se pudo cargar la configuración o biblioteca: ' + error.message; list.replaceChildren(); }
+    finally { initialControls.forEach(control => { control.disabled = false; }); }
   })();
   saveKey.addEventListener('click', async () => {
     saveKey.disabled = true; say('Comprobando la clave en TMDB…');
     try {
       if (!key.value.trim()) throw new Error('Pega la clave de TMDB.');
       await checkTmdbKey(key.value.trim());
-      const next = { ...settings, tmdb: key.value.trim() };
-      await saveSettings(next);
-      settings = next; key.value = ''; key.placeholder = 'Clave guardada (escribe otra para cambiarla)';
+      await updateSettings({ tmdb: key.value.trim() }); key.value = ''; key.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       say('Clave de TMDB guardada (privada, solo para el administrador).');
     } catch (error) { say(error.message, true); } finally { saveKey.disabled = false; }
   });
@@ -1678,9 +1694,8 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     try {
       if (!luluKey.value.trim()) throw new Error('Pega la clave de la API de LuluStream.');
       const root = await luluFolder(0, luluKey.value.trim());
-      const next = { ...settings, lulu: luluKey.value.trim() };
-      await saveSettings(next);
-      settings = next; luluKey.value = ''; luluKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
+      await updateSettings({ lulu: luluKey.value.trim() });
+      scanNote.textContent = 'Clave de LuluStream guardada. Ya puedes actualizar los vídeos.'; luluKey.value = ''; luluKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       say(`Clave de LuluStream guardada (privada). Carpetas: ${root.folders.map((f) => f.name).join(', ') || 'ninguna'}.`);
     } catch (error) { say(error.message, true); } finally { saveLulu.disabled = false; }
   });
@@ -1688,10 +1703,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     el('a', { href: '#/admin/biblioteca', class: 'btn secondary' }, 'Volver a Pelis y series')),
     el('p', { class: 'note' }, 'Elige un tipo y pulsa «Buscar en TMDB» en el título pendiente. Puedes buscar por nombre o pegar el enlace de su ficha. Al elegir la ficha se publican sus vídeos y capítulos.'),
     reviewNav, editor, status, list];
-  return [el('div', { class: 'section-head' }, el('h2', {}, 'Pelis y series')),
-    el('div', { class: 'actions' }, reviewLink),
-    el('label', { class: 'actions library-switch' }, toggle, 'Mostrar Películas, Series y Documentales a los usuarios (web y app)'),
-    el('details', { class: 'image-settings' }, el('summary', {}, 'Configuración: TMDB, LuluStream, Google Drive y Vidara'),
+  configurationPanel.append(
       el('p', { class: 'note' }, 'Crea una clave gratuita en themoviedb.org → Ajustes → API y pégala aquí. Se guarda en Firebase, visible solo para el administrador.'),
       field('Clave de TMDB', key), el('div', { class: 'actions' }, saveKey),
       el('p', { class: 'note' }, 'La clave de la API de LuluStream (LuluStream → API) sirve para leer tus carpetas. También es privada.'),
@@ -1699,7 +1711,11 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       el('p', {class:'note'}, 'Para Drive, añade una clave de Google Cloud con Google Drive API habilitada. Se guarda solo para el administrador y viaja cifrada en los enlaces de vídeo.'),
       field('Clave de Google Drive',driveKey), el('div',{class:'actions'},saveDrive),
       el('p', { class: 'note' }, 'Pega tu clave de Vidara. Se guarda en la configuración privada del administrador.'),
-      field('Clave de Vidara', vidaraKey), el('div', { class: 'actions' }, saveVidara)),
+      field('Clave de Vidara', vidaraKey), el('div', { class: 'actions' }, saveVidara));
+  return [el('div', { class: 'section-head' }, el('h2', {}, 'Pelis y series')),
+    el('div', { class: 'actions' }, reviewLink),
+    el('label', { class: 'actions library-switch' }, toggle, 'Mostrar Películas, Series y Documentales a los usuarios (web y app)'),
+    configurationPanel,
     el('h3',{},'Carpetas de Google Drive y LuluStream'),
     el('p',{class:'note'},'Puedes importar de Google Drive, LuluStream y Vidara en la misma búsqueda. Al actualizar se añaden los vídeos nuevos y se retiran los borrados de las carpetas leídas. Si falla una carpeta de Vidara, se conservan sus enlaces y puedes importar las demás. Si queda otra copia del mismo título o capítulo, se conserva. En series, usa Nombre de serie/Temporada 1/1x01.mp4. Las carpetas de Drive deben permitir lectura a cualquiera con el enlace.'),
     el('p',{class:'note'},'Haz una primera actualización con todas tus carpetas para registrar las copias de los títulos que ya tienes. Los enlaces antiguos sin origen de carpeta se conservan hasta encontrarlos en una lectura.'),
