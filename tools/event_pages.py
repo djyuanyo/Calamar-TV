@@ -149,6 +149,7 @@ def page(event, catalog, slug, base, image, kind='evento', text=None):
     target = f'{base}#/{route}'
     title, text = event.get('name') or 'Calamar TV', summary(event, catalog) if text is None else text
     e = lambda value: html.escape(str(value), quote=True)
+    canonical = base + public_path if kind in LIBRARY_PAGES.values() else target
     tags = [
         '<meta property="og:type" content="website">',
         '<meta property="og:site_name" content="Calamar TV">',
@@ -165,11 +166,12 @@ def page(event, catalog, slug, base, image, kind='evento', text=None):
         if image.endswith('/vista.jpg'):  # Drawn here: its size is known, so previews show it at once.
             tags += ['<meta property="og:image:type" content="image/jpeg">', '<meta property="og:image:width" content="1200">',
                      '<meta property="og:image:height" content="630">']
+    refresh = '' if kind in LIBRARY_PAGES.values() else f'<meta http-equiv="refresh" content="0; url={e(target)}">\n'
     script_target = json.dumps(target).replace('<', '\\u003c').replace('>', '\\u003e').replace('&', '\\u0026')
     return ('<!doctype html>\n<html lang="es">\n<head>\n<meta charset="utf-8">\n'
             '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
             f'<title>{e(title)}</title>\n<meta name="description" content="{e(text)}">\n' + '\n'.join(tags) + '\n'
-            f'<meta http-equiv="refresh" content="0; url={e(target)}">\n<link rel="canonical" href="{e(target)}">\n'
+            f'{refresh}<link rel="canonical" href="{e(canonical)}">\n'
             '<style>body{margin:0;min-height:100vh;display:grid;place-items:center;background:#0b0d10;color:#f5f5f5;font:16px system-ui,sans-serif}a{color:#d6ff00}</style>\n'
             f'</head>\n<body>\n<p><a href="{e(target)}">Abrir {e(title)} en Calamar TV</a></p>\n'
             f'<script>location.replace({script_target});</script>\n</body>\n</html>\n')

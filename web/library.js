@@ -1,3 +1,4 @@
+import { libraryItemHref, libraryShareUrl } from './library-links.js';
 import { suggestedVidaraSection, vidaraFolders } from './library-vidara.js';
 import { coverFromFile } from './image-file.js';
 import { withArtwork, keepArtwork } from './library-art.js';
@@ -258,7 +259,7 @@ export function continueRow(el, entries, { open, remove }, title = 'Continuar vi
           el('span', { class: 'continue-play', 'aria-hidden': 'true' }, '▶'), bar(el, entry)),
         el('span', { class: 'name' }, entry.name),
         el('span', { class: 'sub' }, `${entry.sub}${entry.duration ? ` · quedan ${Math.max(1, Math.round((entry.duration - entry.position) / 60))} min` : ''}`)),
-      el('a', { class: 'continue-info', href: `#/${entry.page}/${encodeURIComponent(entry.item)}`, 'aria-label': `Ficha de ${entry.name}`, title: 'Ficha' }, 'i'),
+      el('a', { class: 'continue-info', href: libraryItemHref(entry.page, entry.item), 'aria-label': `Ficha de ${entry.name}`, title: 'Ficha' }, 'i'),
       el('button', { class: 'continue-remove', type: 'button', 'aria-label': `Quitar ${entry.name} de Continuar viendo`, title: 'Quitar', onclick: () => remove(entry) }, '✕'))))];
 }
 
@@ -287,7 +288,7 @@ const documentaryTopTitle = (size) => `Top ${size} de documentales`;
 /** «Película · 2024 · Drama, Comedia · ★ 7,4» */
 export const itemLine = (section, item) => [section.one[0].toUpperCase() + section.one.slice(1), itemYear(item), (item.tmdb?.genres || []).slice(0, 2).join(', '),
   item.tmdb?.rating ? `★ ${item.tmdb.rating.toLocaleString('es-ES')}` : ''].filter(Boolean).join(' · ');
-export const itemPath = (section, item) => `#/${section.page}/${encodeURIComponent(item.id)}`;
+export const itemPath = (section, item) => libraryItemHref(section.page, item.id);
 
 /**
  * The weekly top of each section among the library's titles: first those in TMDB's
@@ -880,7 +881,7 @@ export function libraryDetail(el, section, library, item, play, saved = () => nu
   }
   const creators = (info.creators || []).filter(Boolean);
   const share = el('button', { class: 'title-share', type: 'button', 'aria-label': 'Compartir', onclick: async () => {
-    const url = new URL(`${section.page}/${encodeURIComponent(item.id)}/`, new URL('./', location.href)).href;
+    const url = libraryShareUrl(section.page, item.id);
     try { if (navigator.share) await navigator.share({ title: itemTitle(item), url }); else { await navigator.clipboard.writeText(url); share.setAttribute('aria-label', 'Enlace copiado'); } } catch {}
   } }, '⤴');
   const trailerButton = trailer ? el('button', { class: 'title-action', type: 'button', onclick: () => {

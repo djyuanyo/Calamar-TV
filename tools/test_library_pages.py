@@ -25,7 +25,9 @@ class LibraryPagesTest(unittest.TestCase):
                 page = (folder / 'index.html').read_text()
                 self.assertIn(f'og:image" content="https://example.com/app/{route}/title/portada.jpg"', page)
                 self.assertIn(f'#/\u007broute\u007d/title'.format(route=route), page)
-                self.assertIn('A &lt;film&gt;', page)
+                self.assertIn(f'rel="canonical" href="https://example.com/app/{route}/title/"', page)
+                self.assertNotIn('http-equiv="refresh"', page)
+                self.assertIn('property="og:title" content="A &lt;film&gt;"', page)
                 self.assertEqual((folder / 'portada.jpg').read_bytes(), b'photo')
             # A removed title is absent from a new deployment directory.
         with tempfile.TemporaryDirectory() as output:

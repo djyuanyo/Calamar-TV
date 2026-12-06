@@ -1,3 +1,4 @@
+import { currentRouteHash, syncLibraryAddress, followLibraryLink } from './library-links.js';
 import { eventSport, eventSportTabs } from './event-sports.js';
 import { loadEpisodeHistory, saveEpisodeHistory, mergeEpisodeHistory, recordEpisode } from './episode-history.js';
 import { viewingSession } from './user-playback.js';
@@ -412,14 +413,14 @@ function homeLibrary() {
     homeLibraryAsked = true;
     // Let the initial hero and event rows paint before requesting the video catalog.
     requestAnimationFrame(() => setTimeout(() => {
-      const page = location.hash.replace(/^#\/?/, '');
+      const page = currentRouteHash().replace(/^#\/?/, '');
       if ((page && page !== 'inicio') || search.value.trim() || webAccess.current().decision !== 'allowed' || gate) {
         homeLibraryAsked = false;
         return;
       }
       fetchLibrary().then((data) => {
         try { localStorage.setItem(GATE_SLIDES, JSON.stringify(gateSlides(data))); } catch {}
-        if (['', 'inicio'].includes(location.hash.replace(/^#\/?/, '')) && !search.value.trim()) route();
+        if (['', 'inicio'].includes(currentRouteHash().replace(/^#\/?/, '')) && !search.value.trim()) route();
       }).catch(() => { homeLibraryAsked = false; });
     }, 0));
   }
@@ -1586,12 +1587,12 @@ shared().then((f) => f.watchAuth((user) => {
   syncLibraryNav();
   // Also the home page: while the library is hidden only the administrator sees its rows (Continuar viendo,
   // the titles «En portada» and the tops), and the home page was drawn before knowing who was signed in.
-  const page = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/')[0];
+  const page = decodeURIComponent(currentRouteHash().replace(/^#\/?/, '')).split('/')[0];
   if (sectionByPage(page) || !page) route();
 })).catch(() => {});
 const libraryShown = () => libraryVisible(state.custom) || libraryAdmin;
 // Another device of the account changed «Continuar viendo»: the home page shows it at once.
-startProgressSync(shared, () => { if (!location.hash.replace(/^#\/?/, '')) route(); });
+startProgressSync(shared, () => { if (!currentRouteHash().replace(/^#\/?/, '')) route(); });
 function syncLibraryNav() {
   for (const link of document.querySelectorAll('[data-library]')) link.hidden = !libraryShown();
 }
@@ -1672,7 +1673,7 @@ function slidesForGate() {
   try { return JSON.parse(localStorage.getItem(GATE_SLIDES) || '[]').filter((s) => s && typeof s.image === 'string' && s.image.startsWith('https://')); } catch { return []; }
 }
 function showGate() {
-  const page = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/')[0];
+  const page = decodeURIComponent(currentRouteHash().replace(/^#\/?/, '')).split('/')[0];
   const access = webAccess.current(), user = signedUser();
   if (!['loading', 'allowed'].includes(access.decision) || !user?.uid || (access.authReady && access.user?.uid !== user.uid)
       || !accountProfiles().length || pickedThisVisit() || ['admin', 'cuenta', 'tv'].includes(page)) { closeGate(); return; }
@@ -1689,7 +1690,7 @@ function showGate() {
 }
 onProfilesChanged(() => {
   paintAccountButton(el, accountLink);
-  const page = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/')[0];
+  const page = decodeURIComponent(currentRouteHash().replace(/^#\/?/, '')).split('/')[0];
   showGate();
   if (gate) return;
   if (needsProfile() && page !== 'cuenta' && page !== 'admin') { location.hash = '#/cuenta'; return; }
@@ -1701,8 +1702,9 @@ showGate();
 if (isSamsungTizen(navigator.userAgent)) updateAppDownload();
 let adminModule;
 async function route() {
+  syncLibraryAddress();
   const admission = webAccess.current();
-  const accessPage = decodeURIComponent(location.hash.replace(/^#\/?/, '')).split('/')[0];
+  const accessPage = decodeURIComponent(currentRouteHash().replace(/^#\/?/, '')).split('/')[0];
   const locked = admission.decision !== 'allowed';
   document.body.classList.toggle('access-locked', locked);
   document.body.classList.toggle('access-signin', admission.decision === 'login' && accessPage !== 'tv');
@@ -1714,7 +1716,7 @@ async function route() {
     stopHighlight();
     if (stopMusic) { stopMusic(); stopMusic = null; }
     if (!['admin', 'cuenta', 'tv'].includes(accessPage) || (admission.decision === 'login' && accessPage !== 'tv')) {
-      if (!accessReturnHash) accessReturnHash = location.hash || '#/';
+      if (!accessReturnHash) accessReturnHash = currentRouteHash() || '#/';
       for (const dialog of document.querySelectorAll('dialog[open]:not(.auth-verification)')) dialog.close();
       const ticket = ++routeVersion;
       if (admission.decision === 'login') {
@@ -1739,7 +1741,7 @@ async function route() {
   updateAppDownload();
   const version = ++routeVersion;
   stopHighlight();
-  const hash = decodeURIComponent(location.hash.replace(/^#\/?/, ''));
+  const hash = decodeURIComponent(currentRouteHash().replace(/^#\/?/, ''));
   const [page, arg] = hash.split('/');
   if (page !== 'directo') liveSport = 'all';
   // Account and administration routes must release the player's overlay/inert lock too.
@@ -1869,6 +1871,10 @@ document.addEventListener('click', event => {
   const list = events(state.channels, state.custom, Date.now(), { allWeeks: true, finished: true });
   const item = findBySlug(list, key) || list.find(c => c.id === key);
   if (item) { event.preventDefault(); open(item); }
+});
+document.addEventListener('click', followLibraryLink);
+window.addEventListener('popstate', () => {
+  if (!location.hash) route();
 });
 window.addEventListener('hashchange', () => {
   // A new section starts at the top, but closing the player must leave the page where it was.
