@@ -1,6 +1,6 @@
 {
  "source": "TDTChannels · https://github.com/LaQuay/TDTChannels",
- "updated_at": 1795896601579,
+ "updated_at": 1796631646077,
  "channels": [
   {
    "id": "la-1",
@@ -1406,7 +1406,7 @@
    "logo": "https://graph.facebook.com/101TVSevilla/picture?width=200&height=200",
    "web": "https://101play.tv/es/pl/362",
    "streams": [
-    "https://liveingesta318.cdnmedia.tv/101televisionlive/smil:sevillaott.smil/playlist.m3u8"
+    "https://liveingesta360.cdnmedia.tv/101televisionlive/smil:sevillaott.smil/playlist.m3u8"
    ],
    "geo": false
   },
@@ -2253,7 +2253,7 @@
    "group": "Autonómicos",
    "region": "Canarias",
    "logo": "https://graph.facebook.com/radiotelevisionmogan/picture?width=200&height=200",
-   "web": "https://www.mogan.es/45-radio-television-de-mogan/3382-ver-television-mogan",
+   "web": "https://mogan.es/es/radio-televisi%C3%B3n-de-mogan",
    "streams": [
     "https://cloudvideo.servers10.com:8081/8028/index.m3u8"
    ],
@@ -2456,9 +2456,7 @@
    "region": "Castilla-La Mancha",
    "logo": "https://graph.facebook.com/CMMediaes/picture?width=200&height=200",
    "web": "https://www.cmmplay.es/live/469/Television",
-   "streams": [
-    "https://cdnapisec.kaltura.com/p/2288691/sp/228869100/playManifest/entryId/1_gnz6ity9/protocol/https/format/applehttp/a.m3u8"
-   ],
+   "streams": [],
    "geo": false
   },
   {
@@ -2508,16 +2506,6 @@
    "geo": false
   },
   {
-   "id": "canalimagen-almansa",
-   "name": "CanalImagen Almansa",
-   "group": "Autonómicos",
-   "region": "Castilla-La Mancha",
-   "logo": "https://graph.facebook.com/TvAlmansa/picture?width=200&height=200",
-   "web": "https://zonacliente.almatelecom.es/videos/canalimagen",
-   "streams": [],
-   "geo": false
-  },
-  {
    "id": "ciudad-real-tv",
    "name": "Ciudad Real TV",
    "group": "Autonómicos",
@@ -2561,16 +2549,6 @@
    "streams": [
     "https://5924d3ad0efcf.streamlock.net/canal4/canal4live/playlist.m3u8"
    ],
-   "geo": false
-  },
-  {
-   "id": "canal-2000",
-   "name": "Canal 2000",
-   "group": "Autonómicos",
-   "region": "Castilla-La Mancha",
-   "logo": "https://graph.facebook.com/canal2000/picture?width=200&height=200",
-   "web": "https://www.canal2000.com",
-   "streams": [],
    "geo": false
   },
   {
@@ -4043,7 +4021,7 @@
    "logo": "https://graph.facebook.com/33Television/picture?width=200&height=200",
    "web": "https://33tv.es",
    "streams": [
-    "https://limited43.todostreaming.es/live/simbana-livestream.m3u8"
+    "https://video.latinostv.es/hls/live/33tv.m3u8"
    ],
    "geo": false
   },
