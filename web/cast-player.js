@@ -22,7 +22,7 @@ export function castSource(address) {
 /** Only our provider bridges understand the audio preference on a Cast request. */
 export function castAudioUrl(address, track) {
   const url = new URL(address);
-  if (url.origin !== 'https://calamarmenciano.com' || !['/calamar-lulu.php', '/calamar-vidara.php'].includes(url.pathname)
+  if (!['https://calamarmenciano.com','https://calamarmenciano.es'].includes(url.origin) || !['/calamar-lulu.php', '/calamar-vidara.php'].includes(url.pathname)
       || url.searchParams.get('hls') !== '1') return address;
   const lang = track?.lang || track?.language || '';
   const label = track?.name || track?.label || '';

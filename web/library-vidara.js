@@ -1,6 +1,6 @@
 import { validVidaraCode, vidaraVideo } from './provider-players.js';
 
-export const VIDARA_ENDPOINT = 'https://calamarmenciano.com/calamar-vidara.php';
+export const VIDARA_ENDPOINT = 'https://calamarmenciano.es/calamar-vidara.php';
 const folderId = /^[1-9]\d{0,11}$/;
 const folderPath = name => name.split('/').map(part => part.trim()).filter(Boolean);
 const seasonSuffix = /(?:^|[\s._(-])(?:temporada|season|t)[ ._-]*\d{1,2}\s*\)?$/iu;

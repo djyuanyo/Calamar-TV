@@ -217,7 +217,7 @@ test('a film goes to the TV as on-demand video at the minute it was playing', as
 test('LuluStream and Drive films can be sent: the hosting copy and the Drive file', () => {
   const lulu = castSource('https://luluvido.com/abc123def456');
   assert.equal(lulu?.type, 'application/x-mpegURL');
-  assert.match(lulu.url, /^https:\/\/calamarmenciano\.com\/calamar-lulu\.php\?code=abc123def456&hls=1$/);
+  assert.match(lulu.url, /^https:\/\/calamarmenciano\.es\/calamar-lulu\.php\?code=abc123def456&hls=1$/);
   assert.equal(lulu.live, false);
   const drive = 'https://www.googleapis.com/drive/v3/files/AbC_123?alt=media&key=K';
   assert.deepEqual(castSource(drive), { url: drive, type: 'video/mp4', live: false });

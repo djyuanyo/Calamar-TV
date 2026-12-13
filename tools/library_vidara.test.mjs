@@ -16,7 +16,7 @@ test('Dailymotion and Vidara resolve to their own players inside Calamar', () =>
   assert.equal(dailymotionEmbed('https://dai.ly/x84sh87'), 'https://www.dailymotion.com/embed/video/x84sh87');
   assert.equal(dailymotionEmbed('https://geo.dailymotion.com.evil.test/player/x1k3pa.html?video=x84sh87'), null);
   assert.equal(dailymotionEmbed('https://geo.dailymotion.com/player/x1k3pa.html?video=x%2Fz'), null);
-  assert.deepEqual(webPlayback(video), { ok: true, kind: 'hls', address: 'https://calamarmenciano.com/calamar-vidara.php?code=KILxn38HjQjsv&hls=1' });
+  assert.deepEqual(webPlayback(video), { ok: true, kind: 'hls', address: 'https://calamarmenciano.es/calamar-vidara.php?code=KILxn38HjQjsv&hls=1' });
   assert.equal(vidaraPlayback('https://vidara.to.evil.test/v/KILxn38HjQjsv'), null);
   assert.equal(videoKey('https://vidara.so/e/KILxn38HjQjsv'), videoKey(video));
   assert.notEqual(videoKey('https://luluvido.com/e/KILxn38HjQjsv'), videoKey(video));
@@ -25,7 +25,7 @@ test('Dailymotion and Vidara resolve to their own players inside Calamar', () =>
 test('the manual library accepts the current Vidara share links and keeps their full code', async () => {
   const code = 'Ab_12-xyz567';
   const share = `https://vidaraa.cc/v/${code}`;
-  const playback = `https://calamarmenciano.com/calamar-vidara.php?code=${code}&hls=1`;
+  const playback = `https://calamarmenciano.es/calamar-vidara.php?code=${code}&hls=1`;
   assert.equal(validVideoLink(share), true);
   assert.deepEqual(webPlayback(share), { ok: true, kind: 'hls', address: playback });
   assert.equal(videoKey(share), videoKey(`https://vidara.to/e/${code}`));

@@ -744,7 +744,7 @@ try {
   assert.equal(await page.locator('main').getByText(/Datos e imágenes de TMDB/).count(), 0);
   await page.getByRole('button', { name: '▶ Reproducir', exact: true }).click();
   await page.locator('#player-status').getByRole('button', { name: '↻ Reintentar' }).waitFor();
-  assert.equal(await page.evaluate(() => window.__hlsSource), 'https://calamarmenciano.com/calamar-lulu.php?code=torrente1998&hls=1');
+  assert.equal(await page.evaluate(() => window.__hlsSource), 'https://calamarmenciano.es/calamar-lulu.php?code=torrente1998&hls=1');
   assert.equal(await page.locator('#player iframe').count(), 0);
   await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await page.locator('.nav a', { hasText: 'Películas' }).click();
@@ -1139,7 +1139,7 @@ try {
       ? { id: 90002, title: 'Ficha correcta', release_date: '2024-01-02' } : { results: [] },
   }));
   let updatedVidaraBridge = false;
-  await vidaraPage.route('https://calamarmenciano.com/calamar-vidara.php', route => {
+  await vidaraPage.route('https://calamarmenciano.es/calamar-vidara.php', route => {
     const body = new URLSearchParams(route.request().postData());
     assert.equal(route.request().method(), 'POST');
     assert.equal(body.get('key'), 'vidara-test-key');

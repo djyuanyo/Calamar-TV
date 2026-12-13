@@ -34,7 +34,7 @@ test('the API is called straight, and through the hosting when the browser is no
     return json({ status: 200, result: { files: [] } });
   };
   assert.deepEqual(await luluApi('folder/list', { fld_id: '7' }, 'clave123456', blocked), { files: [] });
-  assert.deepEqual(relayed, [['https://calamarmenciano.com/calamar-lulu.php', 'api=folder%2Flist&fld_id=7&key=clave123456', 'POST']]);
+  assert.deepEqual(relayed, [['https://calamarmenciano.es/calamar-lulu.php', 'api=folder%2Flist&fld_id=7&key=clave123456', 'POST']]);
   await assert.rejects(luluApi('folder/list', {}, 'mala', async () => json({ status: 403, msg: 'Wrong auth' })), /no acepta la clave/);
 });
 
@@ -61,13 +61,13 @@ test('when the hosting connector is unavailable, use IONOS for remaining folder 
     if (isDirect(url)) throw new TypeError('Failed to fetch');
     calls.push(url);
     assert.equal(options.method, 'POST');
-    if (url.startsWith('https://calamarmenciano.com/')) return json(null, 404);
+    if (url.startsWith('https://calamarmenciano.es/')) return json(null, 404);
     return json({ status: 200, result: { folders: [], files: [] } });
   };
   try {
     await luluFolder(0, 'clave123456', fetcher);
     await luluFolder(1, 'clave123456', fetcher);
-    assert.deepEqual(calls, ['https://calamarmenciano.com/calamar-lulu.php',
+    assert.deepEqual(calls, ['https://calamarmenciano.es/calamar-lulu.php',
       'https://video.calamarmenciano.com/calamar-lulu.php', 'https://video.calamarmenciano.com/calamar-lulu.php']);
   } finally { resetLuluRoute(); }
 });

@@ -233,7 +233,7 @@ export function lulustreamEmbed(url) {
   } catch { return null; }
 }
 
-export const LULU_ENDPOINT = 'https://calamarmenciano.com/calamar-lulu.php';
+export const LULU_ENDPOINT = 'https://calamarmenciano.es/calamar-lulu.php';
 
 /**
  * Player pages (a web with the video inside): the app reads them itself; browsers cannot reach their

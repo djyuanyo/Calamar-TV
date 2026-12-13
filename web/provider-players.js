@@ -32,5 +32,5 @@ export function vidaraCode(address) {
 export const vidaraVideo = code => `https://vidara.to/v/${code}`;
 export function vidaraPlayback(address) {
   const code = vidaraCode(address);
-  return code ? `https://calamarmenciano.com/calamar-vidara.php?code=${code}&hls=1` : null;
+  return code ? `https://calamarmenciano.es/calamar-vidara.php?code=${code}&hls=1` : null;
 }
