@@ -8,7 +8,7 @@ import { matchExpired } from './match-scores.js';
 import { eventOrder, eventMeta } from './sports.js';
 import { fixtureEvent, weekFixtures, madridWeek, MATCH_SPAN_MS } from './competitions.js';
 import { httpTsSource } from './http-stream.js';
-import { isIptvOverflow } from './iptv-vps.js';
+import { isIptvOverflow, webIptvLink } from './iptv-vps.js';
 import { youtubeVideo } from './trailer.js';
 // Containers whose sound (often AC3/DTS) browsers cannot play: only the app plays them.
 const VIDEO_FILE = /\.(mkv|avi|mov|wmv|flv|m4v|mpg|mpeg|m2ts|vob)$/i;
@@ -45,7 +45,7 @@ export function resolveCategory(group, list) {
 function validUrl(value) {
   try {
     const url = new URL(String(value).trim());
-    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? zicoChannelPlayer(url.href) || url.href : null;
+    return (url.protocol === 'http:' || url.protocol === 'https:') && url.hostname ? zicoChannelPlayer(url.href) || webIptvLink(url.href) : null;
   } catch {
     return null;
   }
@@ -305,7 +305,8 @@ export function webPlayback(url, { pages = false } = {}) {
   if (u.protocol === 'http:') return { ok: false, reason: 'Este enlace HTTP no es un flujo TS/IPTV compatible con el puente' };
   if (u.protocol !== 'https:') return { ok: false, reason: 'Este enlace usa http:// y el navegador lo bloquea en una web segura' };
   if (path.endsWith('.m3u8')) {
-    const address = rfafHostedAddress(url);
+    const migrated = webIptvLink(url);
+    const address = rfafHostedAddress(url) || (migrated !== url ? migrated : null);
     return address ? { ok: true, kind: 'hls', address } : { ok: true, kind: 'hls' };
   }
   if (/\.(mp4|webm)$/.test(path)) return { ok: true, kind: 'video' };
@@ -396,7 +397,7 @@ export function events(channels, custom, now = Date.now(), { allWeeks = false, f
   return all.filter((e) => !e.imported || allWeeks || imported.has(e)).sort(eventOrder).flatMap((event) => {
     const target = channels.find((c) => c.id === event.channelId && c.playable);
     const shared = { ...event, id: event.id, eventId: event.id, slug: slugs.get(event.id), event: true, ...eventArt(event, custom) };
-    const streams = [...new Set([...(target?.streams || []), ...manualEventStreams(event)])];
+    const streams = [...new Set([...(target?.streams || []), ...manualEventStreams(event).map(webIptvLink)])];
     if (isZicoAgendaEvent(event) && !streams.length) return [];
     if (streams.length) return [{ logo: '', group: '', region: '', web: '', own: true, ...target, ...shared, channelId: target?.id || '', channelName: target?.name || 'Fuentes del evento', meta: eventMeta(event, custom),
       streams, playable: true }];
