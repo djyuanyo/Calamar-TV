@@ -1,3 +1,4 @@
+import { LULU_HOST, LULU_PUBLIC_ORIGIN, lulustreamEmbed } from './catalog.js';
 import { vidaraFolders, vidaraSeriesTitle, vidaraVideos } from './library-vidara.js';
 import { cleanTitle, episodeOf, luluFolder } from './library-lulu.js';
 
@@ -13,7 +14,7 @@ export function folderReference(address) {
     const resourceKey = u.searchParams.get('resourcekey') || '';
     if (id && idPattern.test(id) && (!resourceKey || idPattern.test(resourceKey))) return { provider: 'drive', id, resourceKey };
   }
-  if (/^(?:www\.)?(?:lulustream|luluvdo|luluvdoo|luluvido|luluvid|lulu)\.(?:com|st|to|net|org|io|live|pw)$/.test(u.hostname)) {
+  if (LULU_HOST.test(u.hostname)) {
     const code = u.pathname.match(/^\/fld\/([A-Za-z0-9]+)(?:\/.*)?$/)?.[1];
     const id = u.searchParams.get('fld_id');
     if (code) return { provider: 'lulu', code };
@@ -81,7 +82,11 @@ export async function scanFolders(sources, settings, { fetcher = globalThis.fetc
       : await luluFolder(folder.id, settings.lulu, fetcher);
     const result = { ...data, name: data.name || folder.name || 'Carpeta',
       folders: data.folders.map(f => ({ ...f, provider: folder.provider })),
-      files: data.files.map(f => ({ ...f, link: f.link || `https://luluvido.com/${f.code}` })) };
+      files: data.files.map(f => {
+        if (folder.provider !== 'lulu') return f;
+        const code = lulustreamEmbed(f.link)?.split('/').pop() || f.code;
+        return { ...f, link: code ? `${LULU_PUBLIC_ORIGIN}/${code}` : f.link };
+      }) };
     cache.set(key, result); return result;
   };
   const luluId = async (ref) => {

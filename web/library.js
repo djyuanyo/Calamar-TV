@@ -13,7 +13,7 @@ import { searchTmdb, tmdbDetails, seasonEpisodes, movieItem, seriesWithSeason, l
 import { luluFolder, scanLulu, libraryFromScan, matchUnmatched, rememberFolderMatches } from './library-lulu.js';
 import { scanFolders, folderReference } from './library-folders.js';
 import { videoKey } from './library-sync.js';
-import { lulustreamEmbed, webPlayback, LULU_ENDPOINT } from './catalog.js';
+import { lulustreamEmbed, webPlayback, LULU_ENDPOINT, LULU_PUBLIC_ORIGIN } from './catalog.js';
 import { madridDay } from './audience.js';
 import { playbackTimer } from './sleep-timer.js';
 
@@ -992,12 +992,12 @@ export function libraryEpisode(el, section, item, episode, play, saved = () => n
 // ---- Administration ---------------------------------------------------------------------------
 
 /** A link the web or the app can play: LuluStream, or a direct HTTPS video (MP4, HLS…). */
-/** LuluStream's links (of films, documentaries and episodes) on its current site, luluvido.com: { sections, changed }. */
-export function luluvidoLinks(sections) {
+/** LuluStream's links (of films, documentaries and episodes) on its current site, lplaygo.com: { sections, changed }. */
+export function luluPublicLinks(sections) {
   let changed = 0;
   const move = (url) => {
     const code = lulustreamEmbed(url)?.split('/').pop();
-    const next = code ? `https://luluvido.com/${code}` : url;
+    const next = code ? `${LULU_PUBLIC_ORIGIN}/${code}` : url;
     if (next !== url) changed++;
     return next;
   };
@@ -1039,10 +1039,10 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
   const saveLulu = el('button', { class: 'btn secondary', type: 'button' }, 'Guardar clave de LuluStream');
   const store = async (sections) => {
     // Each title keeps the day it arrived: new ones are «Recién llegada» for a month if they are from this year.
-    // LuluStream links are saved on its current site (luluvido.com), whatever name they were pasted with.
+    // LuluStream links are saved on its current site (lplaygo.com), whatever name they were pasted with.
     const prepared = Object.fromEntries(LIBRARY_SECTIONS.map((s) => [s.key, (sections[s.key] || []).map(item =>
       applyEpisodeTitles(keepArtwork(Object.values(current.sections).flat().find(old => old.id === item.id), item)))]));
-    const next = stampAdded(luluvidoLinks(prepared).sections, current.sections);
+    const next = stampAdded(luluPublicLinks(prepared).sections, current.sections);
     const publicSections = {}, pending = {};
     for (const [section, items] of Object.entries(next)) {
       publicSections[section] = items.filter(item => !item.pendingIdentification);
@@ -1406,17 +1406,17 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
         el('ul', {}, result.unknown.map((line) => el('li', {}, line))));
     } catch (error) { scanNote.textContent = error.message; } finally { scanButton.disabled = false; mixedScan.disabled = false; saveFolders.disabled = false; }
   } }, 'Leer carpetas de LuluStream');
-  // LuluStream moved to luluvido.com: the links saved before (lulustream.com, luluvdo.com…) move there in one go.
+  // LuluStream moved to lplaygo.com: the links saved before (lulustream.com, luluvdo.com…) move there in one go.
   const moveButton = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
     moveButton.disabled = true;
     try {
-      const { changed } = luluvidoLinks(current.sections);
-      if (!changed) { scanNote.textContent = 'Todos los enlaces de LuluStream ya están en luluvido.com.'; return; }
+      const { changed } = luluPublicLinks(current.sections);
+      if (!changed) { scanNote.textContent = 'Todos los enlaces de LuluStream ya están en lplaygo.com.'; return; }
       scanNote.textContent = 'Publicando…';
       await store(current.sections);
-      scanNote.textContent = `Hecho: ${changed} ${changed === 1 ? 'enlace cambiado' : 'enlaces cambiados'} a luluvido.com (películas, documentales y capítulos).`;
+      scanNote.textContent = `Hecho: ${changed} ${changed === 1 ? 'enlace cambiado' : 'enlaces cambiados'} a lplaygo.com (películas, documentales y capítulos).`;
     } catch (error) { scanNote.textContent = error.message; } finally { moveButton.disabled = false; }
-  } }, 'Cambiar los enlaces a luluvido.com');
+  } }, 'Cambiar los enlaces a lplaygo.com');
 
   // ---- Identify a pending title or correct an existing TMDB record ----
   function openMatcher(sectionKey, item) {

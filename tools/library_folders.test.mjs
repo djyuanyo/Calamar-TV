@@ -12,6 +12,7 @@ const json = (data,status=200)=>({ok:status===200,status,json:async()=>data});
 test('only actual Drive and LuluStream folder links are accepted, including resource keys',()=>{
   assert.deepEqual(folderReference('https://drive.google.com/drive/u/1/folders/abc_DEF?resourcekey=r_key'),{provider:'drive',id:'abc_DEF',resourceKey:'r_key'});
   assert.deepEqual(folderReference('https://luluvido.com/fld/abc123/Series'),{provider:'lulu',code:'abc123'});
+  assert.deepEqual(folderReference('https://lplaygo.com/fld/abc123/Series'),{provider:'lulu',code:'abc123'});
   for(const url of ['https://evil.com/drive/folders/abc','http://drive.google.com/drive/folders/abc','https://x@drive.google.com/drive/folders/abc','https://drive.google.com/file/d/abc/view','https://luluvido.com/video123456']) assert.throws(()=>folderReference(url));
 });
 
@@ -46,7 +47,7 @@ test('one scan combines Drive films, season folders and documentaries with a Lul
     {section:'series',url:'https://drive.google.com/drive/folders/series'},
     {section:'documentaries',url:'https://drive.google.com/drive/folders/docs'},
     {section:'movies',url:'https://luluvido.com/fld/sharecode'}],{drive:key,lulu:'clave123456'}, {fetcher});
-  assert.deepEqual(scan.films.map(f=>[f.section,f.title,f.link]),[['movies','Avatar',video('avatar')],['documentaries','Planeta',video('planeta')],['movies','Otra','https://luluvido.com/lulufilm1234']]);
+  assert.deepEqual(scan.films.map(f=>[f.section,f.title,f.link]),[['movies','Avatar',video('avatar')],['documentaries','Planeta',video('planeta')],['movies','Otra','https://lplaygo.com/lulufilm1234']]);
   assert.deepEqual(scan.series[0].episodes.map(e=>[e.season,e.episode,e.link]),[[2,3,video('paco203')]]);
   const compatible = `${video('avatar')}&hls=1`;
   assert.deepEqual(webPlayback(video('avatar')),{ok:true,kind:'video',compatibility:compatible});

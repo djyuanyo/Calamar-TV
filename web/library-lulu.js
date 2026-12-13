@@ -4,7 +4,7 @@ import { keepArtwork } from './library-art.js';
 //   Series/<Name>/Temporada N/<episodes>     Documentales/<Name>/Temporada N/<episodes>
 // The key lives only in the admin-only settings; when the browser cannot call the API directly
 // (CORS), the request goes through the hosting (calamar-lulu.php), which only relays the JSON.
-import { LULU_ENDPOINT } from './catalog.js';
+import { LULU_ENDPOINT, LULU_PUBLIC_ORIGIN } from './catalog.js';
 import { searchTmdb, tmdbDetails, seasonEpisodes, movieItem, seriesWithSeason, findTmdbTitle, freeTmdbTitleId, defaultEpisodeId, episodeTitleKey } from './library-tmdb.js';
 import { videoKey as codeOf, managedByScan, reconcileScan } from './library-sync.js';
 
@@ -135,7 +135,7 @@ export function episodeOf(file, folder = '') {
 }
 
 const SECTION_FOLDERS = { peliculas: 'movies', pelis: 'movies', movies: 'movies', series: 'series', documentales: 'documentaries', documentaries: 'documentaries' };
-const link = (code) => `https://luluvido.com/${code}`;
+const link = (code) => `${LULU_PUBLIC_ORIGIN}/${code}`;
 
 /**
  * Walks the section folders. Films: every video under Peliculas (or straight in Documentales).

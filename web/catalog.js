@@ -224,12 +224,13 @@ export function streamFailureReport({ details = '', code = 0, url = '', expiry =
 /** How the browser can play a URL: 'hls', 'video', or a reason it needs the app. */
 // LuluStream links (the video page, /d/ or /e/) play in LuluStream's own player, embedded in ours.
 // LuluStream serves the same videos under several names (lulustream.com, luluvdo.com, luluvido.com, lulu.st…).
-const LULU_HOST = /^(?:www\.)?(?:lulustream|luluvdoo?|luluvido|luluvid|lulu)\.(?:com|st|to|net|org|io|live|pw)$/;
+export const LULU_PUBLIC_ORIGIN = 'https://lplaygo.com';
+export const LULU_HOST = /^(?:www\.)?(?:lplaygo\.com|(?:lulustream|luluvdoo?|luluvido|luluvid|lulu)\.(?:com|st|to|net|org|io|live|pw))$/;
 export function lulustreamEmbed(url) {
   try {
     const u = new URL(String(url).trim());
     const code = u.pathname.match(/^\/(?:e\/|d\/|v\/)?([A-Za-z0-9]{8,20})(?:\.html)?\/?$/)?.[1];
-    return u.protocol === 'https:' && LULU_HOST.test(u.hostname) && code && code !== 'api' ? `https://luluvido.com/e/${code}` : null;
+    return u.protocol === 'https:' && !u.username && !u.password && !u.port && LULU_HOST.test(u.hostname) && code && code !== 'api' ? `${LULU_PUBLIC_ORIGIN}/e/${code}` : null;
   } catch { return null; }
 }
 

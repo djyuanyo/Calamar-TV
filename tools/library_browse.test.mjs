@@ -108,14 +108,14 @@ test('platform buttons and the platform page with every section together', () =>
     { Netflix: 'https://image.tmdb.org/t/p/w154/n.jpg' });
 });
 
-import { luluvidoLinks } from '../web/library.js';
-test('LuluStream links move to luluvido.com, other links stay', () => {
-  const { sections, changed } = luluvidoLinks({
-    movies: [{ id: 'a', url: 'https://lulustream.com/abc123def456' }, { id: 'b', url: 'https://luluvido.com/xyz987654321' }, { id: 'c', url: 'https://calamarmenciano.com/PELIS/C.mp4' }],
+import { luluPublicLinks } from '../web/library.js';
+test('LuluStream links move to lplaygo.com, other links stay', () => {
+  const { sections, changed } = luluPublicLinks({
+    movies: [{ id: 'a', url: 'https://lulustream.com/abc123def456' }, { id: 'b', url: 'https://lplaygo.com/xyz987654321' }, { id: 'c', url: 'https://calamarmenciano.com/PELIS/C.mp4' }],
     series: [{ id: 's', episodes: [{ id: 'e1', url: 'https://www.luluvdo.com/d/ep1code12345.html' }, { id: 'e2', url: 'https://lulustream.com/e/ep2code12345' }] }] });
   assert.equal(changed, 3);
-  assert.deepEqual(sections.movies.map((m) => m.url), ['https://luluvido.com/abc123def456', 'https://luluvido.com/xyz987654321', 'https://calamarmenciano.com/PELIS/C.mp4']);
-  assert.deepEqual(sections.series[0].episodes.map((e) => e.url), ['https://luluvido.com/ep1code12345', 'https://luluvido.com/ep2code12345']);
+  assert.deepEqual(sections.movies.map((m) => m.url), ['https://lplaygo.com/abc123def456', 'https://lplaygo.com/xyz987654321', 'https://calamarmenciano.com/PELIS/C.mp4']);
+  assert.deepEqual(sections.series[0].episodes.map((e) => e.url), ['https://lplaygo.com/ep1code12345', 'https://lplaygo.com/ep2code12345']);
 });
 
 import { validateCatalog } from '../web/shared-catalog.js';
