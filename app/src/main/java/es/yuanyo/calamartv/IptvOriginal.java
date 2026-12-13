@@ -22,11 +22,13 @@ final class IptvOriginal {
   private IptvOriginal() {}
 
   private static final String BASE = "https://video.calamarmenciano.com/iptv-hls/";
+  private static final String VIDEO_ES = "https://video.calamarmenciano.es/iptv-hls/";
   private static final String BUNNY = "https://calamartv.b-cdn.net/iptv-hls/";
-  private static final String HOSTING = "https://calamarmenciano.com/calamar-tv-relay.php";
+  private static final String HOSTING = "https://calamarmenciano.es/calamar-video-backup.php";
+  private static final String OLD_OVERFLOW = "https://calamarmenciano.com/calamar-tv-relay.php?stream=1&backup=";
   private static final String OVERFLOW = HOSTING + "?stream=1&backup=";
   private static final String PILOT_FINGERPRINT = "c81ed917604c0f1a8e1a77ccac8fbb1763dab796eebf7f374ac6ab31852f3256";
-  private static final Pattern LINK = Pattern.compile(Pattern.quote(BASE) + "([a-f0-9]{32})/index\\.m3u8");
+  private static final Pattern LINK = Pattern.compile("(?:" + Pattern.quote(BASE) + "|" + Pattern.quote(VIDEO_ES) + ")" + "([a-f0-9]{32})/index\\.m3u8(?:[?#][^\\s]*)?");
   private static final OkHttpClient CLIENT = new OkHttpClient.Builder().followRedirects(false)
       .followSslRedirects(false).callTimeout(5, TimeUnit.SECONDS).build();
   private static final OkHttpClient ADMISSION = CLIENT.newBuilder().callTimeout(1400, TimeUnit.MILLISECONDS).build();
@@ -34,6 +36,11 @@ final class IptvOriginal {
   static String key(String source) {
     Matcher match = LINK.matcher(source == null ? "" : source);
     return match.matches() ? match.group(1) : null;
+  }
+
+  static String videoAddress(String address) {
+    return address != null && address.startsWith(BASE) && key(address) != null
+        ? VIDEO_ES + address.substring(BASE.length()) : address;
   }
 
   /** The fingerprint limits playback to the configured Bunny pilot. */
@@ -62,7 +69,11 @@ final class IptvOriginal {
   }
 
   static boolean isOverflow(String source) {
-    return source != null && source.startsWith(OVERFLOW) && source.substring(OVERFLOW.length()).matches("[a-f0-9]{32}");
+    return hasOverflowKey(source, OVERFLOW) || hasOverflowKey(source, OLD_OVERFLOW);
+  }
+
+  private static boolean hasOverflowKey(String source, String prefix) {
+    return source != null && source.startsWith(prefix) && source.substring(prefix.length()).matches("[a-f0-9]{32}");
   }
 
   static String overflow(String source) {
