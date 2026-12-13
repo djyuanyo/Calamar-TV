@@ -6,10 +6,9 @@
 //    (seg=…): nothing is written to disk, but every film watched on the web passes through here (1–2 GB).
 //  - GET code=…: the video address (debug=1: what the player page contains; probar=1: open that address).
 
-// LuluStream moved its site to luluvido.com (lulustream.com stopped answering in October 2026): the same
-// videos, codes and API. Each page and API call tries luluvido.com first and lulustream.com after.
+// Existing and current player domains share file codes. Folder API endpoints are independent.
 const LULU_SITE = 'https://luluvido.com';
-const LULU_PAGES = array('https://luluvido.com/e/', 'https://lulustream.com/e/');
+const LULU_PAGES = array('https://luluvido.com/e/', 'https://www.luplaylu.com/e/', 'https://lplaygo.com/e/', 'https://lulustream.com/e/');
 const LULU_APIS = array('https://luluvido.com/api/', 'https://api.lulustream.com/api/');
 const LULU_BROWSER = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
 
@@ -233,14 +232,38 @@ function luluMain() {
 
     $code = $_GET['code'] ?? '';
     if (!is_string($code) || !preg_match('/^[A-Za-z0-9]{8,20}$/', $code)) answer(array('error' => 'Código de vídeo no válido.'), 400);
+    $body = null;
+    $video = null;
+    $missingList = false;
+    $deadline = microtime(true) + 18;
     foreach (LULU_PAGES as $page) {
-        list($status, $html) = luluGet($page . $code);
-        if ($status === 200 && $html !== null) break;
+        $remaining = (int)ceil($deadline - microtime(true));
+        if ($remaining <= 0) break;
+        list($status, $html) = luluGet($page . $code, 2097152, min(6, $remaining));
+        if (in_array($status, array(401, 403, 429), true)) break;
+        if ($status !== 200 || $html === null) continue;
+        $video = luluVideo(luluScripts($html));
+        if ($video === null) {
+            if (luluProcessing($html) || isset($_GET['debug'])) break;
+            continue;
+        }
+        if (!isset($_GET['hls']) || isset($_GET['debug']) || isset($_GET['probar'])) break;
+        if (!preg_match('/\.m3u8$/i', parse_url($video, PHP_URL_PATH) ?: '')) break;
+        $remaining = (int)ceil($deadline - microtime(true));
+        if ($remaining <= 0) break;
+        list($status, $body) = luluGet($video, 2097152, min(8, $remaining));
+        if ($status === 200 && is_string($body) && preg_match('/^#EXTM3U(?:\r?\n|$)/', $body)) break;
+        $missingList = $missingList || in_array($status, array(404, 410), true);
+        $body = null;
+        $video = null;
+        if (in_array($status, array(401, 403, 429), true)) break;
     }
+    if ($video === null && $missingList)
+        answer(array('error' => 'LuluStream ya no entrega la lista de este título. Comprueba el enlace del archivo en LuluStream.'), 502);
     if ($status !== 200 || $html === null)
         answer(array('error' => 'LuluStream no responde (' . $status . ').') + (isset($_GET['debug']) && $html ? array('inicio' => substr(strip_tags($html), 0, 400)) : array()), 502);
-    $scripts = luluScripts($html);
     if (isset($_GET['debug'])) {
+        $scripts = luluScripts($html);
         // Diagnosis for the administrator: what the player page contains, without playing anything.
         preg_match_all('/https:\/\/[^"\'\s<>]+/', $scripts, $links);
         $at = stripos($scripts, 'sources');
@@ -248,14 +271,12 @@ function luluMain() {
             'sources' => $at === false ? null : substr($scripts, max(0, $at - 100), 700),
             'titulo' => preg_match('/<title>(.*?)<\/title>/is', $html, $t) ? trim($t[1]) : null));
     }
-    $video = luluVideo($scripts);
     // A video just uploaded is not playable until LuluStream converts it («Video is processing now»).
     if ($video === null && luluProcessing($html)) answer(array('error' => 'processing', 'message' => 'Este vídeo todavía se está procesando en LuluStream. Prueba de nuevo en un rato.'), 409);
     if ($video === null) answer(array('error' => 'No se encontró el vídeo en LuluStream.'), 404);
     if (isset($_GET['probar'])) { header('Location: ' . $video, true, 302); exit; }
     if (isset($_GET['hls'])) {
         if (!preg_match('/\.m3u8$/i', parse_url($video, PHP_URL_PATH) ?: '')) answer(array('error' => 'Este vídeo no es HLS.'), 415);
-        list($status, $body) = luluGet($video);
         if ($status !== 200 || $body === null) answer(array('error' => 'LuluStream no entrega la lista (' . $status . ').'), 502);
         if (isset($_GET['cast_audio'])) {
             require_once __DIR__ . '/calamar-cast-audio.php';
