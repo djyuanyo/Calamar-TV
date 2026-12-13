@@ -54,15 +54,24 @@ def main():
     secret=getpass.getpass('Clave temporal del instalador: ')
     if not re.fullmatch(r'[a-f0-9]{48}',secret):
         sys.exit('Clave no válida.')
-    req=urllib.request.Request('https://calamarmenciano.es/'+sys.argv[1],data=json.dumps(out).encode(),headers={'Content-Type':'application/json','X-Calamar-Setup':secret},method='POST')
+    payload={'sources':out}
+    drive_file=Path('/opt/calamar-drive/calamar-drive-secret.php')
+    if drive_file.is_file():
+        value=re.fullmatch(r"<\?php\s+return\s+'([a-f0-9]{64})';\s*",drive_file.read_text())
+        if value:
+            payload['driveKey']=value[1]
+    req=urllib.request.Request('https://calamarmenciano.es/'+sys.argv[1],data=json.dumps(payload).encode(),headers={'Content-Type':'application/json','X-Calamar-Setup':secret},method='POST')
     try:
         with urllib.request.build_opener(NoRedirect()).open(req,timeout=12) as res:
             result=json.load(res)
             if result.get('ok') is True and result.get('configured')==len(out):
-                print(f'OK: {len(out)} fuentes configuradas en el hosting, límite inicial {result.get("maxViewers")}.')
+                print(f'OK: {len(out)} fuentes configuradas en el hosting, límite inicial {result.get("maxViewers")}. Clave de enlaces Drive copiada: {result.get("driveKeyCopied") is True}.')
             else: sys.exit('El hosting devolvió una confirmación diferente de la esperada.')
     except urllib.error.HTTPError as ex:
-        sys.exit(f'El hosting no confirmó la configuración (HTTP {ex.code}). No se imprimieron las fuentes.')
+        try: reason=json.loads(ex.read(1024)).get('reason','')
+        except Exception: reason=''
+        if reason not in ('formato','origen','complete','drive_symlink','drive_key_mismatch','configuration_written','drive_key_write'): reason=''
+        sys.exit(f'El hosting no confirmó la configuración (HTTP {ex.code} {reason}). No se imprimieron las fuentes.')
     except (OSError,ValueError):
         sys.exit('No se pudo verificar la configuración. No se imprimieron las fuentes.')
 
