@@ -8,7 +8,10 @@ import { createIptvHls } from '../hosting/iptv-vps/hls.mjs';
 import { createRegistry } from '../hosting/iptv-vps/register.mjs';
 import { verifyViewer } from '../hosting/iptv-vps/access.mjs';
 import { vpsIptvSource } from '../web/http-stream.js';
-import { findIptvOriginal, prepareIptvRelays, resolveIptvStreams } from '../web/iptv-vps.js';
+import { findIptvOriginal, iptvHlsKey, prepareIptvRelays, resolveIptvStreams, webIptvLink } from '../web/iptv-vps.js';
+
+import { events, merge, webPlayback } from '../web/catalog.js';
+import { sourceOptions } from '../web/player-sources.js';
 
 const video = 'https://video.calamarmenciano.com/iptv-hls';
 const key = 'a'.repeat(32);
@@ -17,6 +20,25 @@ const seedUrl = 'http://example.com:8080/provider-user/provider-pass/4';
 const other = 'https://example.com/live/next.ts';
 const token = 'signed.admin.token';
 const web = 'https://djyuanyo.github.io';
+
+test('website migrates owned HLS links only, including stored channels and events', () => {
+  const before = `${video}/${key}/index.m3u8?iptv_watch=ab%2Fcd#time`;
+  const after = before.replace('video.calamarmenciano.com', 'video.calamarmenciano.es');
+  assert.equal(iptvHlsKey(before), key);
+  assert.equal(iptvHlsKey(after), key);
+  assert.equal(webIptvLink(before), after);
+  assert.equal(webIptvLink(after), after);
+  for (const other of [direct, before.replace('.com/', '.com.example.org/'), before.replace('iptv-hls/', 'other/'),
+    before.replace('https://', 'https://user@'), `${video}/register`]) {
+    assert.equal(webIptvLink(other), other);
+  }
+  const channels = merge(null, { channels: [{ id: 'canal', name: 'Canal', streams: [before, after, direct] }] });
+  assert.deepEqual(channels[0].streams, [after, direct]);
+  const rows = events(channels, { events: [{ id: 'local', name: 'Partido', streams: [before] }] });
+  assert.deepEqual(rows[0].streams, [after]);
+  assert.equal(webPlayback(before).address, after);
+  assert.equal(sourceOptions([before])[0].url, after);
+});
 
 test('bulk registration saves shared HLS addresses for IPTV and leaves compatible direct HLS alone', async () => {
   const calls = [];

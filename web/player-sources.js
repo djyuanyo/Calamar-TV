@@ -1,9 +1,11 @@
 import { webPlayback, streamExpiry } from './catalog.js';
+import { webIptvLink } from './iptv-vps.js';
 import { zicoPlayerIframe, zicoPublicIframe } from './zico-channel.js';
 
 /** Keep catalog numbering, including unavailable alternatives, so a source never silently vanishes. */
 export function sourceOptions(streams, now = Date.now()) {
-  return streams.map((url, index) => {
+  return streams.map((link, index) => {
+    const url = webIptvLink(link);
     const how = webPlayback(url, { pages: true });
     const expiry = streamExpiry(url);
     const expired = !!expiry && expiry <= now;

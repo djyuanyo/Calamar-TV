@@ -2,12 +2,21 @@ import { vpsIptvSource } from './http-stream.js';
 
 const base = 'https://video.calamarmenciano.com/iptv-hls';
 const register = `${base}/register`;
-const hlsLink = /^https:\/\/video\.calamarmenciano\.com\/iptv-hls\/([a-f0-9]{32})\/index\.m3u8$/;
+const hlsLink = /^https:\/\/video\.calamarmenciano\.(?:com|es)\/iptv-hls\/([a-f0-9]{32})\/index\.m3u8(?:[?#][^\s]*)?$/;
+const legacyVideoOrigin = 'https://video.calamarmenciano.com';
+const videoOrigin = 'https://video.calamarmenciano.es';
 const management = 'https://calamarmenciano.com/calamar-iptv.php?iptv_admin=1';
 const overflowRelay = 'https://calamarmenciano.com/calamar-tv-relay.php';
 const overflowStream = `${overflowRelay}?stream=1&backup=`;
 
 export const iptvHlsKey = link => hlsLink.exec(link)?.[1] || null;
+
+/** Apply only to our registered HLS playlists. Stored links and the IPTV API stay unchanged. */
+export function webIptvLink(link) {
+  return typeof link === 'string' && link.startsWith(legacyVideoOrigin + '/') && iptvHlsKey(link)
+    ? videoOrigin + link.slice(legacyVideoOrigin.length)
+    : link;
+}
 
 export async function activeIptvViewers(token, request = fetch) {
   const [hosting, vps] = await Promise.all([
