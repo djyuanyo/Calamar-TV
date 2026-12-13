@@ -72,9 +72,17 @@ const state = { tdt: null, custom: null, channels: [], error: '' };
 export async function fetchJson(path) {
   const bundled = window.calamarTizenData?.[path];
   if (bundled) return structuredClone(bundled);
-  const response = await fetch(`${path}?t=${Date.now()}`, { cache: 'no-store' });
-  if (!response.ok) throw new Error(`HTTP ${response.status}`);
-  return response.json();
+  const controller = new AbortController();
+  const timeout = setTimeout(() => controller.abort(), 12000);
+  try {
+    // Revalidate the same URL instead of creating a unique CDN cache miss on every load.
+    const response = await fetch(path, { cache: 'no-cache', signal: controller.signal });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    return await response.json();
+  } catch (error) {
+    if (controller.signal.aborted) throw new Error('se agotó el tiempo de conexión');
+    throw error;
+  } finally { clearTimeout(timeout); }
 }
 
 let catalogRequest = null;
@@ -83,8 +91,9 @@ export function loadCatalog() {
 }
 
 async function requestCatalog() {
-  const [tdt, custom, copies] = await Promise.all([fetchJson('data/tdt.json'), fetchJson('data/custom.json'), fetchJson('data/logos.json').catch(() => ({}))]);
-  setLogoCopies(copies);
+  // Optional artwork cannot hold up the catalogue or the account screen.
+  fetchJson('data/logos.json').then(setLogoCopies).catch(() => {});
+  const [tdt, custom] = await Promise.all([fetchJson('data/tdt.json'), fetchJson('data/custom.json')]);
   state.tdt = tdt;
   state.custom = sharedValue || custom;
   state.channels = merge(tdt, state.custom);
