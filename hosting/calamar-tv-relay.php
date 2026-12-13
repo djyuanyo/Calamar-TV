@@ -11,7 +11,7 @@ function failure($message, $code = 502) {
 require_once __DIR__ . '/calamar-http-source.php';
 
 // Raised with each change, so the version running on the hosting can be checked (?version=1).
-const RELAY_VERSION = 8;
+const RELAY_VERSION = 9;
 const RELAY_PIECE = 1048576;     // A new piece every ~1 MiB, always starting at a keyframe.
 const RELAY_PIECES = 24;         // Pieces kept per channel (~24 MiB).
 const RELAY_IDLE = 15;           // Seconds without viewers before the provider connection closes.
@@ -72,8 +72,19 @@ function relayMain() {
 function relayBackupConfig($key) {
     if (!is_string($key) || !preg_match('/^[a-f0-9]{32}$/D', $key)) return [null, null, 0];
     require_once __DIR__ . '/calamar-iptv-xtream.php';
-    $dir = iptvStateDir();
-    $config = $dir ? iptvStateRead('overflow.json') : [];
+    if (basename(__FILE__) === 'calamar-video-backup.php') {
+        // With IONOS Click & Build, DOCUMENT_ROOT may point at the contract root.
+        // This deployment keeps its allow-list in the site's sibling, not in the site.
+        $location = dirname(__DIR__) . '/calamar-iptv-private';
+        $dir = !is_link($location) && is_readable($location) && is_writable($location)
+            ? realpath($location) : false;
+        $file = $dir ? $dir . '/overflow.json' : '';
+        $config = $file && !is_link($file) && is_file($file)
+            ? (json_decode((string) @file_get_contents($file, false, null, 0, 262144), true) ?: []) : [];
+    } else {
+        $dir = iptvStateDir();
+        $config = $dir ? iptvStateRead('overflow.json') : [];
+    }
     $source = $config['sources'][$key] ?? null;
     $limit = $config['maxViewers'] ?? 0;
     if (!is_int($limit) || $limit < 1 || $limit > 20 || !tsSourceAllowed($source)) return [null, null, 0];
