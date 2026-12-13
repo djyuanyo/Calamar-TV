@@ -6,6 +6,7 @@ public class AppSourcesTest {
  @Test public void recognizesOnlyRegisteredPlaylistsAndKeepsDirectTsAsMedia() {
   String key = "0123456789abcdef0123456789abcdef";
   assertEquals(key, IptvOriginal.key("https://video.calamarmenciano.com/iptv-hls/" + key + "/index.m3u8"));
+  assertEquals(key, IptvOriginal.key("https://video.calamarmenciano.es/iptv-hls/" + key + "/index.m3u8?test=1"));
   assertNull(IptvOriginal.key("https://example.com/iptv-hls/" + key + "/index.m3u8"));
   assertTrue(IptvOriginal.playableSignal("http://provider.example:8080/user/pass/265"));
   assertTrue(IptvOriginal.playableSignal("https://provider.example/live/user/pass/265"));
@@ -24,12 +25,14 @@ public class AppSourcesTest {
   String bridge = "https://video.calamarmenciano.com/iptv-hls/0123456789abcdef0123456789abcdef/index.m3u8";
   assertNull(IptvOriginal.pilotCdn(bridge));
   assertTrue(IptvOriginal.preferOriginal(bridge));
-  assertEquals(Collections.singletonList(bridge), AppSources.forAndroid(Collections.singletonList(bridge)));
+  String newBridge = bridge.replace(".com/", ".es/");
+  assertEquals(Collections.singletonList(newBridge), AppSources.forAndroid(Arrays.asList(bridge, newBridge)));
  }
  @Test public void hostingOverflowIsNativeMediaForRegisteredChannels() {
   String key = "0123456789abcdef0123456789abcdef";
   String hosting = "https://calamarmenciano.com/calamar-tv-relay.php?stream=1&backup=" + key;
   assertEquals("ts", UserChannels.kind(hosting));
+  assertEquals("ts", UserChannels.kind(hosting.replace(".com/calamar-tv-relay.php", ".es/calamar-video-backup.php")));
   assertFalse(UserChannels.isPage(hosting));
   assertEquals(key, IptvOriginal.overflowKey("https://video.calamarmenciano.com/iptv-hls/" + key + "/index.m3u8"));
   assertNull(IptvOriginal.overflowKey("https://calamartv.b-cdn.net/iptv-hls/" + key + "/index.m3u8"));

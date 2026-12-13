@@ -11,7 +11,7 @@ function failure($message, $code = 502) {
 require_once __DIR__ . '/calamar-http-source.php';
 
 // Raised with each change, so the version running on the hosting can be checked (?version=1).
-const RELAY_VERSION = 7;
+const RELAY_VERSION = 9;
 const RELAY_PIECE = 1048576;     // A new piece every ~1 MiB, always starting at a keyframe.
 const RELAY_PIECES = 24;         // Pieces kept per channel (~24 MiB).
 const RELAY_IDLE = 15;           // Seconds without viewers before the provider connection closes.
@@ -24,7 +24,8 @@ function relayMain() {
     header('Referrer-Policy: no-referrer');
     header('X-Calamar-Relay: ' . RELAY_VERSION);
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    $allowed = array('https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com');
+    $allowed = array('https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com',
+        'https://calamarmenciano.es', 'https://www.calamarmenciano.es');
     if ($origin !== '' && !in_array($origin, $allowed, true)) failure('Origen no permitido.', 403);
     if ($origin !== '') { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); }
     header('Access-Control-Allow-Methods: GET, OPTIONS');
@@ -39,6 +40,15 @@ function relayMain() {
             echo 'Error del puente: ' . preg_replace('~https?://\S+~', '<url>', $error['message']) . ' (línea ' . $error['line'] . ')';
         }
     });
+    $backupOnly = basename(__FILE__) === 'calamar-video-backup.php';
+    if ($backupOnly && isset($_GET['version'])) {
+        header('Content-Type: application/json');
+        echo json_encode(['relay' => RELAY_VERSION, 'backupOnly' => true]);
+        exit;
+    }
+    if ($backupOnly && !isset($_GET['admission']) && (!isset($_GET['stream']) || !isset($_GET['backup']))) {
+        failure('No se indicó un canal de respaldo.', 400);
+    }
     if (isset($_GET['version'])) {
         header('Content-Type: application/json');
         $dir = relayDir('check'); $file = @fopen($dir . '/writer.lock', 'c');
@@ -62,13 +72,25 @@ function relayMain() {
 function relayBackupConfig($key) {
     if (!is_string($key) || !preg_match('/^[a-f0-9]{32}$/D', $key)) return [null, null, 0];
     require_once __DIR__ . '/calamar-iptv-xtream.php';
-    $dir = iptvStateDir();
-    $config = $dir ? iptvStateRead('overflow.json') : [];
+    if (basename(__FILE__) === 'calamar-video-backup.php') {
+        // With IONOS Click & Build, DOCUMENT_ROOT may point at the contract root.
+        // This deployment keeps its allow-list in the site's sibling, not in the site.
+        $location = dirname(__DIR__) . '/calamar-iptv-private';
+        $dir = !is_link($location) && is_readable($location) && is_writable($location)
+            ? realpath($location) : false;
+        $file = $dir ? $dir . '/overflow.json' : '';
+        $config = $file && !is_link($file) && is_file($file)
+            ? (json_decode((string) @file_get_contents($file, false, null, 0, 262144), true) ?: []) : [];
+    } else {
+        $dir = iptvStateDir();
+        $config = $dir ? iptvStateRead('overflow.json') : [];
+    }
     $source = $config['sources'][$key] ?? null;
     $limit = $config['maxViewers'] ?? 0;
     if (!is_int($limit) || $limit < 1 || $limit > 20 || !tsSourceAllowed($source)) return [null, null, 0];
     $host = strtolower(parse_url($source, PHP_URL_HOST));
-    if ($host === 'calamarmenciano.com' || str_ends_with($host, '.calamarmenciano.com') || $host === 'calamartv.b-cdn.net') {
+    if ($host === 'calamarmenciano.com' || str_ends_with($host, '.calamarmenciano.com')
+        || $host === '31.70.171.144' || $host === 'calamarmenciano.es' || str_ends_with($host, '.calamarmenciano.es') || $host === 'calamartv.b-cdn.net') {
         return [null, null, 0];
     }
     return [$source, $dir, $limit];
@@ -90,7 +112,7 @@ function relayAdmission($key) {
     $hosting = false;
     if ($source && function_exists('curl_init') && ($slot = relayBackupSlot($dir, $limit))) {
         fclose($slot);
-        $curl = curl_init("https://video.calamarmenciano.com/iptv-hls/$key/index.m3u8?admission=1");
+        $curl = curl_init("https://video.calamarmenciano.es/iptv-hls/$key/index.m3u8?admission=1");
         $busy = false;
         curl_setopt_array($curl, [
             CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false,
@@ -102,12 +124,17 @@ function relayAdmission($key) {
         ]);
         $answered = curl_exec($curl) !== false;
         $status = curl_getinfo($curl, CURLINFO_RESPONSE_CODE);
-        $hosting = !$answered || in_array($status, [502, 503, 504], true) || ($status === 200 && $busy);
+        $hosting = relayShouldOverflow($answered, $status, $busy);
         curl_close($curl);
     }
     header('Content-Type: application/json; charset=utf-8');
     echo json_encode(['hosting' => $hosting]);
     exit;
+}
+
+/** Route new viewers only after a positive overload signal. Uncertain telemetry leaves routing unchanged. */
+function relayShouldOverflow($answered, $status, $busy) {
+    return $answered && $status === 200 && $busy;
 }
 
 function relayBackup($key) {

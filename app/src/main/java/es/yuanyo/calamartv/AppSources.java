@@ -20,7 +20,7 @@ final class AppSources {
   static ArrayList<String> forAndroid(List<String> sources) {
     ArrayList<String> out = new ArrayList<>(), zico = new ArrayList<>();
     if (sources != null) for (String candidate : sources) {
-      String url = UserChannels.normalize(candidate);
+      String url = IptvOriginal.videoAddress(UserChannels.normalize(candidate));
       if (url == null || webOnly(url) || out.contains(url) || zico.contains(url)) continue;
       String cdn = IptvOriginal.pilotCdn(url);
       if (cdn != null && !out.contains(cdn)) out.add(cdn);

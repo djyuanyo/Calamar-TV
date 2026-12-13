@@ -6,7 +6,8 @@ const hlsLink = /^https:\/\/video\.calamarmenciano\.(?:com|es)\/iptv-hls\/([a-f0
 const legacyVideoOrigin = 'https://video.calamarmenciano.com';
 const videoOrigin = 'https://video.calamarmenciano.es';
 const management = 'https://calamarmenciano.com/calamar-iptv.php?iptv_admin=1';
-const overflowRelay = 'https://calamarmenciano.com/calamar-tv-relay.php';
+const overflowRelay = 'https://calamarmenciano.es/calamar-video-backup.php';
+const legacyOverflowStream = 'https://calamarmenciano.com/calamar-tv-relay.php?stream=1&backup=';
 const overflowStream = `${overflowRelay}?stream=1&backup=`;
 
 export const iptvHlsKey = link => hlsLink.exec(link)?.[1] || null;
@@ -35,8 +36,8 @@ export async function activeIptvViewers(token, request = fetch) {
   return [...accounts.values()];
 }
 
-export const isIptvOverflow = link => typeof link === 'string' && link.startsWith(overflowStream)
-  && /^[a-f0-9]{32}$/.test(link.slice(overflowStream.length));
+export const isIptvOverflow = link => typeof link === 'string' && [overflowStream, legacyOverflowStream]
+  .some(prefix => link.startsWith(prefix) && /^[a-f0-9]{32}$/.test(link.slice(prefix.length)));
 
 export async function iptvOverflow(link, request = fetch) {
   const key = iptvHlsKey(link);
