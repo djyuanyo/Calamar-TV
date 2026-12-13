@@ -69,9 +69,17 @@ systemctl reload nginx
 challenge=$(mktemp "$webroot/.well-known/acme-challenge/calamar-es-check.XXXXXX")
 printf 'calamar-video-es' > "$challenge"
 chmod 0644 "$challenge"
-result=$(curl --fail --silent --show-error --noproxy '*' --max-time 7 \
-    --resolve "$domain:80:$local_ip" "http://$domain/.well-known/acme-challenge/${challenge##*/}")
-[[ "$result" == calamar-video-es ]]
+result=''
+for attempt in {1..15}; do
+    result=$(curl --fail --silent --noproxy '*' --max-time 3 \
+        --resolve "$domain:80:$local_ip" "http://$domain/.well-known/acme-challenge/${challenge##*/}") || true
+    [[ "$result" != calamar-video-es ]] || break
+    sleep 1
+done
+if [[ "$result" != calamar-video-es ]]; then
+    echo 'Nginx no sirvió la prueba HTTP del nuevo subdominio después de la recarga.' >&2
+    exit 1
+fi
 rm -f -- "$challenge"
 challenge=''
 if [[ ! -r "$cert/fullchain.pem" || ! -r "$cert/privkey.pem" ]]; then
@@ -97,8 +105,13 @@ EOF
 cp -- "$tmp" "$conf"
 nginx -t
 systemctl reload nginx
-headers=$(curl --fail --silent --show-error --noproxy '*' --max-time 8 \
-    --resolve "$domain:443:$local_ip" -X OPTIONS -H "Origin: $default_origin" -D - -o /dev/null "https://$domain$test_path")
+headers=''
+for attempt in {1..15}; do
+    headers=$(curl --fail --silent --noproxy '*' --max-time 3 \
+        --resolve "$domain:443:$local_ip" -X OPTIONS -H "Origin: $default_origin" -D - -o /dev/null "https://$domain$test_path") || true
+    if grep -Fqi "Access-Control-Allow-Origin: $default_origin" <<<"$headers"; then break; fi
+    sleep 1
+done
 grep -Fqi "Access-Control-Allow-Origin: $default_origin" <<<"$headers"
 # A renewal must reload Nginx after the certificate is replaced.
 install -d -m 0755 /etc/letsencrypt/renewal-hooks/deploy
