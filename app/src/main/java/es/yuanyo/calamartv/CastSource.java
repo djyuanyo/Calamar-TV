@@ -26,18 +26,7 @@ public final class CastSource {
 
   /** Convert only the signed links issued by the Calamar Drive bridge. */
   public static String driveCompatibility(String address) {
-    try {
-      URI u = URI.create(address);
-      if (!"https".equalsIgnoreCase(u.getScheme()) || !"calamarmenciano.com".equalsIgnoreCase(u.getHost())
-          || u.getUserInfo() != null || u.getPort() != -1 || !"/calamar-drive.php".equals(u.getPath())
-          || u.getRawQuery() == null) return null;
-      String id = null, token = null;
-      for (String parameter : u.getRawQuery().split("&")) {
-        if (parameter.matches("id=[A-Za-z0-9_-]{1,200}")) id = parameter;
-        if (parameter.matches("v=[A-Za-z0-9_-]{40,2048}")) token = parameter;
-      }
-      return id == null || token == null ? null : "https://calamarmenciano.com/calamar-drive.php?" + id + "&" + token + "&hls=1";
-    } catch (IllegalArgumentException | NullPointerException invalid) { return null; }
+    return LibraryRoutes.drive(address, true);
   }
 
   static boolean isDriveCompatibility(String address) {

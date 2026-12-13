@@ -188,16 +188,44 @@ public class LibraryTest {
     assertFalse(Library.Media.allowed("http://www.googleapis.com/drive/v3/files/1AbC"));
     assertFalse(Library.Media.allowed("https://example.com/drive/v3/files/1AbC"));
     assertTrue(Library.Media.allowed("https://lulustream.com/abcd1234efgh"));
-    assertEquals("https://luluvido.com/e/abcd1234efgh", Library.Media.embed("https://www.luluvdo.com/d/abcd1234efgh.html"));
-    assertEquals("https://luluvido.com/e/abcd1234efgh", Library.Media.embed("https://lulustream.com/e/abcd1234efgh"));
+    assertEquals("https://luplaylu.com/e/abcd1234efgh", Library.Media.embed("https://www.luluvdo.com/d/abcd1234efgh.html"));
+    assertEquals("https://luplaylu.com/e/abcd1234efgh", Library.Media.embed("https://lulustream.com/e/abcd1234efgh"));
     assertNull(Library.Media.embed("https://lulustream.com/fld/h9vd4z179z"));
-    assertEquals("https://luluvido.com/e/duj5ak4x5waa", Library.Media.embed("https://luluvido.com/d/duj5ak4x5waa"));
-    assertEquals("https://calamarmenciano.com/calamar-lulu.php?code=bq4heljir3hb&hls=1", Library.Media.hosting("https://lulustream.com/bq4heljir3hb"));
+    assertEquals("https://luplaylu.com/e/duj5ak4x5waa", Library.Media.embed("https://luluvido.com/d/duj5ak4x5waa"));
+    assertEquals("https://calamarmenciano.es/calamar-lulu.php?code=bq4heljir3hb&hls=1", Library.Media.hosting("https://lulustream.com/bq4heljir3hb"));
     assertNull(Library.Media.hosting("https://example.com/video.mp4"));
     // Same address as playerPageRelay() on the web.
     assertEquals("https://calamarmenciano.com/calamar-player.php?page=https%3A%2F%2Fzicotv.cc%2Fapi%2Fplayer%2F1%3Fa%3D1%26b%3D2&hls=1", Library.playerRelay(" https://zicotv.cc/api/player/1?a=1&b=2 "));
     assertNull(Library.Media.embed("http://lulustream.com/abcd1234efgh"));
     assertNull(Library.Media.embed("https://lulustream.com.evil.com/abcd1234efgh"));
+  }
+
+  @Test public void newLuluStreamDomainsKeepMoviesAndSeriesInTheCatalogue() throws Exception {
+    String old = "https://luluvido.com/abc123def456";
+    String newer = "https://www.luplaylu.com/abc123def456";
+    String chapter = "https://lplaygo.com/e/episode12345";
+    Library.Item newFilm = new Library.Item(new JSONObject().put("url", newer));
+    assertTrue(newFilm.playable());
+    Library.Item migrated = new Library.Item(new JSONObject().put("url", old).put("luluUrl", newer));
+    assertEquals(newer, migrated.url);
+    assertTrue(migrated.playable());
+    Library.Item show = new Library.Item(new JSONObject().put("kind", "tv")
+        .put("episodes", new JSONArray().put(new JSONObject().put("id", "episode-1").put("episode", 1).put("url", chapter))));
+    assertTrue(show.playable());
+    assertEquals(chapter, show.episodes.get(0).url);
+    assertEquals("https://calamarmenciano.es/calamar-lulu.php?code=episode12345&hls=1", Library.Media.hosting(chapter));
+    assertFalse(Library.Media.allowed("https://www.luplaylu.com.invalid/abc123def456"));
+    assertFalse(Library.Media.allowed("https://test@www.luplaylu.com/abc123def456"));
+    assertFalse(Library.Media.allowed("https://www.luplaylu.com:9443/abc123def456"));
+    String other = "https://www.luplaylu.com/another12345";
+    assertEquals(old, new Library.Item(new JSONObject().put("url", old).put("luluUrl", other)).url);
+    JSONObject movies = new JSONObject().put("id", "movie-1").put("url", newer);
+    JSONObject series = new JSONObject().put("id", "show-1").put("kind", "tv")
+        .put("episodes", new JSONArray().put(new JSONObject().put("id", "episode-1").put("episode", 1).put("url", chapter)));
+    Library.Data catalogue = new Library.Data(new JSONObject().put("sections", new JSONObject()
+        .put("movies", new JSONArray().put(movies)).put("series", new JSONArray().put(series))));
+    assertEquals("movie-1", catalogue.items("movies").get(0).id);
+    assertEquals("show-1", catalogue.items("series").get(0).id);
   }
 
   @Test public void skipIntroAndNextEpisode() throws Exception {

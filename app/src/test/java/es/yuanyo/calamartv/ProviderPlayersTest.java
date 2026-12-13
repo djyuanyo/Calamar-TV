@@ -36,7 +36,7 @@ public class ProviderPlayersTest {
     assertNull(ProviderPlayers.embed("https://vidara.so/v/KILxn38HjQjsv"));
     assertNull(ProviderPlayers.vidaraStream("https://u@vidara.to/v/KILxn38HjQjsv"));
     String stream = ProviderPlayers.vidaraStream("https://vidara.so/v/KILxn38HjQjsv");
-    assertEquals("https://calamarmenciano.com/calamar-vidara.php?code=KILxn38HjQjsv&hls=1", stream);
+    assertEquals("https://calamarmenciano.es/calamar-vidara.php?code=KILxn38HjQjsv&hls=1", stream);
     assertTrue(CastSource.onDemand(stream));
     assertEquals("application/x-mpegURL", CastSource.contentType(stream));
     assertTrue(Library.Media.allowed("https://vidara.to/v/KILxn38HjQjsv"));
@@ -46,7 +46,7 @@ public class ProviderPlayersTest {
     String share = "https://vidaraa.cc/v/Ab_12-xyz567";
     assertTrue(Library.Media.allowed(share));
     String playback = ProviderPlayers.vidaraStream(share);
-    assertEquals("https://calamarmenciano.com/calamar-vidara.php?code=Ab_12-xyz567&hls=1", playback);
+    assertEquals("https://calamarmenciano.es/calamar-vidara.php?code=Ab_12-xyz567&hls=1", playback);
     assertTrue(ProviderPlayers.isVidaraStream(playback));
     assertNull(ProviderPlayers.vidaraStream(share.replace("vidaraa.cc", "vidaraa.cc.example.com")));
   }

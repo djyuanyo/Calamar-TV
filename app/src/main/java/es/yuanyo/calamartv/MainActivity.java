@@ -2766,14 +2766,14 @@ public class MainActivity extends Activity {
     if (Profiles.signedIn() && Profiles.active() != null && !entry.optString("section").isEmpty())
       Profiles.markWatched(this, Library.page(entry.optString("section")), entry.optString("item"));
     Intent intent = new Intent(this, NativePlayerActivity.class);
-    String vidara = ProviderPlayers.vidara(url);
-    String embed = Library.Media.embed(url);
+    String lulu = Library.Media.hosting(url);
+    String vidara = ProviderPlayers.vidaraStream(url);
+    String drive = LibraryRoutes.drive(url, false);
     if (Library.Media.youtubeEmbed(url) != null) intent.putExtra("page_url", url);
-    else if (vidara != null) intent.putExtra("page_url", vidara);
-    else if (embed != null) { // LuluStream: the video is read from its player page; if not, the page itself is shown
-      intent.putExtra("page_url", embed);
-      intent.putExtra("football_fallback", true);
-    } else intent.putStringArrayListExtra("media_urls", new ArrayList<>(Collections.singletonList(url)));
+    else {
+      String media = lulu != null ? lulu : vidara != null ? vidara : drive != null ? drive : url;
+      intent.putStringArrayListExtra("media_urls", new ArrayList<>(Collections.singletonList(media)));
+    }
     intent.putExtra("title", entry.optString("title"));
     intent.putExtra("progress_entry", entry.toString());
     intent.putExtra(SleepTimer.DEADLINE, sleepDeadline);

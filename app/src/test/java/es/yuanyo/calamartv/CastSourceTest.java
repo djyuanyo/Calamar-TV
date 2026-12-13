@@ -6,7 +6,7 @@ import org.junit.Test;
 public class CastSourceTest {
   @Test public void luluStreamFilmsGoToTheTvThroughTheHosting() {
     String film = Library.Media.hosting("https://lulustream.com/shrtan7z8hmm");
-    assertEquals("https://calamarmenciano.com/calamar-lulu.php?code=shrtan7z8hmm&hls=1", film);
+    assertEquals("https://calamarmenciano.es/calamar-lulu.php?code=shrtan7z8hmm&hls=1", film);
     assertEquals("application/x-mpegURL", CastSource.contentType(film));
     assertTrue(CastSource.onDemand(film));
     assertFalse(CastSource.onDemand("https://example.com/live.m3u8"));
@@ -14,7 +14,8 @@ public class CastSourceTest {
   }
   @Test public void onlySignedDriveVideosHaveACompatiblePlaylist() {
     String original = "https://calamarmenciano.com/calamar-drive.php?id=clip&v=" + "a".repeat(80);
-    String compatible = original + "&hls=1";
+    String compatible = original.replace("https://calamarmenciano.com/", "https://video.calamarmenciano.com/") + "&hls=1";
+    assertEquals(compatible.replace("&hls=1", ""), LibraryRoutes.drive(original, false));
     assertEquals(compatible, CastSource.driveCompatibility(original));
     assertEquals(compatible, CastSource.driveCompatibility(compatible));
     assertEquals("application/x-mpegURL", CastSource.contentType(compatible));

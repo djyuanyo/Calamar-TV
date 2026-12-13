@@ -13,7 +13,7 @@ final class ProviderPlayers {
   private static final Pattern DM_SHORT = Pattern.compile("/([A-Za-z0-9]{5,32})/?");
   private static final String VIDARA_CODE = "[A-Za-z0-9_-]{8,24}";
   private static final Pattern VIDARA_VIDEO = Pattern.compile("/(?:v/|e/)?(" + VIDARA_CODE + ")/?");
-  private static final String VIDARA_PLAYBACK = "https://calamarmenciano.com/calamar-vidara.php?code=";
+  private static final String VIDARA_PLAYBACK = "https://calamarmenciano.es/calamar-vidara.php?code=";
 
   private ProviderPlayers() {}
 

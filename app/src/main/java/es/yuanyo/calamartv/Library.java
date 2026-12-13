@@ -65,7 +65,7 @@ final class Library {
       aired = airDate;
       runtime = e.optInt("runtime", 0);
       addedAt = e.optString("addedAt");
-      url = e.optString("url");
+      url = Media.catalogUrl(e);
       season = e.optInt("season", 1);
       episode = e.optInt("episode", 0);
       name = e.optString("name");
@@ -235,7 +235,7 @@ final class Library {
       tmdbId = "unmatched".equals(o.optString("status")) || o.optJSONObject("tmdb") == null ? 0 : o.optJSONObject("tmdb").optInt("id", 0);
       title = t.optString("title", "").isEmpty() ? o.optString("title") : t.optString("title");
       year = t.optInt("year", o.optInt("year", 0));
-      url = o.optString("url");
+      url = Media.catalogUrl(o);
       overview = t.isNull("overview") ? "" : t.optString("overview").trim();
       poster = t.optString("poster");
       backdrop = t.optString("backdrop");
@@ -287,7 +287,7 @@ final class Library {
       if (e != null)
         for (int i = 0; i < e.length(); i++) {
           JSONObject ep = e.optJSONObject(i);
-          if (ep != null && Media.allowed(ep.optString("url"))) {
+          if (ep != null && Media.allowed(Media.catalogUrl(ep))) {
             Episode scheduledEpisode = scheduled.remove(ep.optInt("season", 1) + "/" + ep.optInt("episode"));
             episodes.add(scheduledEpisode == null ? new Episode(ep) : new Episode(ep, scheduledEpisode.aired));
           }
@@ -1155,7 +1155,7 @@ final class Library {
   }
 
   static final int CREDITS_DEFAULT = 30;
-  static final String LULU_ENDPOINT = "https://calamarmenciano.com/calamar-lulu.php";
+  static final String LULU_ENDPOINT = LibraryRoutes.LULU_ENDPOINT;
   /** Player pages of catalog channels read by the hosting (calamar-player.php), as the web plays them. */
   /** The time left of a film or episode, as in Netflix: «-1:20:10», «-4:05». */
   static String remainingTime(long ms) {
@@ -1236,28 +1236,15 @@ final class Library {
       return id.isEmpty() ? null : "https://www.youtube-nocookie.com/embed/" + id + "?playsinline=1&rel=0";
     }
 
-    /** The LuluStream player page (https://luluvido.com/e/CODE: LuluStream's site since lulustream.com went down) of a LuluStream link, or null. */
-    static String embed(String address) {
-      try {
-        java.net.URI u = java.net.URI.create(address.trim());
-        String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
-        if (!"https".equalsIgnoreCase(u.getScheme()) || u.getUserInfo() != null
-            || !host.matches("(?:www\\.)?(?:lulustream|luluvdoo?|luluvido|luluvid|lulu)\\.(?:com|st|to|net|org|io|live|pw)")) return null;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(?:e/|d/|v/)?([A-Za-z0-9]{8,20})(?:\\.html)?/?$").matcher(u.getPath() == null ? "" : u.getPath());
-        return m.matches() && !m.group(1).equals("api") ? "https://luluvido.com/e/" + m.group(1) : null;
-      } catch (Exception e) {
-        return null;
-      }
+    static String catalogUrl(JSONObject item) {
+      return LibraryRoutes.catalogUrl(item.optString("url"), item.optString("luluUrl"));
     }
 
-    /**
-     * The same video through the hosting (calamar-lulu.php), as the web plays it: used when LuluStream
-     * does not give this device its player page. Null when the link is not LuluStream.
-     */
-    static String hosting(String address) {
-      String embed = embed(address);
-      return embed == null ? null : LULU_ENDPOINT + "?code=" + embed.substring(embed.lastIndexOf('/') + 1) + "&hls=1";
-    }
+    /** The official player page of an old or current LuluStream link, or null. */
+    static String embed(String address) { return LibraryRoutes.luluEmbed(address); }
+
+    /** Same .es playback bridge used by the web and Chromecast. */
+    static String hosting(String address) { return LibraryRoutes.luluHosting(address); }
 
     /** AnonMP4's embed page (https://anonmp4.art/embed/CODE) of an AnonMP4 link (/v/, /e/ or /embed/), or null. */
     static String anonmp4(String address) {
@@ -1273,7 +1260,8 @@ final class Library {
     }
 
     static boolean allowed(String address) {
-      if (!youtubeId(address).isEmpty() || embed(address) != null || anonmp4(address) != null || ProviderPlayers.vidara(address) != null) return true;
+      if (!youtubeId(address).isEmpty() || embed(address) != null || anonmp4(address) != null
+          || ProviderPlayers.vidara(address) != null || LibraryRoutes.drive(address, false) != null) return true;
       try {
         java.net.URI u = java.net.URI.create(address);
         String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
