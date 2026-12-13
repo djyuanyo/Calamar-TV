@@ -15,6 +15,7 @@ import { verifyViewer } from './access.mjs';
 
 const route = /^\/iptv-hls\/([a-f0-9]{32})\/(index\.m3u8|seg[0-9]{1,16}\.ts)$/;
 const origins = new Set(['https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com']);
+const wordpressPlayback = new Set(['https://calamarmenciano.es', 'https://www.calamarmenciano.es']);
 const sampleBytes = 256 * 1024;
 const presenceIdle = 45000;
 const watchId = /^[a-f0-9]{32}$/;
@@ -202,7 +203,11 @@ export async function createIptvHls({ channels, root, register, input = openUpst
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('X-Content-Type-Options', 'nosniff');
     const origin = req.headers.origin;
-    if (origin && !origins.has(origin)) return reply(res, 403);
+    // WordPress only needs the HLS playlists and segments, not the service APIs.
+    if (origin && !origins.has(origin) && !(wordpressPlayback.has(origin)
+        && ['GET', 'HEAD', 'OPTIONS'].includes(req.method) && route.test(req.url.split('?', 1)[0]))) {
+      return reply(res, 403);
+    }
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     if ((req.url === '/iptv-hls/register' || req.url === '/iptv-hls/original') && register) return register(req, res);
     const url = new URL(req.url, 'http://localhost');
