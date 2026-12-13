@@ -18,12 +18,16 @@ import { applyZicoAgenda, fetchZicoAgenda, isZicoAgendaEvent, usesZicoAgenda, ma
 import { COMPETITIONS, competitionFromLink, fetchSeason, applySeason, fixtureEvent } from './competitions.js';
 import { aceContentId, resolveAceStreams } from './acestream.js';
 import { vpsIptvSource } from './http-stream.js';
-import { findIptvOriginal, iptvHlsKey, resolveIptvStreams } from './iptv-vps.js';
+import { findIptvOriginal, iptvHlsKey, resolveIptvStreams, webIptvLink } from './iptv-vps.js';
 import { vpsPanel } from './vps-panel.js';
 import { notificationsPanel } from './admin-notifications.js';
 
 // Imported competitions keep only their next five weeks (applySeason): once a day, opening the admin
 // reads their calendars from ESPN again and publishes the weeks that come in, in a single save.
+// Show the production address in the editor without changing what older clients read.
+const catalogIptvLink = link => iptvHlsKey(link) && link.startsWith('https://video.calamarmenciano.es/')
+  ? link.replace('https://video.calamarmenciano.es/', 'https://video.calamarmenciano.com/')
+  : link;
 const CALENDARS_KEY = 'calamar-calendars-refreshed';
 let calendarsChecked = false;
 async function refreshCalendars(rerender) {
@@ -169,7 +173,7 @@ function channelForm(existing, rerender, state) {
   const preview = el('img', { class: 'channel-logo-preview', alt: 'Vista previa del logo del canal', hidden: true });
   const updatePreview = () => { preview.hidden = !validCover(selectedLogo); if (!preview.hidden) preview.src = selectedLogo; else preview.removeAttribute('src'); };
   const submit = el('button', { class: 'btn', type: 'submit' }, 'Guardar y publicar');
-  const streams = el('textarea', { required: true, placeholder: 'https://servidor/canal/index.m3u8', spellcheck: 'false' }, existing ? (existing.streams || []).join('\n') : '');
+  const streams = el('textarea', { required: true, placeholder: 'https://servidor/canal/index.m3u8', spellcheck: 'false' }, existing ? [...new Set((existing.streams || []).map(webIptvLink))].join('\n') : '');
   const star = el('input', { type: 'checkbox', checked: existing ? file.data.featured.includes(existing.id) : false });
   const status = el('p', { class: 'note', 'aria-live': 'polite' });
   const registeredLinks = new Map();
@@ -242,7 +246,7 @@ function channelForm(existing, rerender, state) {
             name: name.value.trim(),
             group: group.value.trim(),
             logo: selectedLogo,
-            streams: validStreams(streams.value).map(link => registeredLinks.get(link) || link),
+            streams: validStreams(streams.value).map(link => catalogIptvLink(registeredLinks.get(link) || link)),
           };
           if (!channel.name) throw new Error('Escribe el nombre del canal.');
           if (!channel.group) throw new Error('Escribe el nombre de la nueva categoría.');
@@ -746,7 +750,7 @@ function eventForm(existing, rerender, catalogState) {
     try { status.textContent = 'Preparando portada…'; selectedCover = await coverFromFile(upload.files[0]); cover.value = ''; updatePreview(); status.textContent = 'Portada preparada.'; }
     catch (error) { status.textContent = error.message; }
   } });
-  const links = el('textarea', { rows: 4, placeholder: 'https://… (un enlace por línea)' }, manualEventStreams(existing).join('\n'));
+  const links = el('textarea', { rows: 4, placeholder: 'https://… (un enlace por línea)' }, [...new Set(manualEventStreams(existing).map(webIptvLink))].join('\n'));
   const submit = el('button', { class: 'btn', type: 'submit' }, 'Guardar y publicar');
   let submitting = false;
   let selected = existing?.channelId || '';
@@ -778,7 +782,7 @@ function eventForm(existing, rerender, catalogState) {
     try {
       if (!name.value.trim()) throw new Error('Escribe el nombre del evento.');
       if (!(imported && !selectedCover) && !validCover(selectedCover)) throw new Error('Añade una portada o un enlace de imagen HTTPS.');
-      const streams = [...new Set(links.value.split(/\r?\n/).map((s) => s.trim()).filter(Boolean))];
+      const streams = [...new Set(links.value.split(/\r?\n/).map((s) => catalogIptvLink(s.trim())).filter(Boolean))];
       if (!streams.length && !((imported || usesZicoAgenda(existing)) && !selected) && !choices.some((c) => c.id === selected) && !data.channels.some((c) => c.id === selected)) throw new Error('Selecciona un canal de la lista.');
       let entry = { ...(existing || {}), id: existing?.id || `evento-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, name: name.value.trim(), cover: selectedCover, channelId: selected, streams, startAt: madridInstant(start.value), featured: star.checked, leagueId: league.value, homeTeamId: home.value, awayTeamId: away.value, status: state.value, season: season.value.trim(), round: round.value.trim(), venue: venue.value.trim(), description: description.value.trim() };
       const link = matchLink.value.trim();
