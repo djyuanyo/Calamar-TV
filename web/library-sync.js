@@ -1,5 +1,5 @@
 import { vidaraCode } from './provider-players.js';
-import { lulustreamEmbed } from './catalog.js';
+import { lulustreamEmbed, signedDriveLink } from './catalog.js';
 
 // Stable identities: Drive changes the encrypted playback token on every scan.
 export function videoKey(address) {
@@ -9,8 +9,9 @@ export function videoKey(address) {
   if (lulu) return lulu;
   try {
     const u = new URL(address);
+    const signed = signedDriveLink(u);
     const drive = u.hostname === 'www.googleapis.com' ? u.pathname.match(/^\/drive\/v3\/files\/([A-Za-z0-9_-]+)$/)?.[1]
-      : u.hostname === 'calamarmenciano.com' && u.pathname === '/calamar-drive.php' ? u.searchParams.get('id')
+      : signed ? signed.id
       : u.hostname === 'drive.google.com' ? u.pathname.match(/^\/file\/d\/([A-Za-z0-9_-]+)/)?.[1] : null;
     return drive ? `drive_${drive}` : u.href;
   } catch { return ''; }

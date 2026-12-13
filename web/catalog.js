@@ -271,6 +271,14 @@ export function anonmp4Embed(url) {
 }
 
 /** `pages`: player pages play through the hosting (channels) or in a frame; otherwise they need the app. */
+export function signedDriveLink(u) {
+  if (!['https://calamarmenciano.com', 'https://www.calamarmenciano.com', 'https://video.calamarmenciano.com'].includes(u.origin)
+      || u.username || u.password || u.pathname !== '/calamar-drive.php') return null;
+  const id = u.searchParams.get('id') || '';
+  const v = u.searchParams.get('v') || '';
+  return /^[A-Za-z0-9_-]{1,200}$/.test(id) && /^[A-Za-z0-9_-]{40,2048}$/.test(v) ? { id, v } : null;
+}
+
 export function webPlayback(url, { pages = false } = {}) {
   let u;
   try {
@@ -294,11 +302,15 @@ export function webPlayback(url, { pages = false } = {}) {
   // LuluStream only serves the video to whoever opened its player page, so the hosting reads the page and
   // passes the HLS list and its pieces on (calamar-lulu.php); the video plays in our own player.
   if (embed) return { ok: true, kind: 'hls', address: `${LULU_ENDPOINT}?code=${embed.split('/').pop()}&hls=1` };
-  // Folder imports use an opaque relay link; the Google API key stays encrypted.
-  if (u.origin === 'https://calamarmenciano.com' && !u.username && !u.password && u.pathname === '/calamar-drive.php'
-      && /^[A-Za-z0-9_-]{1,200}$/.test(u.searchParams.get('id') || '') && /^[A-Za-z0-9_-]{40,2048}$/.test(u.searchParams.get('v') || '')) {
-    const address = `${u.origin}${u.pathname}?${new URLSearchParams({ id: u.searchParams.get('id'), v: u.searchParams.get('v'), hls: '1' })}`;
-    return u.searchParams.get('hls') === '1' ? { ok: true, kind: 'hls', address } : { ok: true, kind: 'video', compatibility: address };
+  // The retired .com hosting sends these signed links to WordPress. Keep their identifiers and
+  // encrypted tokens, but use the verified Drive bridge until the .es hosting supports playback.
+  const drive = signedDriveLink(u);
+  if (drive) {
+    const endpoint = 'https://video.calamarmenciano.com/calamar-drive.php';
+    const raw = `${endpoint}?${new URLSearchParams(drive)}`;
+    const address = `${raw}&hls=1`;
+    return u.searchParams.get('hls') === '1' ? { ok: true, kind: 'hls', address }
+      : { ok: true, kind: 'video', address: raw, compatibility: address };
   }
   // Films and series from Google Drive play straight from the Drive API (it allows browser video).
   if (u.protocol === 'https:' && u.hostname === 'www.googleapis.com' && /^\/drive\/v3\/files\/[A-Za-z0-9_-]+$/.test(u.pathname) && u.searchParams.get('alt') === 'media') return { ok: true, kind: 'video' };
