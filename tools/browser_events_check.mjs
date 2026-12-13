@@ -495,6 +495,11 @@ try {
   await page.goto(base + '/#/admin/biblioteca');
   await page.getByRole('heading', { name: 'Pelis y series', exact: true }).waitFor();
   await page.locator('.library-item').filter({ hasText: 'Avatar (2009)' }).waitFor();
+  const migrateLulu = page.getByRole('button', { name: 'Cambiar todos los enlaces de LuluStream a www.luplaylu.com', exact: true });
+  await migrateLulu.waitFor();
+  // Only test against the fixture, never write to the real catalogue.
+  await migrateLulu.click();
+  await page.getByText(/(?:Hecho: .*www\.luplaylu\.com|Todos los enlaces de LuluStream ya están en www\.luplaylu\.com)/).waitFor();
   // The administrator searches TMDB, chooses a title and pastes its LuluStream link; series season by season.
   await page.route('https://api.themoviedb.org/3/**', route => {
     const path = new URL(route.request().url()).pathname;
@@ -523,7 +528,7 @@ try {
   await page.getByText('Guardado y publicado.', { exact: true }).waitFor();
   let parts = await page.evaluate(() => window.__libraryParts);
   const added = parts.parts['movies-0'].items.find((m) => m.id === 'm76600');
-  assert.deepEqual([added.url, added.tmdb.overview], ['https://lplaygo.com/abc123def456', 'Pandora otra vez']);
+  assert.deepEqual([added.url, added.luluUrl, added.tmdb.overview], ['https://luluvido.com/abc123def456', 'https://www.luplaylu.com/abc123def456', 'Pandora otra vez']);
   // A series: the season picker, one link per episode; episodes without a link are left out.
   await page.getByLabel('Sección', { exact: true }).first().selectOption('series');
   await page.getByLabel('Buscar en TMDB', { exact: true }).fill('Paco');
@@ -554,7 +559,7 @@ try {
   await page.getByText(/^Guardado para la temporada 2: intro de 0:10 a 1:00/).waitFor();
   parts = await page.evaluate(() => window.__libraryParts);
   const paco = parts.parts['series-0'].items.find((m) => m.id === 's4500');
-  assert.deepEqual(paco.episodes.map((e) => [e.season, e.episode, e.name, e.url]), [[1, 1, 'Piloto del catálogo', 'https://lplaygo.com/paco1x01aaaa'], [2, 1, 'Vuelta', 'https://lplaygo.com/paco2x01bbbb']]);
+  assert.deepEqual(paco.episodes.map((e) => [e.season, e.episode, e.name, e.url]), [[1, 1, 'Piloto del catálogo', 'https://luluvido.com/paco1x01aaaa'], [2, 1, 'Vuelta', 'https://luluvido.com/paco2x01bbbb']]);
   assert.deepEqual(paco.skip, { intro: [30, 105], credits: 50, seasons: { 2: { intro: [10, 60], credits: 50 } } });
   // Published search is local and reopening the series shows its edited episode name.
   assert.equal(paco.episodes[0].sourceName, 'Piloto');
@@ -574,7 +579,7 @@ try {
   await page.getByRole('searchbox', { name: 'Buscar títulos publicados' }).fill('');
   await page.locator('.library-item', { hasText: 'Avatar: El sentido del agua' }).getByRole('button', { name: 'Editar' }).click();
   await page.getByRole('button', { name: 'Editar enlaces y temporadas', exact: true }).click();
-  assert.equal(await page.getByLabel('Enlace del vídeo', { exact: false }).inputValue(), 'https://lplaygo.com/abc123def456');
+  assert.equal(await page.getByLabel('Enlace del vídeo', { exact: false }).inputValue(), 'https://www.luplaylu.com/abc123def456');
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
   // Artwork is edited without asking TMDB; both uploaded images and HTTPS URLs persist.
   assert.equal(await page.getByRole('link', { name: 'Descargar app Android' }).getAttribute('href'), 'https://github.com/djyuanyo/Calamar-TV/releases/latest/download/Calamar-TV.apk');
@@ -596,7 +601,7 @@ try {
     await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
   }
   parts = await page.evaluate(() => window.__libraryParts);
-  assert.equal(parts.parts['movies-0'].items.find(m => m.id === 'm76600').url, 'https://lplaygo.com/abc123def456');
+  assert.equal(parts.parts['movies-0'].items.find(m => m.id === 'm76600').url, 'https://luluvido.com/abc123def456');
   assert.equal(parts.parts['series-0'].items.find(m => m.id === 's4500').episodes.length, 2);
   // Or the LuluStream folders are read: Peliculas/ and Series/<Nombre>/Temporada N/, matched in TMDB.
   const luluFolders = { 0: { folders: [{ fld_id: 10, name: 'Películas' }, { fld_id: 20, name: 'Series' }] },
@@ -633,20 +638,20 @@ try {
     throw error;
   });
   let mixed=await page.evaluate(()=>window.__libraryParts);
-  assert.equal(mixed.parts['movies-0'].items.find(m=>m.id==='m76600').url,'https://lplaygo.com/abc123def456');
+  assert.equal(mixed.parts['movies-0'].items.find(m=>m.id==='m76600').url,'https://luluvido.com/abc123def456');
   assert.equal(mixed.parts['series-0'].items.find(m=>m.id==='s4500').episodes.find(e=>e.season===1&&e.episode===3).url,driveEpisode);
-  assert.equal(mixed.parts['series-0'].items.find(m=>m.id==='s4500').episodes.find(e=>e.season===1&&e.episode===1).url,'https://lplaygo.com/paco1x01aaaa');
+  assert.equal(mixed.parts['series-0'].items.find(m=>m.id==='s4500').episodes.find(e=>e.season===1&&e.episode===1).url,'https://luluvido.com/paco1x01aaaa');
   // The platform buttons are ordered, given a logo and hidden from the same page.
   await page.getByRole('heading', { name: 'Plataformas', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Guardar plataformas', exact: true }).waitFor();
   parts = await page.evaluate(() => window.__libraryParts);
-  assert.equal(parts.parts['movies-0'].items.find((m) => m.id === 'm76600').url, 'https://lplaygo.com/abc123def456');
+  assert.equal(parts.parts['movies-0'].items.find((m) => m.id === 'm76600').url, 'https://luluvido.com/abc123def456');
   assert.deepEqual(parts.parts['series-0'].items.find((m) => m.id === 's4500').episodes.map((e) => [e.season, e.episode, e.url]),
-    [[1, 1, 'https://lplaygo.com/paco1x01aaaa'], [1, 2, 'https://lplaygo.com/paco1x02cccc'], [1, 3, driveEpisode], [2, 1, 'https://lplaygo.com/paco2x01bbbb']]);
+    [[1, 1, 'https://luluvido.com/paco1x01aaaa'], [1, 2, 'https://luluvido.com/paco1x02cccc'], [1, 3, driveEpisode], [2, 1, 'https://luluvido.com/paco2x01bbbb']]);
   // Review queue: real hash pages, all three categories, and exact record URLs when name lookup fails.
   await page.evaluate((video) => {
     window.__libraryParts.parts['series-0'].items.push({ id: 'u-review-series', status: 'unmatched', kind: 'tv', title: 'Serie pendiente', folder: 'Serie pendiente',
-      episodes: [{ id: 'u-review-e1', season: 3, episode: 1, url: 'https://lplaygo.com/episodiotest1' }] });
+      episodes: [{ id: 'u-review-e1', season: 3, episode: 1, url: 'https://luluvido.com/episodiotest1' }] });
     window.__libraryParts.parts['documentaries-0'].items.push({ id: 'u-review-documentary', status: 'unmatched', kind: 'movie', title: 'Documental pendiente', url: video });
   }, driveMovie);
   await page.getByRole('link', { name: /^No identificadas/ }).click();
@@ -668,8 +673,8 @@ try {
   await page.getByText(/«Zzzz desconocida» es ahora «Avatar: El sentido del agua», con su vídeo/).waitFor();
   parts = await page.evaluate(() => window.__libraryParts);
   assert.equal(parts.parts['movies-0'].items.some((m) => m.id === 'unadanada1234'), false);
-  assert.equal(parts.parts['movies-0'].items.find((m) => m.id === 'm76600').url, 'https://lplaygo.com/nadanada1234');
-  assert.equal(await page.getByLabel('Enlace del vídeo', { exact: false }).inputValue(), 'https://lplaygo.com/nadanada1234');
+  assert.equal(parts.parts['movies-0'].items.find((m) => m.id === 'm76600').url, 'https://luluvido.com/nadanada1234');
+  assert.equal(await page.getByLabel('Enlace del vídeo', { exact: false }).inputValue(), 'https://www.luplaylu.com/nadanada1234');
   await page.getByRole('link', { name: 'Películas · 2', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await page.getByRole('link', { name: 'Series · 2', exact: true }).click();
@@ -682,7 +687,7 @@ try {
   await page.getByText(/«Serie pendiente» es ahora «Serie identificada»/).waitFor();
   parts = await page.evaluate(() => window.__libraryParts);
   assert.equal(parts.parts['series-0'].items.some((m) => m.id === 'u-review-series'), false);
-  assert.equal(parts.parts['series-0'].items.find((m) => m.id === 's9999').episodes[0].url, 'https://lplaygo.com/episodiotest1');
+  assert.equal(parts.parts['series-0'].items.find((m) => m.id === 's9999').episodes[0].url, 'https://luluvido.com/episodiotest1');
   await page.getByRole('link', { name: 'Series · 1', exact: true }).waitFor();
   await page.getByRole('button', { name: 'Cerrar', exact: true }).click();
   await page.getByRole('link', { name: 'Documentales · 1', exact: true }).click();
@@ -1079,7 +1084,7 @@ try {
   const driveLink = id => `https://calamarmenciano.com/calamar-drive.php?id=${id}&v=${'A'.repeat(80)}`;
   const syncSeed = { index: { sections: { movies: 1, series: 1, documentaries: 1 } }, parts: {
     'movies-0': { items: [{ id: 'm-sync-drive', kind: 'movie', title: 'Retirar Drive', url: driveLink('film'), fromFolder: true },
-      { id: 'm-sync-lulu', kind: 'movie', title: 'Retirar Lulu', url: 'https://lplaygo.com/removed12345', fromFolder: true }] },
+      { id: 'm-sync-lulu', kind: 'movie', title: 'Retirar Lulu', url: 'https://luluvido.com/removed12345', fromFolder: true }] },
     'series-0': { items: [{ id: 's-sync', kind: 'tv', title: 'Serie borrada', episodes: [
       { id: 'e-sync', season: 1, episode: 1, url: driveLink('episode'), fromFolder: true }] }] },
     'documentaries-0': { items: [] },

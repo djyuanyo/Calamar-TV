@@ -14,6 +14,7 @@ import { luluFolder, scanLulu, libraryFromScan, matchUnmatched, rememberFolderMa
 import { scanFolders, folderReference } from './library-folders.js';
 import { videoKey } from './library-sync.js';
 import { lulustreamEmbed, webPlayback, LULU_ENDPOINT, LULU_PUBLIC_ORIGIN } from './catalog.js';
+import { luluPublicLinks, luluStorageLinks, luluWebLinks } from './lulu-links.js';
 import { madridDay } from './audience.js';
 import { playbackTimer } from './sleep-timer.js';
 
@@ -45,7 +46,7 @@ export async function fetchLibrary({ fresh = false, fetcher = globalThis.fetch }
     const parts = await Promise.all(Array.from({ length: count }, (_, n) => part(`${section}-${n}`)));
     sections[section] = parts.flatMap((p) => p?.items || []);
   }));
-  cached = { sections, attribution: index?.attribution || '', updatedAt: index?.updatedAt || '' };
+  cached = { sections: luluWebLinks(sections), attribution: index?.attribution || '', updatedAt: index?.updatedAt || '' };
   cachedAt = Date.now();
   return cached;
 }
@@ -992,19 +993,7 @@ export function libraryEpisode(el, section, item, episode, play, saved = () => n
 // ---- Administration ---------------------------------------------------------------------------
 
 /** A link the web or the app can play: LuluStream, or a direct HTTPS video (MP4, HLS…). */
-/** LuluStream's links (of films, documentaries and episodes) on its current site, lplaygo.com: { sections, changed }. */
-export function luluPublicLinks(sections) {
-  let changed = 0;
-  const move = (url) => {
-    const code = lulustreamEmbed(url)?.split('/').pop();
-    const next = code ? `${LULU_PUBLIC_ORIGIN}/${code}` : url;
-    if (next !== url) changed++;
-    return next;
-  };
-  const out = Object.fromEntries(Object.entries(sections || {}).map(([key, items]) => [key, (items || []).map((item) => ({
-    ...item, ...(item.url ? { url: move(item.url) } : {}), ...(item.episodes ? { episodes: item.episodes.map((e) => (e.url ? { ...e, url: move(e.url) } : e)) } : {}) }))]));
-  return { sections: out, changed };
-}
+export { luluPublicLinks };
 
 export const validVideoLink = (url) => !!lulustreamEmbed(url) || (/^https:\/\//.test(String(url).trim()) && webPlayback(String(url).trim()).ok);
 
@@ -1039,7 +1028,6 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
   const saveLulu = el('button', { class: 'btn secondary', type: 'button' }, 'Guardar clave de LuluStream');
   const store = async (sections) => {
     // Each title keeps the day it arrived: new ones are «Recién llegada» for a month if they are from this year.
-    // LuluStream links are saved on its current site (lplaygo.com), whatever name they were pasted with.
     const prepared = Object.fromEntries(LIBRARY_SECTIONS.map((s) => [s.key, (sections[s.key] || []).map(item =>
       applyEpisodeTitles(keepArtwork(Object.values(current.sections).flat().find(old => old.id === item.id), item)))]));
     const next = stampAdded(luluPublicLinks(prepared).sections, current.sections);
@@ -1050,7 +1038,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     }
     const matches = rememberFolderMatches(remembered, current.sections, next);
     const importState = JSON.stringify({ matches, pending });
-    const publication = libraryParts(publicSections);
+    const publication = libraryParts(luluStorageLinks(publicSections));
     await publish({ ...publication, importState, beforeUpdatedAt: current.updatedAt || '' });
     remembered = matches;
     cached = { sections: publicSections, attribution: publication.index.attribution, updatedAt: publication.index.updatedAt };
@@ -1406,17 +1394,19 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
         el('ul', {}, result.unknown.map((line) => el('li', {}, line))));
     } catch (error) { scanNote.textContent = error.message; } finally { scanButton.disabled = false; mixedScan.disabled = false; saveFolders.disabled = false; }
   } }, 'Leer carpetas de LuluStream');
-  // LuluStream moved to lplaygo.com: the links saved before (lulustream.com, luluvdo.com…) move there in one go.
+  // Publish only after an administrator chooses the bulk migration button.
   const moveButton = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
     moveButton.disabled = true;
     try {
-      const { changed } = luluPublicLinks(current.sections);
-      if (!changed) { scanNote.textContent = 'Todos los enlaces de LuluStream ya están en lplaygo.com.'; return; }
-      scanNote.textContent = 'Publicando…';
-      await store(current.sections);
-      scanNote.textContent = `Hecho: ${changed} ${changed === 1 ? 'enlace cambiado' : 'enlaces cambiados'} a lplaygo.com (películas, documentales y capítulos).`;
+      requireLibraryReady();
+      const { sections, changed } = luluPublicLinks(current.sections);
+      const host = new URL(LULU_PUBLIC_ORIGIN).hostname;
+      if (!changed) { scanNote.textContent = `Todos los enlaces de LuluStream ya están en ${host}.`; return; }
+      scanNote.textContent = `Migrando ${changed} enlaces de LuluStream…`;
+      await store(sections);
+      scanNote.textContent = `Hecho: ${changed} ${changed === 1 ? 'enlace cambiado' : 'enlaces cambiados'} a ${host} (películas, documentales y capítulos).`;
     } catch (error) { scanNote.textContent = error.message; } finally { moveButton.disabled = false; }
-  } }, 'Cambiar los enlaces a lplaygo.com');
+  } }, 'Cambiar todos los enlaces de LuluStream a www.luplaylu.com');
 
   // ---- Identify a pending title or correct an existing TMDB record ----
   function openMatcher(sectionKey, item) {
