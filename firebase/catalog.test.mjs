@@ -320,7 +320,7 @@ test('verified viewers can report a channel, only the administrator can read it 
   await assertSucceeds(setDoc(access, { blocked: false, updatedAt: serverTimestamp() }));
 
   for (const invalid of [{ url: 'https://example.test/live' }, { readAt: serverTimestamp() },
-    { target: 'l:film' }, { device: 'unknown' }, { title: '' }, { createdAt: new Date(0) }]) {
+    { target: 'v:film' }, { target: 'l:../film' }, { device: 'unknown' }, { title: '' }, { createdAt: new Date(0) }]) {
     await assertFails(setDoc(ref(member), { ...report, ...invalid }));
   }
   await assertSucceeds(setDoc(ref(member), report));
@@ -333,6 +333,18 @@ test('verified viewers can report a channel, only the administrator can read it 
   assert.equal((await assertSucceeds(getDocs(inbox(admin())))).size, 0);
   assert.equal((await assertSucceeds(getDoc(ref(admin())))).data().title, 'Canal 1');
   await assertSucceeds(setDoc(ref(admin()), { correctedAt: serverTimestamp() }, { merge: true }));
+});
+
+test('film reports use the same private inbox', async () => {
+  const viewer = env.authenticatedContext('filmViewer', claims({ email: 'film@example.com' })).firestore();
+  const ref = db => doc(db, 'calamarChannelReports', 'F'.repeat(20));
+  await assertSucceeds(setDoc(ref(viewer), {
+    target: 'l:m1234', title: 'Película de prueba', device: 'android',
+    reporterUid: 'filmViewer', reporterEmail: 'film@example.com',
+    createdAt: serverTimestamp(), readAt: null,
+  }));
+  await assertFails(getDoc(ref(viewer)));
+  assert.equal((await assertSucceeds(getDoc(ref(admin())))).data().target, 'l:m1234');
 });
 
 test('a report correction privately notifies its verified author exactly once', async () => {

@@ -2755,7 +2755,11 @@ public class MainActivity extends Activity {
     String url = entry.optString("url");
     if (!Library.Media.allowed(url)) return;
     String anon = Library.Media.anonmp4(url);
-    if (anon != null) { embedPlayer(entry.optString("title"), anon, AudienceModel.libraryTarget(entry.optString("item")), sleepDeadline); return; }
+    if (anon != null) {
+      embedPlayer(entry.optString("title"), anon, AudienceModel.libraryTarget(entry.optString("item")),
+          sleepDeadline, "movies".equals(entry.optString("section")));
+      return;
+    }
     JSONObject saved = Library.Progress.load(this).optJSONObject(entry.optString("key"));
     String episode = entry.optString("episode");
     if (saved != null && !episode.isEmpty()) {
@@ -2788,7 +2792,7 @@ public class MainActivity extends Activity {
    * AnonMP4: its embed page (the address its API gives for other sites) with its own player, full screen.
    * Back closes it. «Continuar viendo» cannot know where it was left, as the player is AnonMP4's.
    */
-  void embedPlayer(String title, String address, String target, long sleepDeadline) {
+  void embedPlayer(String title, String address, String target, long sleepDeadline, boolean film) {
     if (!contentAdmitted) return;
     final Dialog dialog = new Dialog(this, android.R.style.Theme_Black_NoTitleBar_Fullscreen);
     final FrameLayout box = new FrameLayout(this);
@@ -2816,6 +2820,17 @@ public class MainActivity extends Activity {
         return !host.equals(request.getUrl().getHost());
       }
     });
+    final android.widget.Button report = film && target != null ? new android.widget.Button(this) : null;
+    final android.app.AlertDialog[] filmReport = new android.app.AlertDialog[1];
+    if (report != null) {
+      report.setText("Avisar de un fallo");
+      report.setFocusable(true);
+      report.setOnClickListener(v -> {
+        if (filmReport[0] == null || !filmReport[0].isShowing())
+          filmReport[0] = ChannelReports.offer(this, target, title,
+              television ? "tv" : "android");
+      });
+    }
     web.setWebChromeClient(new android.webkit.WebChromeClient() {
       View full;
       @Override
@@ -2823,6 +2838,7 @@ public class MainActivity extends Activity {
         full = view;
         box.addView(view, new FrameLayout.LayoutParams(-1, -1));
         if (embeddedSleepTimer != null) embeddedSleepTimer.button().bringToFront();
+        if (report != null) report.bringToFront();
       }
       @Override
       public void onHideCustomView() {
@@ -2844,6 +2860,11 @@ public class MainActivity extends Activity {
       timerSize.setMargins(0, dp(8), dp(8), 0);
       box.addView(timer.button(), timerSize);
     }
+    if (report != null) {
+      FrameLayout.LayoutParams reportSize = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+      reportSize.setMargins(dp(8), dp(8), 0, 0);
+      box.addView(report, reportSize);
+    }
     dialog.setContentView(box);
     AudienceSession audience = new AudienceSession(this, target, null, title, null);
     Runnable measure = new Runnable() {
@@ -2857,6 +2878,7 @@ public class MainActivity extends Activity {
       }
     };
     dialog.setOnDismissListener(d -> {
+      if (filmReport[0] != null) filmReport[0].dismiss();
       if (timer != null) timer.close();
       if (embeddedSleepTimer == timer) embeddedSleepTimer = null;
       handler.removeCallbacks(measure);

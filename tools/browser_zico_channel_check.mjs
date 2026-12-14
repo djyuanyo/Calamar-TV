@@ -48,7 +48,8 @@ try {
   let rejectPilot = false;
   const pilotKey = 'b'.repeat(32);
   const pilotPath = `/iptv-hls/${pilotKey}/`;
-  const pilotOrigin = `https://video.calamarmenciano.com${pilotPath}index.m3u8`;
+  const pilotLegacyOrigin = `https://video.calamarmenciano.com${pilotPath}index.m3u8`;
+  const pilotOrigin = `https://video.calamarmenciano.es${pilotPath}index.m3u8`;
   const pilotCdn = `https://calamartv.b-cdn.net${pilotPath}index.m3u8`;
   const rejection = 'ZicoTV rechazó la solicitud de firma desde el hosting (HTTP 403).';
   page.on('pageerror',e=>errors.push(e.message));
@@ -62,7 +63,7 @@ try {
       if (u.href === pilotCdn && rejectPilot) return route.fulfill({headers,status:404});
       return route.fulfill({headers,contentType:'application/vnd.apple.mpegurl',body:'#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:8.023,\nvideo.ts\n#EXT-X-ENDLIST\n'});
     }
-    if (['video.calamarmenciano.com','calamartv.b-cdn.net'].includes(u.hostname) && u.pathname === pilotPath + 'video.ts') {
+    if (['video.calamarmenciano.es','calamartv.b-cdn.net'].includes(u.hostname) && u.pathname === pilotPath + 'video.ts') {
       return route.fulfill({headers,contentType:'video/mp2t',body:segment});
     }
     if (u.href==='https://bp.zicotv.cc/api/v1/events/116061') return route.fulfill({headers,json:{data:{sources:[
@@ -213,7 +214,7 @@ try {
   assert.deepEqual(errors,[]);
   console.log('PASS: both channel and event switch between direct HLS and the signed Zico iframe');
 
-  fixture.channels.push({id:'piloto-cdn',name:'Canal CDN de prueba',streams:[pilotOrigin]});
+  fixture.channels.push({id:'piloto-cdn',name:'Canal CDN de prueba',streams:[pilotLegacyOrigin]});
   // Target the public pilot fingerprint using a synthetic registry key.
   await page.addInitScript(key => {
     const digest = crypto.subtle.digest.bind(crypto.subtle);

@@ -126,8 +126,21 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     return target != null && target.matches("^[ce]:[A-Za-z0-9_-]{1,200}$") ? target : null;
   }
 
+  private String filmReportTarget() {
+    String target = getIntent().getStringExtra("audience_target");
+    return progressEntry != null && "movies".equals(progressEntry.optString("section"))
+        && target != null && target.matches("^l:[A-Za-z0-9_-]{1,200}$") ? target : null;
+  }
+
+  private void offerFilmReport() {
+    offerPlaybackReport(filmReportTarget());
+  }
+
   private void offerChannelReport() {
-    String target = channelReportTarget();
+    offerPlaybackReport(channelReportTarget());
+  }
+
+  private void offerPlaybackReport(String target) {
     if (!active || isFinishing() || target == null || title == null || title.trim().isEmpty()
         || (reportDialog != null && reportDialog.isShowing())) return;
     reportDialog = ChannelReports.offer(this, target, title, isTelevision() ? "tv" : "android");
@@ -325,6 +338,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       });
     }
     if (progressEntry == null) sourceButton = button(controls, "Fuentes", this::chooseSource);
+    if (filmReportTarget() != null) button(controls, "Avisar de un fallo", this::offerFilmReport);
     // Channels and events, as on the web: their preview link (their card in WhatsApp) through the share sheet.
     if (shareUrl != null) {
       ImageButton shareButton = new ImageButton(this);

@@ -173,3 +173,14 @@ test('the episode premiere badge uses a Madrid calendar day and distinguishes li
   assert.equal(episodePremiereLabel({ ...episode, aired: '2026-12-30' }, today), '');
   assert.equal(episodePremiereLabel({ ...episode, aired: '2027-01-02' }, today), 'Estreno el 2 de enero de 2027');
 });
+
+test('film playback reports use a library ID and never include the stream URL', async () => {
+  const { playbackReportTarget } = await import('../web/channel-reports.js');
+  const film = playable({ page: 'peliculas' }, { id: 'm1234', title: 'Película', url: 'https://example.test/video?token=private' });
+  assert.equal(playbackReportTarget(film), 'l:m1234');
+  assert.equal(playbackReportTarget(playable(section, paco, paco.episodes[0])), null);
+  assert.equal(playbackReportTarget({ ...film, libraryId: 'https://example.test' }), null);
+  assert.equal(playbackReportTarget({ id: 'canal-1' }), 'c:canal-1');
+  assert.equal(playbackReportTarget({ id: 'event-1', event: true, pending: true }), null);
+  assert.equal(playbackReportTarget({ id: 'event-1', event: true }), 'e:event-1');
+});

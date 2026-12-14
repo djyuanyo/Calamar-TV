@@ -18,7 +18,7 @@ import { findBySlug, leagueSlugs, leagueEvents, merge, byChannelName, setLogoCop
 import { eventPath, eventShareLink, channelShareLink, leagueShareLink, liveShareLink, EVENT_STATES } from './sports.js';
 import { initControls, icon } from './player-controls.js';
 import { mountTs, videoFailure } from './ts-player.js';
-import { offerChannelReport, channelCorrectionNotice } from './channel-reports.js';
+import { offerChannelReport, channelCorrectionNotice, playbackReportTarget } from './channel-reports.js';
 import { findIptvOriginal, iptvHlsKey, iptvPilotCdn, iptvOverflow } from './iptv-vps.js';
 import { autoplay, soundChosen } from './autoplay.js';
 import { watchPlaybackStall } from './playback-stall.js';
@@ -788,7 +788,7 @@ const behind = () => document.querySelectorAll('.skip, .top, main, .foot');
 let stopRenewable = null, sourceLookup = null, stopStallWatch = null, closeChannelReport = null;
 
 function offerReport(channel, automatic = true) {
-  if (channel.vod || channel.pending || !channel.id) return;
+  if (!playbackReportTarget(channel)) return;
   closeChannelReport?.();
   const { button, open, close } = offerChannelReport(el, player, channel,
     async item => (await shared()).sendChannelReport(item));
@@ -891,6 +891,7 @@ async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOri
   if (!playable.length) {
     const reason = webPlayback(c.streams[0] || '').reason || 'Sin fuente compatible';
     playerStatus.replaceChildren(`${reason}. Disponible en la app Calamar TV.`, c.web ? el('span', {}, ' ', el('a', { href: c.web, rel: 'noopener', target: '_blank' }, 'Ver en su web oficial')) : '');
+    if (c.vod) offerReport(c, false);
     return;
   }
   const position = playable.findIndex((item) => item.index === source.index);
@@ -960,7 +961,7 @@ async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOri
         c.web ? el('span', {}, ' ', el('a', { href: c.web, rel: 'noopener', target: '_blank' }, 'Web oficial')) : '',
         webAccess.current().administrator === true ? diagnosis : null,
       );
-      offerReport(c);
+      offerReport(c, !c.vod);
     }
   };
   playerStatus.textContent = compatible && compatibility ? 'Preparando vídeo compatible…' : 'Conectando…';
@@ -1032,7 +1033,8 @@ async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOri
           streams.indexOf(source.url), chosen => playSource(c, chosen));
       },
       onAttach: (instance) => { hls = instance; controls.attach(instance); },
-      onNoVideo: c.vod ? null : () => next({ details: 'liveStartupTimeout' }),
+      onNoVideo: c.vod && !playbackReportTarget(c) ? null : () => next({ details: 'liveStartupTimeout',
+        userMessage: c.vod ? 'No se pudo iniciar el vídeo.' : undefined }),
       onStatus: (message) => { if (generation === playbackGeneration) playerStatus.textContent = message; },
       onFallback: () => next({ details: 'codecUnsupported', userMessage: 'Este navegador no admite la reproducción HLS.' }),
     });
