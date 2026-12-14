@@ -1,4 +1,5 @@
 /** The player only submits a report after the viewer confirms it. */
+/** Wire format shared with Android and Firestore: c: channel, e: event, l: film. */
 export function playbackReportTarget(item) {
   if (!item || item.pending) return null;
   if (item.vod && item.progress?.page !== 'peliculas') return null;
