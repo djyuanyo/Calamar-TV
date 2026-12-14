@@ -751,6 +751,15 @@ try {
   await page.locator('#player-status').getByRole('button', { name: '↻ Reintentar' }).waitFor();
   assert.equal(await page.evaluate(() => window.__hlsSource), 'https://calamarmenciano.es/calamar-lulu.php?code=torrente1998&hls=1');
   assert.equal(await page.locator('#player iframe').count(), 0);
+  const retryMovie = page.locator('#player-status').getByRole('button', { name: '↻ Reintentar' });
+  const movieReport = page.getByRole('dialog', { name: 'Avisar de un fallo de reproducción' });
+  assert.equal(await movieReport.isVisible(), false, 'a movie error must not block other player controls');
+  await retryMovie.click();
+  const reportButton = page.locator('#player-status').getByRole('button', { name: 'Avisar al administrador' });
+  await reportButton.click();
+  await movieReport.getByText(/fallo en «Torrente/).waitFor();
+  await movieReport.getByRole('button', { name: 'Cerrar', exact: true }).click();
+  await movieReport.waitFor({ state: 'hidden' });
   await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await page.locator('.nav a', { hasText: 'Películas' }).click();
   await page.locator('.poster-card').first().waitFor();
