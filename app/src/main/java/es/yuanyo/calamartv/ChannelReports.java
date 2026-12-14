@@ -16,6 +16,7 @@ import com.google.firebase.firestore.ListenerRegistration;
 import java.util.HashMap;
 import java.util.Map;
 
+/** Shared inbox for live (c:/e:) and film (l:) reports. Keep in sync with Firestore rules. */
 final class ChannelReports {
   private ChannelReports() {}
 
