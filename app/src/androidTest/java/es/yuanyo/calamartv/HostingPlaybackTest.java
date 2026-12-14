@@ -57,7 +57,38 @@ public class HostingPlaybackTest {
         if (!opened.get()) SystemClock.sleep(100);
       }
       assertTrue("The public iframe should open without a hosting lookup", opened.get());
-      onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog()).perform(click());
+      boolean television = (ApplicationProvider.getApplicationContext().getResources().getConfiguration().uiMode
+          & android.content.res.Configuration.UI_MODE_TYPE_MASK) == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION;
+      if (television) {
+        onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog())
+            .check(matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+        Field sourceDialog = NativePlayerActivity.class.getDeclaredField("sourceDialog");
+        sourceDialog.setAccessible(true);
+        AtomicInteger selected = new AtomicInteger(-1);
+        scenario.onActivity(activity -> {
+          try {
+            android.app.AlertDialog dialog = (android.app.AlertDialog) sourceDialog.get(activity);
+            assertNotNull(dialog);
+            selected.set(dialog.getListView().getSelectedItemPosition());
+          } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
+        });
+        android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+        assertTrue("The picker must focus the direct or iframe source", selected.get() == 0 || selected.get() == 1);
+        if (selected.get() == 1) remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_UP);
+        remote.waitForIdleSync();
+        scenario.onActivity(activity -> {
+          try {
+            android.app.AlertDialog dialog = (android.app.AlertDialog) sourceDialog.get(activity);
+            assertNotNull(dialog);
+            assertEquals("The remote must select the direct source", "Evento con dos señales · Señal 1",
+                dialog.getListView().getSelectedItem());
+          } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
+        });
+        remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        remote.waitForIdleSync();
+      } else {
+        onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog()).perform(click());
+      }
       scenario.onActivity(activity -> {
         try {
           assertNull("Switching source must destroy the iframe", browser.get(activity));
