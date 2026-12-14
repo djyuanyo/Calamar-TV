@@ -1,4 +1,12 @@
 /** The player only submits a report after the viewer confirms it. */
+export function playbackReportTarget(item) {
+  if (!item || item.pending) return null;
+  if (item.vod && item.progress?.page !== 'peliculas') return null;
+  const id = item.vod ? item.libraryId : item.eventId || item.id;
+  if (typeof id !== 'string' || !/^[A-Za-z0-9_-]{1,200}$/.test(id)) return null;
+  return `${item.vod ? 'l' : item.event ? 'e' : 'c'}:${id}`;
+}
+
 export function offerChannelReport(el, player, channel, submit) {
   const status = el('p', { role: 'status', class: 'note' });
   const cancel = el('button', { type: 'button', class: 'ghost', onclick: () => { if (dialog.close) dialog.close(); else dialog.removeAttribute('open'); } }, 'Cerrar');
@@ -56,7 +64,7 @@ export function channelCorrectionNotice(el, load) {
           }
         } }, 'Entendido');
         banner = el('aside', { class: 'channel-correction', 'aria-label': 'Notificación de Calamar TV' },
-          el('p', { role: 'status' }, `La señal de «${notice.title}» ya está disponible.`), acknowledge, status);
+          el('p', { role: 'status' }, `«${notice.title}» ya está disponible.`), acknowledge, status);
         document.body.append(banner);
       }, () => {});
     }).catch(() => {});

@@ -964,7 +964,7 @@ public class AdminActivity extends Activity {
             java.util.Date date = report.getDate("createdAt");
             String when = date == null ? "" : " · " + java.text.DateFormat.getDateTimeInstance(
                 java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(date);
-            items.addView(label(report.getString("title") + "\n" + (target != null && target.startsWith("e:") ? "Evento" : "Canal") + " · " + platform + when, 16));
+            items.addView(label(report.getString("title") + "\n" + (target != null && target.startsWith("l:") ? "Película" : target != null && target.startsWith("e:") ? "Evento" : "Canal") + " · " + platform + when, 16));
             String reporter = report.getString("reporterEmail");
             items.addView(label(reporter == null ? "Usuario sin identificar" : "Enviado por " + reporter, 15));
             if (report.get("correctedAt") != null) {

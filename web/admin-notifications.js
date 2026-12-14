@@ -26,7 +26,7 @@ export function notificationsPanel(el, service) {
         const when = report.createdAt?.toDate();
         return el('article', { class: 'report-row' },
           el('div', {}, el('strong', {}, report.title),
-            el('p', { class: 'note' }, [report.target.startsWith('e:') ? 'Evento' : 'Canal', devices[report.device], when && dates.format(when)].filter(Boolean).join(' · ')),
+            el('p', { class: 'note' }, [report.target.startsWith('l:') ? 'Película' : report.target.startsWith('e:') ? 'Evento' : 'Canal', devices[report.device], when && dates.format(when)].filter(Boolean).join(' · ')),
             el('p', { class: 'note' }, report.reporterEmail ? `Enviado por ${report.reporterEmail}` : 'Usuario sin identificar'),
             report.correctedAt ? el('p', { class: 'note' }, report.reporterUid ? 'Corregido · Aviso enviado' : 'Corregido') : null),
           el('div', { class: 'actions' },

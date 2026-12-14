@@ -253,7 +253,7 @@ service cloud.firestore {
             && request.resource.data.reporterEmail == request.auth.token.email
           : true)
         && request.resource.data.target is string
-        && request.resource.data.target.matches('^[ce]:[A-Za-z0-9_-]{1,200}$')
+        && request.resource.data.target.matches('^[cel]:[A-Za-z0-9_-]{1,200}$')
         && request.resource.data.title is string
         && request.resource.data.title.size() > 0 && request.resource.data.title.size() <= 250
         && request.resource.data.device in ['web', 'android', 'tv']

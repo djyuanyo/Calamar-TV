@@ -1,3 +1,4 @@
+import { playbackReportTarget } from './channel-reports.js';
 import { externalizeImages, imageRequest } from './github-images.js';
 import { firebaseConfig } from './firebase-config.js';
 import { ADMIN_EMAIL, CATALOG_PATH, validateCatalog } from './shared-catalog.js';
@@ -552,8 +553,10 @@ export async function sendChannelReport(channel) {
   if (!user || user.isAnonymous) {
     throw Object.assign(Error('Inicia sesión para enviar el aviso.'), { code: 'report-signin' });
   }
+  const target = playbackReportTarget(channel);
+  if (!target) throw new Error('El contenido no admite avisos de reproducción.');
   await setDoc(doc(channelReports), {
-    target: `${channel.event ? 'e' : 'c'}:${channel.eventId || channel.id}`,
+    target,
     reporterUid: user.uid, reporterEmail: user.email,
     title: channel.name.slice(0, 250), device: 'web', createdAt: serverTimestamp(), readAt: null,
   });

@@ -76,8 +76,8 @@ final class ChannelReports {
             close();
             showing = notice.getId();
             dialog = new AlertDialog.Builder(activity)
-                .setTitle("Señal disponible")
-                .setMessage("La señal de «" + notice.getString("title") + "» ya está disponible.")
+                .setTitle("Reproducción disponible")
+                .setMessage("«" + notice.getString("title") + "» ya está disponible.")
                 .setPositiveButton("Entendido", null)
                 .setCancelable(false)
                 .create();
