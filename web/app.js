@@ -961,7 +961,7 @@ async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOri
         c.web ? el('span', {}, ' ', el('a', { href: c.web, rel: 'noopener', target: '_blank' }, 'Web oficial')) : '',
         webAccess.current().administrator === true ? diagnosis : null,
       );
-      offerReport(c);
+      offerReport(c, !c.vod);
     }
   };
   playerStatus.textContent = compatible && compatibility ? 'Preparando vídeo compatible…' : 'Conectando…';
