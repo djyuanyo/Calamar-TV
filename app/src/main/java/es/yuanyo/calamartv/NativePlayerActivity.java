@@ -30,10 +30,12 @@ import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import androidx.media3.common.C;
 import androidx.media3.common.MediaItem;
 import androidx.media3.common.MimeTypes;
 import androidx.media3.common.PlaybackException;
 import androidx.media3.common.Player;
+import androidx.media3.common.Tracks;
 import androidx.media3.datasource.DataSource;
 import androidx.media3.datasource.ResolvingDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
@@ -1131,6 +1133,18 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     player.addListener(
         new Player.Listener() {
           @Override public void onIsPlayingChanged(boolean playing){if(instance==player&&audience!=null&&matchActive)audience.watching(castPlayback||playing);}
+          @Override
+          public void onTracksChanged(Tracks tracks) {
+            // Media3 can start without audio if Android doesn't have the original decoder.
+            // That is not a player error, so explicitly request AAC/H.264 for signed Drive videos.
+            if (progressEntry == null || !LibraryRoutes.unsupportedTracks(
+                tracks.containsType(C.TRACK_TYPE_AUDIO), tracks.isTypeSupported(C.TRACK_TYPE_AUDIO),
+                tracks.containsType(C.TRACK_TYPE_VIDEO), tracks.isTypeSupported(C.TRACK_TYPE_VIDEO))) return;
+            handler.post(() -> {
+              if (active && instance == player) tryCompatibleDrive(source);
+            });
+          }
+
           @Override
           public void onPlaybackStateChanged(int state) {
             if (instance != player || !active) return;

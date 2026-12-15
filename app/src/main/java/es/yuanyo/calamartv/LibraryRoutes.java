@@ -47,6 +47,11 @@ final class LibraryRoutes {
         ? updated : original;
   }
 
+  static boolean unsupportedTracks(boolean audioPresent, boolean audioSupported,
+      boolean videoPresent, boolean videoSupported) {
+    return (audioPresent && !audioSupported) || (videoPresent && !videoSupported);
+  }
+
   static String drive(String address, boolean compatible) {
     URI u = https(address);
     if (u == null || !"/calamar-drive.php".equals(u.getRawPath()) || u.getRawQuery() == null) return null;

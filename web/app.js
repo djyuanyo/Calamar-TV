@@ -32,7 +32,7 @@ import { startProfiles, onProfilesChanged, needsProfile, pickedThisVisit, profil
 import { accountPage, paintAccountButton, profileGate, signIn } from './account.js';
 import { initCast } from './cast-player.js';
 import { startProgressSync, refreshProgress } from './progress-sync.js';
-import { sourceOptions, selectedSource, renderSourcePicker } from './player-sources.js';
+import { sourceOptions, selectedSource, preferDriveCompatibility, renderSourcePicker } from './player-sources.js';
 import { audienceTarget, sessionId, visitKey, madridDay, eventLabel, nextStart, HEARTBEAT_MS, COUNT_MS, CARDS_MS, CARD_TARGETS } from './audience.js';
 
 const view = document.getElementById('view');
@@ -837,7 +837,7 @@ function latestPlayback(c) {
   return list.find(item => item.id === c.id) || c;
 }
 
-async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOrigin = false) {
+async function playSource(c, index, resumeAt = 0, compatible = null, useIptvOrigin = false) {
   stop();
   // An imported match without a channel yet: the match page alone, with no video.
   if (c.pending) {
@@ -879,6 +879,10 @@ async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOri
   const playable = candidates.filter((s) => !s.expiry || s.expiry > Date.now());
   const original = selectedSource(allSources, index);
   const compatibility = c.vod && original?.how.compatibility;
+  if (compatible === null) compatible = preferDriveCompatibility(original, {
+    vod: c.vod, canUseHls: window.Hls?.isSupported() || video.canPlayType('application/vnd.apple.mpegurl'),
+    canPlayDriveContainer: video.canPlayType('video/x-matroska; codecs="avc1.640028, ec-3"'),
+  });
   const source = compatible && compatibility ? { ...original, how: webPlayback(compatibility) } : original;
   currentSourceUrl = source?.url || '';
   renderSourcePicker(playerSources, c.vod ? [] : allSources, source?.index ?? index, (chosen) => playSource(c, chosen));
@@ -900,7 +904,7 @@ async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOri
     if (generation !== playbackGeneration || failureHandled) return;
     failureHandled = true;
     if (stopStallWatch) { stopStallWatch(); stopStallWatch = null; }
-    const positionToKeep = c.vod ? resumeAt || video.currentTime : 0;
+    const positionToKeep = c.vod ? resumeAt || video.currentTime || 0 : 0;
     if (compatibility && !compatible) {
       playSource(c, source.index, positionToKeep, true);
     } else if (position + 1 < playable.length) {
@@ -948,7 +952,7 @@ async function playSource(c, index, resumeAt = 0, compatible = false, useIptvOri
       // Use a real link instead of trying to proxy or bypass access controls.
       const direct = el('a', {
         class: 'ghost',
-        href: source.url,
+        href: compatibility ? source.how.address : source.url,
         target: '_blank',
         rel: 'noopener noreferrer',
         referrerpolicy: 'no-referrer',
