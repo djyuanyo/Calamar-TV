@@ -243,6 +243,15 @@ service cloud.firestore {
       let access = /databases/$(database)/documents/calamarUserAccess/$(uid);
       return viewer(uid) && (!exists(access) || !get(access).data.get('blocked', false));
     }
+    match /calamarPrivate/reportPhone {
+      allow get, delete: if administrator();
+      allow create, update: if administrator()
+        && request.resource.data.keys().hasOnly(['installation', 'token', 'updatedAt'])
+        && request.resource.data.installation.matches('^[a-f0-9-]{36}$')
+        && request.resource.data.token is string
+        && request.resource.data.token.size() > 0 && request.resource.data.token.size() <= 4096
+        && request.resource.data.updatedAt == request.time;
+    }
     match /calamarChannelReports/{id} {
       allow read: if administrator();
       allow create: if request.auth != null && canReportChannel()

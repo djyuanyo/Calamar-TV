@@ -1,0 +1,21 @@
+[Unit]
+Description=Avisos de reproducción de Calamar TV por Firebase
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+DynamicUser=yes
+StateDirectory=calamar-report-push
+WorkingDirectory=/opt/calamar-report-push
+LoadCredential=firebase.json:/etc/calamar-report-push/firebase.json
+Environment=GOOGLE_APPLICATION_CREDENTIALS=%d/firebase.json
+ExecStart=/usr/bin/node /opt/calamar-report-push/service.mjs
+Restart=on-failure
+RestartSec=30s
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+
+[Install]
+WantedBy=multi-user.target

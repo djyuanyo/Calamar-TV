@@ -388,3 +388,20 @@ test('a report correction privately notifies its verified author exactly once', 
   await assertSucceeds(setDoc(notice(member), { readAt: serverTimestamp() }, { merge: true }));
   assert.equal((await getDocs(unread)).size, 0);
 });
+
+test('only the verified Google admin manages the report phone', async () => {
+  const path = 'calamarPrivate/reportPhone';
+  const registration = { installation: '11111111-2222-4333-8444-555555555555',
+    token: 'test-push-token', updatedAt: serverTimestamp() };
+  const ref = doc(admin(), path);
+  await assertSucceeds(setDoc(ref, registration));
+  for (const other of [env.unauthenticatedContext(), env.authenticatedContext('viewer', claims({email: 'viewer@example.org'})),
+      env.authenticatedContext('admin', claims({firebase: {sign_in_provider: 'password'}}))]) {
+    const hidden = doc(other.firestore(), path);
+    await assertFails(getDoc(hidden));
+    await assertFails(setDoc(hidden, registration));
+    await assertFails(deleteDoc(hidden));
+  }
+  await assertFails(setDoc(ref, {...registration, token: ''}));
+  await assertSucceeds(deleteDoc(ref));
+});
