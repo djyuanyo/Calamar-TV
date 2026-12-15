@@ -44,10 +44,15 @@ public class AdminActivity extends Activity {
   private boolean hasUnreadReports;
   private boolean watchingReports;
   private int reportLimit = 30;
+  private String selectedReport;
+  private static final int REPORT_PERMISSION = 718;
 
   @Override
   public void onCreate(Bundle state) {
     super.onCreate(state);
+    selectedReport = getIntent().getStringExtra(ReportMessagingService.EXTRA_REPORT);
+    if (selectedReport != null && selectedReport.matches("[a-zA-Z0-9]{20}")) adminSection = "notifications";
+    else selectedReport = null;
     getWindow().setStatusBarColor(BG);
     getWindow().setNavigationBarColor(BG);
     draw();
@@ -927,7 +932,7 @@ public class AdminActivity extends Activity {
     action.setOrientation(LinearLayout.VERTICAL);
     bar.addView(action, new LinearLayout.LayoutParams(0, -2, 1));
     body = action;
-    addButton("Notificaciones", () -> { adminSection = "notifications"; reportLimit = 30; draw(); });
+    addButton("Notificaciones", () -> { adminSection = "notifications"; selectedReport = null; reportLimit = 30; draw(); });
     body = main;
     notificationDot = label("●", 18);
     notificationDot.setTextColor(0xffffd43b);
@@ -940,12 +945,29 @@ public class AdminActivity extends Activity {
   private void showNotifications() {
     addButton("‹ Volver al catálogo", () -> { adminSection = "events"; draw(); });
     body.addView(label("Notificaciones", 22));
+    if (!getPackageManager().hasSystemFeature("android.software.leanback")
+        && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+            != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION) showPhoneControl();
     final TextView message = label("Cargando notificaciones…", 15);
     body.addView(message);
     final LinearLayout items = new LinearLayout(this);
     items.setOrientation(LinearLayout.VERTICAL);
     body.addView(items);
     if (!watchingReports) return;
+    if (selectedReport != null) {
+      addButton("Ver todos los avisos", () -> { selectedReport = null; draw(); });
+      reportList = ChannelReports.inbox(this).document(selectedReport).addSnapshotListener((report, failure) -> {
+        if (!items.isAttachedToWindow()) return;
+        items.removeAllViews();
+        if (failure != null || report == null || !report.exists()) {
+          message.setText("No se pudo abrir esta incidencia.");
+          return;
+        }
+        message.setText("");
+        showReport(items, message, report);
+      });
+      return;
+    }
     reportList = ChannelReports.inbox(this).orderBy("createdAt", Query.Direction.DESCENDING)
         .limit(reportLimit).addSnapshotListener((snapshot, failure) -> {
           if (!items.isAttachedToWindow()) return;
@@ -955,31 +977,93 @@ public class AdminActivity extends Activity {
           }
           message.setText(snapshot.isEmpty() ? "Todavía no hay avisos de reproducción." : "");
           items.removeAllViews();
-          LinearLayout main = body;
-          body = items;
-          for (DocumentSnapshot report : snapshot.getDocuments()) {
-            String device = report.getString("device");
-            String platform = "tv".equals(device) ? "Android TV" : "android".equals(device) ? "Android" : "Web";
-            String target = report.getString("target");
-            java.util.Date date = report.getDate("createdAt");
-            String when = date == null ? "" : " · " + java.text.DateFormat.getDateTimeInstance(
-                java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(date);
-            items.addView(label(report.getString("title") + "\n" + (target != null && target.startsWith("l:") ? "Película" : target != null && target.startsWith("e:") ? "Evento" : "Canal") + " · " + platform + when, 16));
-            String reporter = report.getString("reporterEmail");
-            items.addView(label(reporter == null ? "Usuario sin identificar" : "Enviado por " + reporter, 15));
-            if (report.get("correctedAt") != null) {
-              items.addView(label(reporter == null ? "Corregido" : "Corregido · Aviso enviado", 15));
-            } else {
-              addButton("Marcar como corregido", () -> ChannelReports.correct(report).addOnFailureListener(
-                  error -> message.setText("No se pudo marcar el aviso como corregido.")));
-            }
-            if (report.get("readAt") == null) {
-              addButton("Marcar como leída", () -> ChannelReports.markRead(report).addOnFailureListener(
-                  error -> message.setText("No se pudo marcar el aviso como leído.")));
-            }
+          for (DocumentSnapshot report : snapshot.getDocuments()) showReport(items, message, report);
+          if (snapshot.size() == reportLimit) {
+            LinearLayout main = body;
+            body = items;
+            addButton("Ver más", () -> { reportLimit += 30; draw(); });
+            body = main;
           }
-          if (snapshot.size() == reportLimit) addButton("Ver más", () -> { reportLimit += 30; draw(); });
-          body = main;
+        });
+  }
+
+  private void showReport(LinearLayout items, TextView message, DocumentSnapshot report) {
+    LinearLayout main = body;
+    body = items;
+    String device = report.getString("device");
+    String platform = "tv".equals(device) ? "Android TV" : "android".equals(device) ? "Android" : "Web";
+    String target = report.getString("target");
+    java.util.Date date = report.getDate("createdAt");
+    String when = date == null ? "" : " · " + java.text.DateFormat.getDateTimeInstance(
+        java.text.DateFormat.SHORT, java.text.DateFormat.SHORT).format(date);
+    items.addView(label(report.getString("title") + "\n" + (target != null && target.startsWith("l:") ? "Película" : target != null && target.startsWith("e:") ? "Evento" : "Canal") + " · " + platform + when, 16));
+    String reporter = report.getString("reporterEmail");
+    items.addView(label(reporter == null ? "Usuario sin identificar" : "Enviado por " + reporter, 15));
+    if (report.get("correctedAt") != null) {
+      items.addView(label(reporter == null ? "Corregido" : "Corregido · Aviso enviado", 15));
+    } else {
+      addButton("Marcar como corregido", () -> ChannelReports.correct(report).addOnFailureListener(
+          error -> message.setText("No se pudo marcar el aviso como corregido.")));
+    }
+    if (report.get("readAt") == null) {
+      addButton("Marcar como leída", () -> ChannelReports.markRead(report).addOnFailureListener(
+          error -> message.setText("No se pudo marcar el aviso como leído.")));
+    }
+    body = main;
+  }
+
+  private void showPhoneControl() {
+    Button control = addButton("Comprobando avisos del móvil…", () -> {});
+    control.setEnabled(false);
+    ReportMessagingService.phone(this).get(Source.SERVER).addOnCompleteListener(this, task -> {
+      if (!control.isAttachedToWindow()) return;
+      control.setEnabled(true);
+      if (!task.isSuccessful()) {
+        control.setText("Reintentar conexión de avisos del móvil");
+        control.setOnClickListener(v -> draw());
+        return;
+      }
+      boolean here = ReportMessagingService.owns(this, task.getResult())
+          && ReportMessagingService.prefs(this).getBoolean("enabled", false);
+      control.setText(here ? "Desactivar avisos en este móvil" : "Recibir avisos en este móvil");
+      control.setOnClickListener(v -> {
+        if (here) changeReportPhone(false, control);
+        else if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(
+            android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+          requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, REPORT_PERMISSION);
+        } else changeReportPhone(true, control);
+      });
+      ReportMessagingService.createChannel(this);
+      android.app.NotificationManager manager = getSystemService(android.app.NotificationManager.class);
+      if (!manager.areNotificationsEnabled() || (android.os.Build.VERSION.SDK_INT >= 26
+          && manager.getNotificationChannel(ReportMessagingService.CHANNEL).getImportance()
+              == android.app.NotificationManager.IMPORTANCE_NONE)) {
+        addButton("Permitir notificaciones en ajustes de Android", () -> startActivity(
+            new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                Uri.fromParts("package", getPackageName(), null))));
+      }
+    });
+  }
+
+  @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+    super.onRequestPermissionsResult(code, permissions, results);
+    if (code != REPORT_PERMISSION) return;
+    if (results.length > 0 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      changeReportPhone(true, null);
+    } else {
+      draw();
+      status.setText("Activa las notificaciones de Calamar TV en los ajustes de Android.");
+    }
+  }
+
+  private void changeReportPhone(boolean enable, Button control) {
+    if (control != null) control.setEnabled(false);
+    (enable ? ReportMessagingService.enable(this) : ReportMessagingService.disable(this))
+        .addOnCompleteListener(this, task -> {
+          draw();
+          status.setText(task.isSuccessful()
+              ? (enable ? "Avisos activados en este móvil." : "Avisos desactivados.")
+              : "No se pudo cambiar el móvil receptor. Comprueba la conexión y vuelve a intentarlo.");
         });
   }
 
@@ -996,7 +1080,7 @@ public class AdminActivity extends Activity {
     return view;
   }
 
-  private void addButton(String text, Runnable action) {
+  private Button addButton(String text, Runnable action) {
     Button button = new Button(this);
     button.setText(text);
     if (text.equals("Continuar con Google")) { button.setCompoundDrawablesRelativeWithIntrinsicBounds(R.drawable.ic_google, 0, 0, 0); button.setCompoundDrawablePadding(dp(12)); }
@@ -1018,6 +1102,7 @@ public class AdminActivity extends Activity {
     LinearLayout.LayoutParams layout = new LinearLayout.LayoutParams(-1, -2);
     layout.setMargins(0, dp(6), 0, dp(6));
     body.addView(button, layout);
+    return button;
   }
 
   /** Write a category or pick one already used; the list opens when the field gets focus. */
