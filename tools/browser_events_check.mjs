@@ -1181,10 +1181,21 @@ try {
   await vidaraPage.getByText(/«Películas».*Sustituye calamar-vidara.php/).waitFor();
   assert.deepEqual(await vidaraPage.evaluate(() => window.__libraryParts.parts['movies-0'].items.map(item => item.id)), ['m90001']);
   updatedVidaraBridge = true;
-  await vidaraPage.getByRole('button', { name: 'Buscar e importar carpetas', exact: true }).click();
+  const driveFolderUrl = 'https://drive.google.com/drive/folders/old_root';
+  await vidaraPage.getByLabel('Carpetas de Películas', { exact: true }).fill(driveFolderUrl);
+  await vidaraPage.getByRole('button', { name: 'Guardar carpetas', exact: true }).click();
+  await vidaraPage.getByText('Carpetas guardadas.', { exact: true }).waitFor();
+  let foreignFolderRequests = 0;
+  await vidaraPage.route('https://calamarmenciano.com/calamar-drive.php', route => {
+    foreignFolderRequests++;
+    return route.abort();
+  });
+  await vidaraPage.getByRole('button', { name: 'Importar solo Vidara', exact: true }).click();
   await vidaraPage.getByText(/2 archivos detectados \(1 sin reproducción disponible\)/).waitFor();
   await vidaraPage.getByText(/«Documentales».*Vidara HTTP 500/).waitFor();
   await vidaraPage.waitForFunction(() => JSON.parse(window.__librarySettings.importState || '{}').pending?.movies.some(item => item.url === 'https://vidara.to/v/KILxn38HjQjsv'));
+  assert.equal(foreignFolderRequests, 0);
+  assert.ok(await vidaraPage.evaluate(url => window.__librarySettings.sourceFolders.some(source => source.url === url), driveFolderUrl));
   assert.equal(await vidaraPage.evaluate(() => JSON.stringify(window.__libraryParts).includes('KILxn38HjQjsv')), false);
   assert.equal(await vidaraPage.evaluate(() => JSON.stringify(window.__libraryParts).includes('vidara-test-key')), false);
   await vidaraPage.locator('[data-library-id="m90001"]').getByRole('button', { name: 'Editar', exact: true }).click();

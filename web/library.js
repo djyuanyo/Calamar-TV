@@ -1339,19 +1339,24 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     try { requireLibraryReady(); await updateSettings({ sourceFolders: configuredFolders() }); folderNote.textContent='Carpetas guardadas.'; }
     catch(error) { folderNote.textContent=error.message; } finally { saveFolders.disabled=false; }
   } }, 'Guardar carpetas');
-  const mixedScan = el('button', { class:'btn', type:'button', onclick: async () => {
+  const importFolders = async (vidaraOnly) => {
     if (scanButton.disabled) return;
-    mixedScan.disabled = true; scanButton.disabled = true; saveFolders.disabled = true;
+    mixedScan.disabled = true; vidaraScan.disabled = true; scanButton.disabled = true; saveFolders.disabled = true;
     folderReport.replaceChildren();
+    let stage = 'leer la configuración';
     try {
       requireLibraryReady();
       folderNote.textContent = 'Comprobando configuración guardada…';
       await reloadSettings();
-      const sources = configuredFolders();
-      if (!sources.length) throw Error('Añade o selecciona al menos una carpeta.');
+      const sources = vidaraOnly ? vidaraSources() : configuredFolders();
+      if (!sources.length) throw Error(vidaraOnly ? 'Carga y selecciona al menos una carpeta de Vidara.' : 'Añade o selecciona al menos una carpeta.');
       const tmdb = tmdbKey();
-      await updateSettings({ sourceFolders: sources });
-      folderNote.textContent='Leyendo carpetas…';
+      stage = 'guardar la selección';
+      // A Vidara-only run must not scan, erase or modify other saved providers.
+      const saved = Array.isArray(settings.sourceFolders) ? settings.sourceFolders : [];
+      await updateSettings({ sourceFolders: vidaraOnly ? [...saved.filter(source => source?.provider !== 'vidara'), ...sources] : sources });
+      stage = vidaraOnly ? 'leer las carpetas de Vidara' : 'leer las carpetas de los proveedores';
+      folderNote.textContent = vidaraOnly ? 'Leyendo solo Vidara…' : 'Leyendo carpetas…';
       const scan = await scanFolders(sources, settings, {onFolder:name=>{folderNote.textContent=`Leyendo «${name}»…`;}});
       folderReport.replaceChildren(...scan.vidaraReport.map(({ name, count, unavailable, error }) =>
         el('p', { class: 'note' }, error ? `Vidara · «${name}» · ${error}`
@@ -1360,23 +1365,30 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
         folderNote.textContent = 'No se pudo leer ninguna de las carpetas seleccionadas.';
         return;
       }
+      stage = 'consultar las fichas de TMDB';
       const result = await libraryFromScan(scan, current.sections, tmdb, {skipDuplicates:true, remembered,
         onProgress:(n,total,title)=>{folderNote.textContent=`Buscando ${n} de ${total}: ${title}…`;}});
+      stage = 'publicar los cambios del catálogo';
       if (result.changed) await store(result.sections);
       const pending = result.added.pending ? ' Elige su ficha en «No identificadas» para publicarlos.' : '';
       folderNote.textContent=`Hecho: ${result.added.films} películas o documentales, ${result.added.episodes} capítulos nuevos y ${result.added.pending} títulos sin ficha. Retirados: ${result.removed.films} películas o documentales, ${result.removed.shows} series y ${result.removed.episodes} capítulos. Omitidos: ${result.skipped.films} títulos y ${result.skipped.episodes} capítulos duplicados.${pending}`;
       if (scan.partialVidara) folderNote.append(' Se conservaron los enlaces de Vidara que el escaneo no pudo verificar.');
       folderReport.append(...result.unknown.map(line => el('p', { class: 'note' }, line)));
-    } catch(error) { folderNote.textContent=error.message; }
-    finally { mixedScan.disabled=false; scanButton.disabled=false; saveFolders.disabled=false; }
-  } }, 'Buscar e importar carpetas');
+    } catch (error) {
+      folderNote.textContent = error instanceof TypeError && /fetch|network|load failed/i.test(error.message)
+        ? `Error de conexión al ${stage}.${!vidaraOnly && stage.startsWith('leer las carpetas') ? ' Para continuar sin Drive ni LuluStream, pulsa «Importar solo Vidara».' : ''}`
+        : error.message;
+    } finally { mixedScan.disabled = false; vidaraScan.disabled = false; scanButton.disabled = false; saveFolders.disabled = false; }
+  };
+  const mixedScan = el('button', { class: 'btn secondary', type: 'button', onclick: () => importFolders(false) }, 'Buscar e importar carpetas');
+  const vidaraScan = el('button', { class: 'btn', type: 'button', onclick: () => importFolders(true) }, 'Importar solo Vidara');
 
   // ---- LuluStream folders: Peliculas/, Series/<Nombre>/Temporada N/, Documentales/ ----
   const scanNote = el('p', { class: 'note', role: 'status' });
   const scanReport = el('div', { class: 'library-scan-report' });
   const scanButton = el('button', { class: 'btn', type: 'button', onclick: async () => {
     if (mixedScan.disabled) return;
-    scanButton.disabled = true; mixedScan.disabled = true; saveFolders.disabled = true; scanReport.replaceChildren();
+    scanButton.disabled = true; mixedScan.disabled = true; vidaraScan.disabled = true; saveFolders.disabled = true; scanReport.replaceChildren();
     try {
       requireLibraryReady();
       scanNote.textContent = 'Comprobando la clave guardada en Firebase…';
@@ -1392,7 +1404,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       scanNote.textContent = `Hecho: ${films} ${films === 1 ? 'película o documental' : 'películas y documentales'} y ${shows} ${shows === 1 ? 'serie' : 'series'} (${episodes} capítulos) publicados${pending ? `, y ${pending} sin ficha de TMDB` : ''}. Retirados: ${result.removed.films} películas o documentales, ${result.removed.shows} series y ${result.removed.episodes} capítulos.`;
       if (result.unknown.length) scanReport.replaceChildren(el('p', { class: 'note' }, `Para revisar (${result.unknown.length}). En «No identificadas», pulsa «Buscar en TMDB» y elige la ficha de cada título pendiente para publicarlo.`),
         el('ul', {}, result.unknown.map((line) => el('li', {}, line))));
-    } catch (error) { scanNote.textContent = error.message; } finally { scanButton.disabled = false; mixedScan.disabled = false; saveFolders.disabled = false; }
+    } catch (error) { scanNote.textContent = error.message; } finally { scanButton.disabled = false; mixedScan.disabled = false; vidaraScan.disabled = false; saveFolders.disabled = false; }
   } }, 'Leer carpetas de LuluStream');
   // Publish only after an administrator chooses the bulk migration button.
   const moveButton = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
@@ -1712,9 +1724,9 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     el('p',{class:'note'},'Haz una primera actualización con todas tus carpetas para registrar las copias de los títulos que ya tienes. Los enlaces antiguos sin origen de carpeta se conservan hasta encontrarlos en una lectura.'),
     ...folderInputs.map(({section,input})=>field(`Carpetas de ${section.label}`,input)),
     el('h3', {}, 'Carpetas de Vidara'),
-    el('p', { class: 'note' }, 'Carga las carpetas, revisa su categoría y pulsa «Buscar e importar carpetas». Si Vidara lista las temporadas por separado, se proponen como Series las carpetas con nombres como «Tulsa King (Temporada 1)». Los capítulos pueden llamarse «Tulsa King 1x01» o «Capítulo 1».'),
+    el('p', { class: 'note' }, 'Carga las carpetas, revisa su categoría y pulsa «Importar solo Vidara». Usa «Buscar e importar carpetas» para incluir los demás proveedores. Si Vidara lista las temporadas por separado, se proponen como Series las carpetas con nombres como «Tulsa King (Temporada 1)». Los capítulos pueden llamarse «Tulsa King 1x01» o «Capítulo 1».'),
     readVidara, vidaraNote, vidaraRows,
-    el('div',{class:'actions'},saveFolders,mixedScan),folderNote,folderReport,
+    el('div',{class:'actions'},saveFolders,vidaraScan,mixedScan),folderNote,folderReport,
     el('h3', {}, 'Leer las carpetas de LuluStream'),
     el('p', { class: 'note' }, 'Peliculas/ con un vídeo por película, Series/Nombre/Temporada 1/ con los capítulos (1x01, S01E01…) y Documentales/. Los títulos nuevos quedan en «No identificadas» hasta que elijas su ficha. Los títulos ya identificados conservan la ficha aunque cambien de proveedor.'),
     el('div', { class: 'actions' }, scanButton, moveButton), scanNote, scanReport,
