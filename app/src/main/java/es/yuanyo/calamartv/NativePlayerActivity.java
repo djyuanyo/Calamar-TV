@@ -1010,11 +1010,6 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     return compatible == null ? HostingPlayback.liveAddress(original) : compatible;
   }
 
-  static boolean needsDriveCompatibility(Tracks tracks) {
-    return (tracks.containsType(C.TRACK_TYPE_AUDIO) && !tracks.isTypeSupported(C.TRACK_TYPE_AUDIO))
-        || (tracks.containsType(C.TRACK_TYPE_VIDEO) && !tracks.isTypeSupported(C.TRACK_TYPE_VIDEO));
-  }
-
   private boolean tryCompatibleDrive(VideoResolver.Source source) {
     if (progressEntry == null || directUrl == null || source.url.equals(compatibleDriveOriginal)) return false;
     String address = CastSource.driveCompatibility(source.url);
@@ -1142,7 +1137,9 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
           public void onTracksChanged(Tracks tracks) {
             // Media3 can start without audio if Android doesn't have the original decoder.
             // That is not a player error, so explicitly request AAC/H.264 for signed Drive videos.
-            if (progressEntry == null || !needsDriveCompatibility(tracks)) return;
+            if (progressEntry == null || !LibraryRoutes.unsupportedTracks(
+                tracks.containsType(C.TRACK_TYPE_AUDIO), tracks.isTypeSupported(C.TRACK_TYPE_AUDIO),
+                tracks.containsType(C.TRACK_TYPE_VIDEO), tracks.isTypeSupported(C.TRACK_TYPE_VIDEO))) return;
             handler.post(() -> {
               if (active && instance == player) tryCompatibleDrive(source);
             });
