@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { sourceOptions, selectedSource, renderSourcePicker } from '../web/player-sources.js';
+import { sourceOptions, selectedSource, preferDriveCompatibility, renderSourcePicker } from '../web/player-sources.js';
 import { aceContentId, resolveAceStreams } from '../web/acestream.js';
 
 test('Liga Campeones retains both sources when the second signed URL has expired', () => {
@@ -105,4 +105,18 @@ test('zicotv player and channel pages use the renewable custom player', () => {
   }
   assert.notEqual(sourceOptions(['http://zicotv.cc/api/player/1'])[0].how.kind, 'frame');
   assert.equal(sourceOptions(['https://zicotv.cc.evil.example/x'])[0].how.kind, 'hls');
+});
+
+test('Drive VOD skips the obsolete web host and starts directly in HLS on incompatible browsers', () => {
+  const token = 'ABC_'.repeat(20);
+  const old = 'https://calamarmenciano.com/calamar-drive.php?id=episode&v=' + token;
+  const [drive, live, vidara] = sourceOptions([old, 'https://test.example/live.m3u8', 'https://vidara.to/e/AbC123xy']);
+  const browser = { vod: true, canUseHls: true, canPlayDriveContainer: false };
+  assert.equal(preferDriveCompatibility(drive, browser), true);
+  assert.equal(drive.how.compatibility, 'https://video.calamarmenciano.com/calamar-drive.php?id=episode&v=' + token + '&hls=1');
+  assert.equal(preferDriveCompatibility(drive, { ...browser, canUseHls: false }), false);
+  assert.equal(preferDriveCompatibility(drive, { ...browser, canPlayDriveContainer: true }), false);
+  assert.equal(preferDriveCompatibility(drive, { ...browser, vod: false }), false);
+  assert.equal(preferDriveCompatibility(live, browser), false);
+  assert.equal(preferDriveCompatibility(vidara, browser), false);
 });

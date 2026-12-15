@@ -26,6 +26,11 @@ export function selectedSource(sources, index) {
     || null;
 }
 
+/** Try Calamar's H.264/AAC compatibility stream before a browser has to guess a Drive container. */
+export function preferDriveCompatibility(source, { vod, canUseHls, canPlayDriveContainer }) {
+  return !!(vod && source?.how.compatibility && canUseHls && !canPlayDriveContainer);
+}
+
 export function renderSourcePicker(container, sources, selectedIndex, onChange) {
   container.hidden = sources.length < 2;
   container.replaceChildren();
