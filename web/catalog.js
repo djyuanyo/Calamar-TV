@@ -1,3 +1,4 @@
+import { epgSource, epgId } from './epg.js';
 import { madridDay } from './audience.js';
 import { dailymotionEmbed, vidaraPlayback } from './provider-players.js';
 import { zicoEventApi } from './event-sources.js';
@@ -83,6 +84,8 @@ function channel(o, own) {
     web: https(o.web),
     streams,
     geo: !!o.geo,
+    epgId: epgId(o.epgId),
+    epgUrl: epgSource(o.epgUrl),
     own,
     get playable() {
       return this.streams.length > 0;
@@ -108,6 +111,7 @@ export function merge(tdt, custom) {
   for (const o of (tdt && tdt.channels) || []) {
     if (!o) continue;
     const c = channel(o, false);
+    if (c.epgId && custom?.tdtEpgEnabled === true) c.epgUrl = epgSource(custom.tdtEpgUrl);
     if (!c.id || hidden.has(c.id) || ids.has(c.id)) continue;
     ids.add(c.id);
     if (c.playable || c.web) out.push(c);

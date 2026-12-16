@@ -1552,3 +1552,14 @@ body.gate-open { overflow: hidden; }
   background: #14171c; color: #fff; box-shadow: 0 8px 26px #0009; overflow-wrap: anywhere; }
 .channel-correction p { margin: 0 0 8px; }
 .channel-correction .note:empty { display: none; }
+
+/* Live programming under each TV card; no space reserved when there is no schedule. */
+.epg-progress { position: absolute; z-index: 3; inset: auto 8px 7px; width: calc(100% - 16px); height: 5px; appearance: none; border: 0; border-radius: 9px; overflow: hidden; background: #ffffff35; accent-color: var(--accent); pointer-events: none; }
+.epg-progress::-webkit-progress-bar { background: #ffffff35; }
+.epg-progress::-webkit-progress-value { background: var(--accent); }
+.epg-progress::-moz-progress-bar { background: var(--accent); }
+.epg-info { display: grid; gap: 1px; min-width: 0; padding: 2px 9px 9px; text-align: left; }
+.epg-title, .epg-subtitle { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.epg-title { font-size: 13px; font-weight: 650; color: var(--fg); }
+.epg-subtitle { color: var(--muted); font-size: 12px; }
+.epg-info[hidden], .epg-progress[hidden], .epg-subtitle[hidden] { display: none; }

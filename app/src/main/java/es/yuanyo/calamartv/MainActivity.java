@@ -1349,6 +1349,117 @@ public class MainActivity extends Activity {
   }
 
   /** A 16:9 card: colour from the name, logo, live badge, then the name and its category. */
+  private final ExecutorService epgWorker = Executors.newFixedThreadPool(2);
+  private final Map<String, GuideEntry> guides = new LinkedHashMap<>(16, .75f, true);
+  private final Map<View, GuideCard> guideCards = new WeakHashMap<>();
+  private final Runnable guideTick = this::refreshGuideCards;
+  private static final long GUIDE_TTL = 15 * 60_000L;
+
+  private static final class GuideEntry {
+    boolean loading;
+    long checked;
+    Map<String, List<Epg.Programme>> listings = Collections.emptyMap();
+  }
+
+  private static final class GuideCard {
+    final String id;
+    final okhttp3.HttpUrl url;
+    final TextView label, subtitle;
+    final ProgressBar progress;
+    GuideCard(String id, okhttp3.HttpUrl url, TextView label, TextView subtitle, ProgressBar progress) {
+      this.id = id; this.url = url; this.label = label; this.subtitle = subtitle; this.progress = progress;
+    }
+  }
+
+  private void addGuide(View card, LinearLayout layout, Catalog.Channel channel) {
+    if (!"TV".equals(mode) || channel.event || channel.epgId.isEmpty() || channel.epgId.length() > 160) return;
+    String address = channel.epgUrl;
+    boolean enabled = custom != null && Boolean.TRUE.equals(custom.opt("tdtEpgEnabled"));
+    if (address.isEmpty() && !channel.own && enabled) address = custom.optString("tdtEpgUrl", "").trim();
+    okhttp3.HttpUrl url = Epg.url(address);
+    if (url == null || (!enabled && "www.tdtchannels.com".equals(url.host()))) return;
+    TextView title = label("", 12, Ui.FG);
+    title.setSingleLine();
+    title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    title.setPadding(dp(2), dp(3), dp(2), dp(1));
+    title.setVisibility(View.GONE);
+    layout.addView(title);
+    TextView subtitle = label("", 11, Ui.MUTED);
+    subtitle.setSingleLine();
+    subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    subtitle.setPadding(dp(2), 0, dp(2), dp(1));
+    subtitle.setVisibility(View.GONE);
+    layout.addView(subtitle);
+    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+    bar.setMax(100);
+    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACC));
+    bar.setVisibility(View.GONE);
+    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(4));
+    size.setMargins(dp(2), dp(2), dp(2), 0);
+    layout.addView(bar, size);
+    GuideCard guide = new GuideCard(channel.epgId, url, title, subtitle, bar);
+    card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+      @Override public void onViewAttachedToWindow(View view) {
+        guideCards.put(view, guide);
+        paintGuide(view, guide, System.currentTimeMillis());
+        handler.removeCallbacks(guideTick);
+        handler.postDelayed(guideTick, 15_000);
+      }
+      @Override public void onViewDetachedFromWindow(View view) { guideCards.remove(view); }
+    });
+  }
+
+  private void paintGuide(View card, GuideCard bind, long now) {
+    final String key = bind.url.toString();
+    GuideEntry entry = guides.get(key);
+    if (entry == null) {
+      // Cap the per-activity cache and queue; do not retain unlimited distinct guide feeds.
+      if (guides.size() >= 64) {
+        Iterator<GuideEntry> itr = guides.values().iterator();
+        while (itr.hasNext()) if (!itr.next().loading) { itr.remove(); break; }
+        if (guides.size() >= 64) return;
+      }
+      entry = new GuideEntry();
+      guides.put(key, entry);
+    }
+    if (!entry.loading && now - entry.checked >= GUIDE_TTL && !epgWorker.isShutdown()) {
+      GuideEntry target = entry;
+      target.loading = true;
+      epgWorker.execute(() -> {
+        Map<String, List<Epg.Programme>> listings = null;
+        try { listings = Epg.fetch(bind.url, System.currentTimeMillis()); }
+        catch (Exception ignored) { /* Not a playback error and should not block the card. */ }
+        final Map<String, List<Epg.Programme>> result = listings;
+        handler.post(() -> {
+          target.loading = false;
+          target.checked = System.currentTimeMillis();
+          if (result != null) target.listings = result;
+          if (!isDestroyed()) refreshGuideCards();
+        });
+      });
+    }
+    Epg.Programme p = Epg.now(entry.listings, bind.id, now);
+    bind.label.setVisibility(p == null ? View.GONE : View.VISIBLE);
+    bind.progress.setVisibility(p == null ? View.GONE : View.VISIBLE);
+    bind.subtitle.setVisibility(p == null || p.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+    if (p != null) {
+      if (!p.title.contentEquals(bind.label.getText())) bind.label.setText(p.title);
+      if (!p.subtitle.contentEquals(bind.subtitle.getText())) bind.subtitle.setText(p.subtitle);
+      bind.progress.setProgress(p.progress(now));
+    }
+  }
+
+  private void refreshGuideCards() {
+    handler.removeCallbacks(guideTick);
+    if (!resumed || !"TV".equals(mode) || guideCards.isEmpty()) return;
+    long now = System.currentTimeMillis();
+    for (Map.Entry<View, GuideCard> entry : new ArrayList<>(guideCards.entrySet())) {
+      View card = entry.getKey();
+      if (card != null) paintGuide(card, entry.getValue(), now);
+    }
+    handler.postDelayed(guideTick, 15_000);
+  }
+
   View card(final Catalog.Channel c, int width) {
     LinearLayout card = new LinearLayout(this);
     card.setId(100000 + Math.abs(c.id.hashCode() % 800000));
@@ -1394,6 +1505,7 @@ public class MainActivity extends Activity {
     sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
     sub.setPadding(dp(2), 0, dp(2), 0);
     card.addView(sub);
+    addGuide(card, card, c);
     card.setContentDescription(c.name + ". Mantén pulsado para añadir o quitar de favoritos");
     favoriteAction(card, c);
     card.setOnClickListener(
@@ -1610,6 +1722,7 @@ public class MainActivity extends Activity {
 
   protected void onPause() {
     super.onPause();
+    handler.removeCallbacks(guideTick);
     resumed = false;
     pauseContent();
   }
@@ -1629,6 +1742,7 @@ public class MainActivity extends Activity {
 
   protected void onResume() {
     super.onResume();
+    handler.post(guideTick);
     resumed = true;
     if (contentAdmitted) resumeContent();
     else openRequiredLogin();
@@ -1707,6 +1821,9 @@ public class MainActivity extends Activity {
   }
 
   protected void onDestroy() {
+    epgWorker.shutdownNow();
+    handler.removeCallbacks(guideTick);
+    guideCards.clear();
     Profiles.forget(profilesChanged);
     if (stopAccess != null) stopAccess.run();
     if (gate != null && gate.isShowing()) gate.dismiss();

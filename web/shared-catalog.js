@@ -1,3 +1,4 @@
+import { epgSource, epgId } from './epg.js';
 import { validateSports } from './sports.js';
 import { validateFixtures } from './competitions.js';
 import { isZicoAgendaEvent } from './zico-agenda.js';
@@ -10,6 +11,8 @@ export function validateCatalog(data, { checkSize = true } = {}) {
   const ids = new Set();
   for (const c of data.channels) {
     if (!c || typeof c.id !== 'string' || !c.id || ids.has(c.id) || typeof c.name !== 'string' || !c.name.trim() || !Array.isArray(c.streams) || !c.streams.length) throw new Error('Hay un canal incompleto o duplicado.');
+    if ((c.epgUrl || c.epgId) && (!epgSource(c.epgUrl) || !epgId(c.epgId)))
+      throw new Error('La guía EPG del canal necesita una URL HTTPS pública y el ID del canal.');
     ids.add(c.id);
     for (const s of c.streams) {
       if (typeof s !== 'string' || !/^https?:$/.test(new URL(s).protocol)) throw new Error('Los enlaces deben empezar por http o https.');
@@ -53,6 +56,10 @@ export function validateCatalog(data, { checkSize = true } = {}) {
       names.add(p.name);
     }
   }
+  if ((data.tdtEpgEnabled !== undefined && typeof data.tdtEpgEnabled !== 'boolean')
+      || (data.tdtEpgUrl && !epgSource(data.tdtEpgUrl))
+      || (data.tdtEpgEnabled === true && !epgSource(data.tdtEpgUrl)))
+    throw new Error('La guía automática de TDT necesita una URL HTTPS pública.');
   if (data.libraryVisible !== undefined && typeof data.libraryVisible !== 'boolean') throw new Error('El interruptor de películas y series no es válido.');
   if (data.appUpdates !== undefined && !['all', 'admin'].includes(data.appUpdates)) throw new Error('El aviso de actualizaciones de la app no es válido.');
   if (data.categories !== undefined) {

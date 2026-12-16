@@ -1,3 +1,4 @@
+import { loadGuide, onAir } from './epg.js';
 import { uiIcon } from './ui-icons.js';
 import { currentRouteHash, syncLibraryAddress, followLibraryLink } from './library-links.js';
 import { eventSport, eventSportTabs } from './event-sports.js';
@@ -616,7 +617,55 @@ function sportsHero({ name, logo, background, count, url, live = false }) {
     el('div', { class: 'league-hero-actions' }, share, status));
 }
 
+// Paint in place so a programme change never takes focus away from a card.
+const programmeNodes = new Set();
+const programmeObserver = typeof IntersectionObserver === 'function' ? new IntersectionObserver(entries => {
+  for (const { isIntersecting, target } of entries) if (isIntersecting) {
+    programmeObserver.unobserve(target);
+    target.paintProgramme?.();
+  }
+}, { rootMargin: '220px' }) : null;
+
+function channelWithGuide(channel) {
+  const tile = card(channel);
+  if (!channel.epgUrl || !channel.epgId) return tile;
+  const progress = el('progress', { class: 'epg-progress', max: 100, 'aria-hidden': 'true', hidden: true });
+  const info = el('span', { class: 'epg-info', hidden: true });
+  const name = el('span', { class: 'epg-title' });
+  const subtitle = el('span', { class: 'epg-subtitle', hidden: true });
+  info.append(name, subtitle);
+  tile.querySelector('.art').append(progress);
+  tile.append(info);
+  tile.paintProgramme = async () => {
+    if (!tile.isConnected || tile.epgBusy) return;
+    tile.epgBusy = true;
+    programmeNodes.add(tile);
+    try {
+      const current = onAir(await loadGuide(channel.epgUrl), channel.epgId);
+      name.textContent = current?.title || '';
+      subtitle.textContent = current?.subtitle || '';
+      progress.value = current?.percent ?? 0;
+      subtitle.hidden = !current?.subtitle;
+      info.hidden = progress.hidden = !current;
+    } catch { info.hidden = progress.hidden = true; }
+    finally { tile.epgBusy = false; }
+  };
+  if (programmeObserver) programmeObserver.observe(tile);
+  else requestAnimationFrame(tile.paintProgramme);
+  return tile;
+}
+function updateProgrammeCards() {
+  for (const tile of programmeNodes) {
+    if (!tile.isConnected) programmeNodes.delete(tile);
+    else if (!document.hidden) tile.paintProgramme();
+  }
+}
+setInterval(updateProgrammeCards, 30000);
+document.addEventListener('visibilitychange', updateProgrammeCards);
+
 function channelsPage(selected) {
+  programmeObserver?.disconnect();
+  programmeNodes.clear();
   const map = groups(state.channels, categoryList(state.custom).map((c) => c.name));
   const chips = el(
     'div',
@@ -629,7 +678,7 @@ function channelsPage(selected) {
   for (const [group, channels] of map) {
     if (selected && selected !== group) continue;
     nodes.push(sectionHead(group, el('span', {}, channels.length === 1 ? '1 canal' : `${channels.length} canales`)));
-    nodes.push(el('div', { class: 'grid' }, channels.map((c) => card(c))));
+    nodes.push(el('div', { class: 'grid' }, channels.map(channelWithGuide)));
   }
   return nodes;
 }

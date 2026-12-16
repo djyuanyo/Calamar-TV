@@ -40,6 +40,12 @@ jobs:
           CALAMAR_CHROME_CHANNEL: chrome
         run: node tools/browser_cinema_check.mjs
 
+      - name: Probar programación en directo y editor EPG
+        env:
+          CALAMAR_PLAYWRIGHT: /tmp/calamar-ui/node_modules/playwright
+          CALAMAR_CHROME_CHANNEL: chrome
+        run: node --test tools/epg.test.mjs && node tools/browser_epg_check.mjs
+
       - name: Probar eventos con catálogo aislado
         env:
           CALAMAR_PLAYWRIGHT: /tmp/calamar-ui/node_modules/playwright

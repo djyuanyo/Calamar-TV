@@ -24,6 +24,7 @@ GROUPS = {
     "Musicales": "Música",
     "Autonómicos": "Autonómicos",
 }
+EPG_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.+:-]{0,119}\Z")
 LINK = re.compile(r"\[([^\]]*)\]\((https?://[^)\s]+)\)")
 
 
@@ -52,7 +53,7 @@ def parse(markdown):
         # Skip the header and separator rows; channel names may also start with "Canal".
         if len(cells) < 6 or cells[0] == "Canal" or set(cells[0]) <= {"-", " "}:
             continue
-        name, streams_cell, web_cell, logo_cell, _epg, info = cells[:6]
+        name, streams_cell, web_cell, logo_cell, epg_id, info = cells[:6]
         streams = []
         for label, url in links(streams_cell):
             if "m3u8" not in label.lower() or "[" in url or not url.startswith("https://"):
@@ -79,9 +80,26 @@ def parse(markdown):
                 "web": web,
                 "streams": streams,
                 "geo": "GEO" in flags,
+                **({"epgId": epg_id} if EPG_ID.fullmatch(epg_id) else {}),
             }
         )
     return channels
+
+
+def add_epg_metadata(existing, upstream):
+    """Match existing imports conservatively; leave IDs, streams and metadata intact."""
+    index = {}
+    for c in upstream:
+        key = (c["name"], c["group"], c["region"])
+        index.setdefault(key, []).append(c.get("epgId"))
+    updated = []
+    for c in existing:
+        ids = index.get((c["name"], c["group"], c["region"]), [])
+        if len(ids) == 1 and ids[0]:
+            updated.append({**c, "epgId": ids[0]})
+        else:
+            updated.append(c)
+    return updated
 
 
 def read(source):
