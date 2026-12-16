@@ -28,7 +28,7 @@ public class AppAdmissionTest {
         assertTrue(activity.channels.isEmpty());
         assertFalse(hasText(content, "Comprobando acceso…"));
         AppAccess.useTestState(AppAccess.State.ALLOWED);
-        assertTrue(hasText(content, "Multipantalla"));
+        assertTrue(hasDescription(content, "Multipantalla: ver varios canales a la vez"));
         assertFalse(activity.channels.isEmpty());
       });
     } finally { policy(AppAccess.State.ALLOWED); }
@@ -43,16 +43,27 @@ public class AppAdmissionTest {
       scenario.onActivity(activity -> {
         // The sign-in activity can still have window focus while its finish animation runs.
         View content = activity.findViewById(android.R.id.content);
-        assertTrue(hasText(content, "Multipantalla"));
+        assertTrue(hasDescription(content, "Multipantalla: ver varios canales a la vez"));
         AppAccess.useTestState(AppAccess.State.BLOCKED);
         assertTrue(hasText(content, "Acceso suspendido"));
-        assertFalse(hasText(content, "Multipantalla"));
+        assertFalse(hasDescription(content, "Multipantalla: ver varios canales a la vez"));
       });
     } finally { policy(AppAccess.State.ALLOWED); }
   }
 
   private static void policy(AppAccess.State state) {
     InstrumentationRegistry.getInstrumentation().runOnMainSync(() -> AppAccess.useTestState(state));
+  }
+
+  // The TV toolbar displays an icon instead of a text label.
+  private static boolean hasDescription(View view, String description) {
+    if (description.contentEquals(view.getContentDescription() == null ? "" : view.getContentDescription())) return true;
+    if (view instanceof ViewGroup) {
+      ViewGroup group = (ViewGroup) view;
+      for (int i = 0; i < group.getChildCount(); i++)
+        if (hasDescription(group.getChildAt(i), description)) return true;
+    }
+    return false;
   }
 
   private static boolean hasText(View view, String text) {

@@ -657,6 +657,12 @@ public class MainActivity extends Activity {
     LinearLayout mast = row();
     mast.setPadding(0, dp(10), 0, dp(4));
     mast.setGravity(Gravity.CENTER_VERTICAL);
+    if (television && detail != null) {
+      Button back = Ui.pill(this, "‹", Ui.Kind.SURFACE, true);
+      back.setContentDescription("Volver");
+      back.setOnClickListener(v -> detail.dismiss());
+      addButton(mast, back);
+    }
     android.widget.ImageView brand = new android.widget.ImageView(this);
     brand.setImageResource(R.drawable.calamar_menciano_tv);
     brand.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
@@ -2836,7 +2842,7 @@ public class MainActivity extends Activity {
     back.setOnClickListener(v -> dialog.dismiss());
     FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, dp(44), Gravity.TOP | Gravity.START);
     bp.setMargins(dp(gutter()), dp(12), dp(gutter()), 0);
-    hero.addView(back, bp);
+    if (!television) hero.addView(back, bp);
     page.addView(hero, new LinearLayout.LayoutParams(-1, dp(wide() ? 320 : 220)));
 
     LinearLayout body = new LinearLayout(this);
