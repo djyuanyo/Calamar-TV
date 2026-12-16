@@ -8,9 +8,11 @@ import { fakeFirebase } from './browser_fixture.mjs';
 
 const { chromium } = createRequire(import.meta.url)(process.env.CALAMAR_PLAYWRIGHT || 'playwright');
 const root = resolve('web');
+const ripperSource = 'https://djyuanyo.github.io/Calamar-TV/data/ripper-es.xml.gz';
 const source = 'https://guide.example.org/tv.xml.gz';
 const fixture = { channels: [{ id: 'custom', name: 'Canal propio', group: 'Generalistas',
-  streams: ['https://video.example.org/current.m3u8'], epgId: 'custom.tv', epgUrl: source }],
+  streams: ['https://video.example.org/current.m3u8'], epgId: 'custom.tv', epgUrl: source },
+  { id: 'dazn', name: 'DAZN LaLiga', group: 'Generalistas', streams: ['https://video.example.org/dazn.m3u8'] }],
   featured: [], hidden: [], events: [], leagues: [], teams: [], tdtEpgEnabled: true, tdtEpgUrl: source };
 const tdt = { channels: [
   { id: 'la1', name: 'La 1', group: 'Generalistas', streams: ['https://video.example.org/la1.m3u8'], epgId: 'La1.TV' },
@@ -49,6 +51,10 @@ try {
       requests.push(url.href);
       return route.fulfill({ contentType: 'application/gzip', body: gzipSync(xml), headers: { 'Access-Control-Allow-Origin': '*' } });
     }
+    if (url.href === ripperSource) {
+      const ripper = '<tv><programme channel="DAZN.LaLiga.es" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Partido de prueba</title></programme></tv>';
+      return route.fulfill({ contentType: 'application/gzip', body: gzipSync(ripper), headers: { 'Access-Control-Allow-Origin': '*' } });
+    }
     return url.origin === base ? route.continue() : route.abort();
   });
   await page.goto(base + '/#/canales');
@@ -67,6 +73,16 @@ try {
   await page.getByRole('button', { name: 'Guardar y publicar', exact: true }).click();
   await page.waitForFunction(url => window.__published?.channels[0].epgUrl === url, source);
   assert.deepEqual(await page.evaluate(() => window.__published.channels[0].streams), fixture.channels[0].streams);
+  await page.goto(base + '/#/admin');
+  await page.getByText('Importar guía Ripper España', { exact: true }).click();
+  await page.getByRole('button', { name: 'Buscar coincidencias' }).click();
+  await page.getByText('DAZN LaLiga → DAZN.LaLiga.es').waitFor();
+  assert.equal(await page.evaluate(() => window.__published.channels[1].epgUrl ?? ''), '');
+  await page.getByRole('button', { name: 'Vincular coincidencias' }).click();
+  await page.waitForFunction(url => window.__published?.channels[1].epgUrl === url, ripperSource);
+  const updated = await page.evaluate(() => window.__published);
+  assert.deepEqual(updated.channels.map(({ streams }) => streams), fixture.channels.map(({ streams }) => streams));
+  assert.equal(updated.tdtEpgUrl, source);
   assert.deepEqual(errors, []);
   console.log('EPG XMLTV comprimida, asociación TDT, barra, caché y edición verificados.');
 } finally {
