@@ -1,0 +1,75 @@
+import { gzipSync } from 'node:zlib';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { extname, resolve } from 'node:path';
+import { fakeFirebase } from './browser_fixture.mjs';
+
+const { chromium } = createRequire(import.meta.url)(process.env.CALAMAR_PLAYWRIGHT || 'playwright');
+const root = resolve('web');
+const source = 'https://guide.example.org/tv.xml.gz';
+const fixture = { channels: [{ id: 'custom', name: 'Canal propio', group: 'Generalistas',
+  streams: ['https://video.example.org/current.m3u8'], epgId: 'custom.tv', epgUrl: source }],
+  featured: [], hidden: [], events: [], leagues: [], teams: [], tdtEpgEnabled: true, tdtEpgUrl: source };
+const tdt = { channels: [
+  { id: 'la1', name: 'La 1', group: 'Generalistas', streams: ['https://video.example.org/la1.m3u8'], epgId: 'La1.TV' },
+  { id: 'local', name: 'Local sin EPG', group: 'Generalistas', streams: ['https://video.example.org/local.m3u8'] },
+] };
+const xml = '<tv><channel id="La1.TV"/><programme channel="La1.TV" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Telediario</title></programme><programme channel="custom.tv" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Cine nocturno</title><sub-title>Temporada 1</sub-title></programme></tv>';
+const firebase = fakeFirebase(fixture);
+const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png' };
+const server = createServer(async (req, res) => {
+  const path = new URL(req.url, 'http://localhost').pathname;
+  try {
+    if (path === '/firebase.js') { res.setHeader('Content-Type', 'text/javascript'); res.end(firebase); return; }
+    if (path.startsWith('/data/')) { res.setHeader('Content-Type', 'application/json'); res.end(JSON.stringify(path.endsWith('/custom.json') ? fixture : path.endsWith('/tdt.json') ? tdt : {})); return; }
+    const file = resolve(root, '.' + (path === '/' ? '/index.html' : path));
+    if (!file.startsWith(root + '/')) throw Error('Invalid path');
+    const data = await readFile(file);
+    res.setHeader('Content-Type', types[extname(file)] || 'application/octet-stream');
+    res.end(data);
+  } catch { res.writeHead(404); res.end(); }
+});
+await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+const base = `http://127.0.0.1:${server.address().port}`;
+let browser;
+try {
+  browser = await chromium.launch({ headless: true,
+    ...(process.env.CALAMAR_CHROME_EXECUTABLE ? { executablePath: process.env.CALAMAR_CHROME_EXECUTABLE, args: JSON.parse(process.env.CALAMAR_CHROME_ARGS || '[]') } : {}),
+    ...(process.env.CALAMAR_CHROME_CHANNEL ? { channel: process.env.CALAMAR_CHROME_CHANNEL } : {}) });
+  const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+  page.setDefaultTimeout(7500);
+  const errors = [], requests = [];
+  page.on('pageerror', error => errors.push(error.message));
+  await page.clock.install({ time: new Date('2026-12-16T19:30:00Z') });
+  await page.route('**/*', route => {
+    const url = new URL(route.request().url());
+    if (url.href === source) {
+      requests.push(url.href);
+      return route.fulfill({ contentType: 'application/gzip', body: gzipSync(xml), headers: { 'Access-Control-Allow-Origin': '*' } });
+    }
+    return url.origin === base ? route.continue() : route.abort();
+  });
+  await page.goto(base + '/#/canales');
+  const la1 = page.getByRole('button', { name: /La 1/ });
+  await la1.getByText('Telediario').waitFor();
+  await page.getByText('Cine nocturno').waitFor();
+  await page.getByText('Temporada 1').waitFor();
+  assert.equal(await la1.locator('progress').getAttribute('value'), '50');
+  assert.equal(await page.getByRole('button', { name: /Local sin EPG/ }).locator('progress').count(), 0);
+  assert.equal(requests.length, 1, 'one fetch for both channels sharing the guide');
+  await page.goto(base + '/#/admin/editar/custom');
+  await page.getByLabel('Enlace EPG (opcional)', { exact: true }).waitFor();
+  assert.equal(await page.getByLabel('ID de canal en la EPG', { exact: true }).inputValue(), 'custom.tv');
+  await page.getByRole('button', { name: 'Probar guía EPG' }).click();
+  await page.getByText('Ahora: Cine nocturno').waitFor();
+  await page.getByRole('button', { name: 'Guardar y publicar', exact: true }).click();
+  await page.waitForFunction(url => window.__published?.channels[0].epgUrl === url, source);
+  assert.deepEqual(await page.evaluate(() => window.__published.channels[0].streams), fixture.channels[0].streams);
+  assert.deepEqual(errors, []);
+  console.log('EPG XMLTV comprimida, asociación TDT, barra, caché y edición verificados.');
+} finally {
+  await browser?.close();
+  await new Promise(resolve => server.close(resolve));
+}

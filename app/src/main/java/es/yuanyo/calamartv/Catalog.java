@@ -78,13 +78,22 @@ public final class Catalog {
     public final boolean event;
     public final List<String> streams;
     public final boolean geo, own;
+    public final String epgId, epgUrl;
 
     Channel(JSONObject o, boolean own) {
       this(o, own, null);
     }
 
     Channel(JSONObject o, boolean own, List<Category> categories) {
+      this(o, own, categories, null);
+    }
+
+    Channel(JSONObject o, boolean own, List<Category> categories, JSONObject guideOverride) {
       this.own = own;
+      epgId = (guideOverride == null ? o.optString("epgId", "") :
+          guideOverride.optString("epgId", o.optString("epgId", ""))).trim();
+      epgUrl = (guideOverride == null ? o.optString("epgUrl", "") :
+          guideOverride.optString("epgUrl", o.optString("epgUrl", ""))).trim();
       event = o.optBoolean("event");
       cover = o.optString("cover");
       background = image(o.optString("background")); homeLogo = image(o.optString("homeLogo")); awayLogo = image(o.optString("awayLogo")); leagueLogo = image(o.optString("leagueLogo"));
@@ -138,6 +147,7 @@ public final class Catalog {
     JSONArray own = custom == null ? null : custom.optJSONArray("channels");
     JSONArray list = tdt == null ? null : tdt.optJSONArray("channels");
     Set<String> tdtIds = new HashSet<>();
+    Map<String, JSONObject> tdtOverrides = new HashMap<>();
     if (list != null)
       for (int i = 0; i < list.length(); i++) {
         JSONObject o = list.optJSONObject(i);
@@ -149,7 +159,10 @@ public final class Catalog {
         if (o == null || o.optBoolean("hidden")) continue;
         // A copy of a TDT channel kept for an event (syncTdtCopies in catalog.js): the TDT list, always current, wins.
         boolean copy = o.optBoolean("tdt");
-        if (copy && tdtIds.contains(o.optString("id"))) continue;
+        if (copy && tdtIds.contains(o.optString("id"))) {
+          tdtOverrides.put(o.optString("id"), o);
+          continue;
+        }
         Channel c = new Channel(o, !copy, categories);
         if (!c.id.isEmpty() && c.playable() && ids.add(c.id)) out.add(c);
       }
@@ -157,7 +170,7 @@ public final class Catalog {
       for (int i = 0; i < list.length(); i++) {
         JSONObject o = list.optJSONObject(i);
         if (o == null) continue;
-        Channel c = new Channel(o, false, categories);
+        Channel c = new Channel(o, false, categories, tdtOverrides.get(o.optString("id")));
         if (c.id.isEmpty() || hidden.contains(c.id) || !ids.add(c.id)) continue;
         if (c.playable() || !c.web.isEmpty()) out.add(c);
       }

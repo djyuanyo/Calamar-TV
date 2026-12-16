@@ -46,6 +46,15 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(la1["geo"])
         self.assertEqual(la1["id"], "la-1")
 
+    def test_maps_epg_ids_onto_the_existing_list_without_touching_video(self):
+        old = dict(self.channels["La 1"], id="existing-stable-id", streams=["https://example.com/current.m3u8"])
+        del old["epgId"]
+        no_match = {**old, "name": "Canal sin equivalencia"}
+        result = sync_tdt.add_epg_metadata([old, no_match], list(self.channels.values()))
+        self.assertEqual(result, [{**old, "epgId": "La1.TV"}, no_match])
+        self.assertNotIn("epgId", old)
+        self.assertEqual(sync_tdt.add_epg_metadata([old], [self.channels["La 1"]] * 2), [old])
+
     def test_web_only_channels_keep_their_page(self):
         cuatro = self.channels["Cuatro"]
         self.assertEqual(cuatro["streams"], [])
