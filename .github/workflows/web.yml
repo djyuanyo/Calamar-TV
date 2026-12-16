@@ -71,11 +71,39 @@ jobs:
             git commit -m "Actualizar canales TDT"
             git push
           fi
+      - name: Identificar el tramo de caché de la EPG
+        id: epg-clock
+        run: echo "slot=$(($(date -u +%s) / 10800))" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache/restore@v4
+        id: epg-cache
+        with:
+          path: .tdt-epg/tdt.xml.gz
+          key: tdt-epg-v1-${{ steps.epg-clock.outputs.slot }}
+          restore-keys: tdt-epg-v1-
+      - name: Actualizar la guía autorizada de TDTChannels
+        id: epg-refresh
+        if: steps.epg-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .tdt-epg
+          if curl --fail --silent --show-error --proto '=https' --max-time 25 --max-filesize 8388608 \
+              'https://www.tdtchannels.com/epg/TV.xml.gz' -o .tdt-epg/upstream.gz &&
+              python tools/tdt_epg.py .tdt-epg/upstream.gz data/tdt.json .tdt-epg/tdt.xml.gz; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No se ha podido renovar la guía TDT; se conserva la última copia disponible."
+          fi
+          rm -f .tdt-epg/upstream.gz
+      - uses: actions/cache/save@v4
+        if: steps.epg-refresh.outputs.ready == 'true'
+        with:
+          path: .tdt-epg/tdt.xml.gz
+          key: tdt-epg-v1-${{ steps.epg-clock.outputs.slot }}
       - name: Montar la web
         run: |
           mkdir -p _site
           cp -r web/. _site/
           cp -r data _site/data
+          if [ -s .tdt-epg/tdt.xml.gz ]; then cp .tdt-epg/tdt.xml.gz _site/data/tdt.xml.gz; fi
           mkdir -p _site/downloads
           (cd hosting && zip ../_site/downloads/Calamar-Imagenes-GitHub.zip calamar-images.php README-Imagenes-GitHub.txt)
           (cd hosting && zip ../_site/downloads/Calamar-Vidara-hosting.zip calamar-vidara.php calamar-cast-audio.php calamar-http-source.php)
