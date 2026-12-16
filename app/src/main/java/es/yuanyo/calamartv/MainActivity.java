@@ -1371,13 +1371,19 @@ public class MainActivity extends Activity {
     }
   }
 
-  private void addGuide(View card, LinearLayout layout, Catalog.Channel channel) {
-    if (!"TV".equals(mode) || channel.event || channel.epgId.isEmpty() || channel.epgId.length() > 160) return;
+  private okhttp3.HttpUrl guideUrl(Catalog.Channel channel) {
+    if (channel.event || channel.epgId.isEmpty() || channel.epgId.length() > 160) return null;
     String address = channel.epgUrl;
     boolean enabled = custom != null && Boolean.TRUE.equals(custom.opt("tdtEpgEnabled"));
     if (address.isEmpty() && !channel.own && enabled) address = custom.optString("tdtEpgUrl", "").trim();
     okhttp3.HttpUrl url = Epg.url(address);
-    if (url == null || (!enabled && "www.tdtchannels.com".equals(url.host()))) return;
+    return url == null || (!enabled && "www.tdtchannels.com".equals(url.host())) ? null : url;
+  }
+
+  private void addGuide(View card, LinearLayout layout, Catalog.Channel channel) {
+    if (!"TV".equals(mode)) return;
+    okhttp3.HttpUrl url = guideUrl(channel);
+    if (url == null) return;
     TextView title = label("", 12, Ui.FG);
     title.setSingleLine();
     title.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -1688,6 +1694,8 @@ public class MainActivity extends Activity {
     if (UserChannels.isPage(first)) intent.putExtra("page_url", first);
     else intent.putStringArrayListExtra("media_urls", playableSources);
     intent.putExtra("title", c.name);
+    okhttp3.HttpUrl guide = guideUrl(c);
+    if (guide != null) intent.putExtra("epg_url", guide.toString()).putExtra("epg_id", c.epgId);
     // Every link of the channel: when one source fails the player moves on to the next.
     intent.putStringArrayListExtra("channel_streams", playableSources);
     intent.putExtra("audience_target",AudienceModel.target(c.event,c.id));intent.putExtra("audience_channel",c.event?c.channelId:c.id);

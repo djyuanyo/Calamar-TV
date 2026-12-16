@@ -11,6 +11,42 @@ import org.junit.runner.RunWith;
 /** A catalog of 500 channels must not build/retain all its artwork on a TV. */
 @RunWith(AndroidJUnit4.class)
 public class TvCatalogTest {
+  @Test @android.annotation.SuppressLint("UnsafeOptInUsageError")
+  public void programmeOverlayFollowsNativeControllerVisibility() throws Exception {
+    android.content.Context context = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+    android.content.Intent intent = new android.content.Intent(context, NativePlayerActivity.class)
+        .putExtra("media_url", "https://example.invalid/no-media.m3u8").putExtra("epg_id", "fixture.tv");
+    try (ActivityScenario<NativePlayerActivity> scenario = ActivityScenario.launch(intent)) {
+      scenario.onActivity(activity -> {
+        try {
+          java.lang.reflect.Field source = NativePlayerActivity.class.getDeclaredField("programmeGuide");
+          java.lang.reflect.Field box = NativePlayerActivity.class.getDeclaredField("programmeOverlay");
+          java.lang.reflect.Field view = NativePlayerActivity.class.getDeclaredField("playerView");
+          java.lang.reflect.Field title = NativePlayerActivity.class.getDeclaredField("programmeTitle");
+          for (java.lang.reflect.Field field : new java.lang.reflect.Field[] {source, box, view, title}) field.setAccessible(true);
+          long now = System.currentTimeMillis();
+          source.set(activity, java.util.Collections.singletonMap("fixture.tv", java.util.Collections.singletonList(
+              new Epg.Programme("Programa en emisión", now - 60_000, now + 60_000))));
+          androidx.media3.ui.PlayerView playerView = (androidx.media3.ui.PlayerView) view.get(activity);
+          androidx.media3.ui.PlayerControlView controls =
+              playerView.findViewById(androidx.media3.ui.R.id.exo_controller);
+          controls.setAnimationEnabled(false);
+          View overlay = (View) box.get(activity);
+          playerView.hideController();
+          assertEquals(View.GONE, overlay.getVisibility());
+          playerView.showController();
+          assertEquals(View.VISIBLE, overlay.getVisibility());
+          assertEquals("Programa en emisión", ((android.widget.TextView) title.get(activity)).getText().toString());
+          playerView.hideController();
+          assertEquals(View.GONE, overlay.getVisibility());
+          source.set(activity, java.util.Collections.emptyMap());
+          playerView.showController();
+          assertEquals(View.GONE, overlay.getVisibility());
+        } catch (ReflectiveOperationException failure) { throw new AssertionError(failure); }
+      });
+    }
+  }
+
   @Test public void liveSportTabsFilterAndRetainRemoteFocus() throws Exception {
     try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
       scenario.onActivity(activity -> {
