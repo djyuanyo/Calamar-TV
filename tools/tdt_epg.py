@@ -8,6 +8,7 @@ from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ORIGIN = "https://www.tdtchannels.com/epg/TV.xml.gz"
+RIPPER = "https://epgshare01.online/epgshare01/epg_ripper_ES1.xml.gz"
 MAX_COMPRESSED = 8 * 1024 * 1024
 MAX_XML = 48 * 1024 * 1024
 
@@ -21,7 +22,7 @@ def timestamp(raw):
         return None
 
 
-def build(archive, allowed, now):
+def build(archive, allowed, now, provider="tdt"):
     if len(archive) > MAX_COMPRESSED:
         raise ValueError("Guía comprimida demasiado grande")
     with gzip.GzipFile(fileobj=io.BytesIO(archive)) as source:
@@ -29,16 +30,20 @@ def build(archive, allowed, now):
     if len(payload) > MAX_XML:
         raise ValueError("XML de la guía demasiado grande")
     xml = payload.decode("utf-8-sig")
+    if provider == "ripper":
+        # The source declares XMLTV's standard external DTD; discard it without resolving it.
+        xml = xml.replace('<!DOCTYPE tv SYSTEM "xmltv.dtd">', '', 1)
     if "<!DOCTYPE" in xml or "<!ENTITY" in xml:
         raise ValueError("No se permiten declaraciones DTD en la guía")
     original = ET.fromstring(xml)
     if original.tag != "tv":
         raise ValueError("Formato XMLTV incorrecto")
-    guide = ET.Element("tv", {"source-info-name": "TDTChannels", "source-info-url": ORIGIN})
+    guide = ET.Element("tv", {"source-info-name": "EPGShare01" if provider == "ripper" else "TDTChannels",
+                               "source-info-url": RIPPER if provider == "ripper" else ORIGIN})
     start_window = now - timedelta(hours=6)
     end_window = now + timedelta(hours=48)
     names = {node.get("id"): (node.findtext("display-name") or node.get("id"))
-             for node in original.findall("channel") if node.get("id") in allowed}
+             for node in original.findall("channel") if node.get("id") and (allowed is None or node.get("id") in allowed)}
     programs = []
     airing = set()
     for node in original.findall("programme"):
@@ -74,16 +79,20 @@ def main():
     parser.add_argument("archive", type=Path)
     parser.add_argument("catalog", type=Path)
     parser.add_argument("output", type=Path)
+    parser.add_argument("--ripper", action="store_true")
     args = parser.parse_args()
     with args.archive.open("rb") as source:
         archive = source.read(MAX_COMPRESSED + 1)
-    with args.catalog.open(encoding="utf-8") as file:
-        allowed = {c["epgId"] for c in json.load(file)["channels"] if c.get("epgId")}
-    payload, airing, count = build(archive, allowed, datetime.now(timezone.utc))
+    allowed = None
+    if not args.ripper:
+        with args.catalog.open(encoding="utf-8") as file:
+            allowed = {c["epgId"] for c in json.load(file)["channels"] if c.get("epgId")}
+    payload, airing, count = build(archive, allowed, datetime.now(timezone.utc),
+                                    provider="ripper" if args.ripper else "tdt")
     temp = args.output.with_suffix(".tmp")
     temp.write_bytes(payload)
     temp.replace(args.output)
-    print(f"Guía TDTChannels: {airing} canales en emisión; {count} programas.")
+    print(f"Guía XMLTV: {airing} canales en emisión; {count} programas.")
 
 
 if __name__ == "__main__":

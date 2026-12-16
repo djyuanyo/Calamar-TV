@@ -98,12 +98,37 @@ jobs:
         with:
           path: .tdt-epg/tdt.xml.gz
           key: tdt-epg-v1-${{ steps.epg-clock.outputs.slot }}
+      - uses: actions/cache/restore@v4
+        id: ripper-cache
+        with:
+          path: .tdt-epg/ripper-es.xml.gz
+          key: ripper-epg-v1-${{ steps.epg-clock.outputs.slot }}
+          restore-keys: ripper-epg-v1-
+      - name: Actualizar la guía autorizada de Ripper España
+        id: ripper-refresh
+        if: steps.ripper-cache.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p .tdt-epg
+          if curl --fail --silent --show-error --proto '=https' --max-time 25 --max-filesize 8388608 \
+              'https://epgshare01.online/epgshare01/epg_ripper_ES1.xml.gz' -o .tdt-epg/ripper-upstream.gz &&
+              python tools/tdt_epg.py .tdt-epg/ripper-upstream.gz data/tdt.json .tdt-epg/ripper-es.xml.gz --ripper; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::No se ha podido renovar la guía Ripper; se conserva la última copia disponible."
+          fi
+          rm -f .tdt-epg/ripper-upstream.gz
+      - uses: actions/cache/save@v4
+        if: steps.ripper-refresh.outputs.ready == 'true'
+        with:
+          path: .tdt-epg/ripper-es.xml.gz
+          key: ripper-epg-v1-${{ steps.epg-clock.outputs.slot }}
       - name: Montar la web
         run: |
           mkdir -p _site
           cp -r web/. _site/
           cp -r data _site/data
           if [ -s .tdt-epg/tdt.xml.gz ]; then cp .tdt-epg/tdt.xml.gz _site/data/tdt.xml.gz; fi
+          if [ -s .tdt-epg/ripper-es.xml.gz ]; then cp .tdt-epg/ripper-es.xml.gz _site/data/ripper-es.xml.gz; fi
           mkdir -p _site/downloads
           (cd hosting && zip ../_site/downloads/Calamar-Imagenes-GitHub.zip calamar-images.php README-Imagenes-GitHub.txt)
           (cd hosting && zip ../_site/downloads/Calamar-Vidara-hosting.zip calamar-vidara.php calamar-cast-audio.php calamar-http-source.php)

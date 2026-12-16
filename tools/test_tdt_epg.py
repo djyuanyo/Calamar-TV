@@ -22,6 +22,13 @@ class GuideTests(unittest.TestCase):
         self.assertNotIn("Lejano", out)
         self.assertNotIn("<desc>", out)
         self.assertEqual((live, count), (1, 1))
+        archive, live, _ = build(gzip.compress(('<!DOCTYPE tv SYSTEM "xmltv.dtd">' + xml).encode()),
+                                 None, self.now, provider="ripper")
+        self.assertIn(b'EPGShare01', gzip.decompress(archive))
+        self.assertEqual(live, 2)
+        with self.assertRaises(ValueError):
+            build(gzip.compress(('<!DOCTYPE tv SYSTEM "elsewhere">' + xml).encode()),
+                  None, self.now, provider="ripper")
 
     def test_rejects_bad_sources(self):
         for xml in ["<foo/>", "<tv/>", "<!DOCTYPE tv><tv/>"]:

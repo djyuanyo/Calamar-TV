@@ -1,3 +1,4 @@
+import { RIPPER_GUIDE, ripperMatches, assignRipper } from './epg-ripper.js';
 import { epgSource, epgId, loadGuide, onAir } from './epg.js';
 import { usersAdmin } from './users-admin.js';
 import { iptvAdmin } from './iptv-lists.js';
@@ -321,6 +322,44 @@ function channelForm(existing, rerender, state) {
   );
 }
 
+function ripperGuidePanel() {
+  let matches = [];
+  const status = el('p', { class: 'note', role: 'status' });
+  const list = el('ul', {});
+  const preview = el('button', { type: 'button', class: 'btn secondary', onclick: async () => {
+    apply.disabled = true;
+    preview.disabled = true;
+    list.replaceChildren();
+    status.textContent = 'Buscando coincidencias en la guía…';
+    try {
+      matches = ripperMatches(file.data.channels, await loadGuide(RIPPER_GUIDE));
+      status.textContent = matches.length ? `${matches.length} canales coinciden y no tienen EPG.` : 'No hay más coincidencias exactas sin EPG.';
+      list.replaceChildren(...matches.map(row => el('li', {}, `${row.name} → ${row.epgId}`)));
+      apply.disabled = !matches.length;
+    } catch (error) { matches = []; status.textContent = explain(error); }
+    finally { preview.disabled = false; }
+  } }, 'Buscar coincidencias');
+  const apply = el('button', { type: 'button', class: 'btn', disabled: true, onclick: async () => {
+    preview.disabled = apply.disabled = true;
+    try {
+      let count = 0;
+      await saveChannel(data => {
+        const channels = assignRipper(data.channels, matches);
+        count = channels.filter((channel, i) => channel !== data.channels[i]).length;
+        if (!count) throw new Error('Las coincidencias ya tienen guía o han cambiado.');
+        return { ...data, channels };
+      }, true);
+      matches = [];
+      list.replaceChildren();
+      status.textContent = `Guía Ripper guardada en ${count} canales para web y app.`;
+    } catch (error) { status.textContent = explain(error); }
+    finally { preview.disabled = false; }
+  } }, 'Vincular coincidencias');
+  return el('details', { class: 'image-settings' }, el('summary', {}, 'Importar guía Ripper España'),
+    el('p', { class: 'note' }, 'Completa la programación de los canales propios. Respeta las guías que ya tengas y no cambia las señales.'),
+    el('div', { class: 'actions' }, preview, apply), status, list);
+}
+
 function tdtGuideForm(state) {
   const url = el('input', { type: 'url', maxlength: '700', value: file.data.tdtEpgUrl || '', placeholder: 'https://…/tdt.xml.gz' });
   const status = el('p', { class: 'note', role: 'status' });
@@ -628,7 +667,7 @@ export async function render(state) {
         eventRoute[1] ? null : zicoTokenPanel(),
         eventForm(eventRoute[1] ? findEvent(eventRoute[1]) : null, rerender, state),
         el('div', { class: 'section-head' }, el('h2', {}, 'Eventos publicados')), eventList(rerender, state)
-      ] : [channelForm(existing, rerender, state), el('div', { class: 'section-head' }, el('h2', {}, 'Canales creados')), ownList(rerender), ...categoriesPanel(state, rerender), ...tdtTools(state, rerender), tdtGuideForm(state)]),
+      ] : [channelForm(existing, rerender, state), el('div', { class: 'section-head' }, el('h2', {}, 'Canales creados')), ownList(rerender), ...categoriesPanel(state, rerender), ...tdtTools(state, rerender), tdtGuideForm(state), ripperGuidePanel()]),
     ),
   ];
 }

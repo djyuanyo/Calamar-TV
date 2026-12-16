@@ -42,3 +42,23 @@ test('TDT guides attach only to existing imports by exact ID and never change th
   assert.throws(() => validateCatalog({ ...blank, channels: [c] }), /guía EPG/);
   assert.doesNotThrow(() => validateCatalog({ ...blank, channels: [{ ...c, epgId: 'mio' }] }));
 });
+
+test('Ripper matches conservatively and only changes channels without a guide', async () => {
+  const { RIPPER_GUIDE, ripperMatches, assignRipper } = await import('../web/epg-ripper.js');
+  const channels = [
+    { id: 'm1', name: 'ES: M+ LaLiga 2 FHD', streams: ['a'] },
+    { id: 'd', name: 'DAZN LaLiga', streams: ['b'] },
+    { id: 'tdt', name: 'DAZN LaLiga', tdt: true, streams: ['c'] },
+    { id: 'manual', name: 'DAZN LaLiga', epgUrl: 'existing', streams: ['d'] },
+    { id: 'unknown', name: 'DAZN LaLiga eventos 25', streams: ['e'] },
+    { id: 'ambiguous', name: 'Demo TV', streams: ['f'] },
+  ];
+  const guide = new Map(['M+.LALIGA.TV.2.es', 'DAZN.LaLiga.es', 'Demo.TV.es', 'Demo-TV.es'].map(id => [id, []]));
+  const matches = ripperMatches(channels, guide);
+  assert.deepEqual(matches.map(c => c.id), ['m1', 'd']);
+  const result = assignRipper(channels, matches);
+  assert.deepEqual(result[0], { ...channels[0], epgId: 'M+.LALIGA.TV.2.es', epgUrl: RIPPER_GUIDE });
+  assert.deepEqual(result.slice(2), channels.slice(2));
+  assert.deepEqual(assignRipper(result, matches), result);
+  assert.deepEqual(assignRipper([{ ...channels[0], name: 'Renamed' }], matches)[0].name, 'Renamed');
+});
