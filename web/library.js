@@ -1,3 +1,4 @@
+import { uiIcon } from './ui-icons.js';
 import { libraryItemHref, libraryShareUrl } from './library-links.js';
 import { suggestedVidaraSection, vidaraFolders } from './library-vidara.js';
 import { coverFromFile } from './image-file.js';
@@ -844,9 +845,7 @@ export function resumeEpisode(item, saved = () => null, history = {}, today = ma
 }
 
 /**
- * A title's page, as on Netflix: the backdrop, the platform, the title and its facts, a big «Reproducir»
- * button, the synopsis, «Protagonizada por» and «Creada por» / «Dirigida por», and the tabs «Episodios»
- * (series: the season drop-down and its episodes), «Tráileres y más» (the trailer in Spanish) and «Similares».
+ * A cinematic title page with playback actions, synopsis, episodes, suggestions and credits.
  */
 export function libraryDetail(el, section, library, item, play, saved = () => null, initialSeason = null, extras = [], history = {}) {
   const info = item.tmdb || {};
@@ -881,30 +880,38 @@ export function libraryDetail(el, section, library, item, play, saved = () => nu
     starring.append('… ', more);
   }
   const creators = (info.creators || []).filter(Boolean);
-  const share = el('button', { class: 'title-share', type: 'button', 'aria-label': 'Compartir', onclick: async () => {
+  const share = el('button', { class: 'title-action', type: 'button', 'aria-label': 'Compartir', title: 'Compartir', onclick: async () => {
     const url = libraryShareUrl(section.page, item.id);
-    try { if (navigator.share) await navigator.share({ title: itemTitle(item), url }); else { await navigator.clipboard.writeText(url); share.setAttribute('aria-label', 'Enlace copiado'); } } catch {}
-  } }, '⤴');
-  const trailerButton = trailer ? el('button', { class: 'title-action', type: 'button', onclick: () => {
+    try {
+      if (navigator.share) await navigator.share({ title, url });
+      else { await navigator.clipboard.writeText(url); share.setAttribute('aria-label', 'Enlace copiado'); share.title = 'Enlace copiado'; }
+    } catch {}
+  } }, uiIcon('share', el), el('span', { class: 'title-action-label' }, 'Compartir'));
+  const trailerButton = trailer ? el('button', { class: 'title-action', type: 'button', title: 'Tráiler', onclick: () => {
     open('trailers');
     panel.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  } }, el('span', { 'aria-hidden': 'true' }, '▣'), el('span', {}, 'Tráiler')) : null;
-  const head = el('section', { class: 'title-page' },
-    el('div', { class: 'title-backdrop' }, info.backdrop ? el('img', { src: info.backdrop, alt: '', referrerpolicy: 'no-referrer' }) : poster(el, item, 'library-poster'),
-      el('a', { class: 'library-back title-back', href: `#/${section.page}`, 'aria-label': `Volver a ${section.label}` }, '‹'), share),
-    el('div', { class: 'title-body' },
-      brand ? el('p', { class: 'title-brand' }, info.logos?.[brand] ? el('img', { class: 'title-platform-logo', src: info.logos[brand], alt: brand, referrerpolicy: 'no-referrer', onerror: (event) => { event.target.replaceWith(brand); } }) : brand) : null,
-      el('h1', {}, info.titleLogo ? el('img', { class: 'title-logo', src: info.titleLogo, alt: title, referrerpolicy: 'no-referrer',
-        onerror: (event) => event.target.replaceWith(title) }) : title),
-      facts ? el('p', { class: 'library-facts' }, facts) : null,
-      premiere ? el('p', { class: 'title-premiere' }, ...(newSeason
+  } }, uiIcon('trailer', el), el('span', { class: 'title-action-label' }, 'Tráiler')) : null;
+  const premiereBadge = premiere ? el('p', { class: 'title-premiere' }, ...(newSeason
         ? [el('strong', {}, `Temporada ${newSeason.season}`), ' el ', el('time', { datetime: newSeason.aired }, formattedRelease(newSeason.aired))]
         : premiere.aired === today
           ? [el('strong', {}, el('time', { datetime: premiere.aired }, episodePremiereLabel(premiere, today))), ` · T${premiere.season}:E${premiere.episode}`]
-          : [el('strong', {}, 'Próximo estreno'), ` · T${premiere.season}:E${premiere.episode} · `, el('time', { datetime: premiere.aired }, episodePremiereLabel(premiere, today))])) : null,
-      action,
-      el('div', { class: 'title-actions' }, trailerButton, extras[0]),
-      overview ? el('p', { class: 'library-overview' }, overview) : null));
+          : [el('strong', {}, 'Próximo estreno'), ` · T${premiere.season}:E${premiere.episode} · `, el('time', { datetime: premiere.aired }, episodePremiereLabel(premiere, today))])) : null;
+  const head = el('section', { class: 'title-page' },
+    el('div', { class: 'title-backdrop', 'aria-hidden': 'true' },
+      info.backdrop ? el('img', { src: info.backdrop, alt: '', referrerpolicy: 'no-referrer' }) : poster(el, item, 'library-poster')),
+    el('a', { class: 'library-back title-back', href: `#/${section.page}`, 'aria-label': `Volver a ${section.label}` }, '‹'),
+    el('div', { class: 'title-body' },
+      el('div', { class: 'title-heading' },
+        brand ? el('p', { class: 'title-brand' }, info.logos?.[brand] ? el('img', { class: 'title-platform-logo', src: info.logos[brand], alt: brand, referrerpolicy: 'no-referrer', onerror: (event) => { event.target.replaceWith(brand); } }) : brand) : null,
+        el('h1', {}, info.titleLogo ? el('img', { class: 'title-logo', src: info.titleLogo, alt: title, referrerpolicy: 'no-referrer',
+          onerror: (event) => event.target.replaceWith(title) }) : title)),
+      el('div', { class: 'title-controls' },
+        el('div', { class: 'title-actions', role: 'group', 'aria-label': 'Opciones del título' }, trailerButton, extras, share),
+        action),
+      el('div', { class: 'title-summary' },
+        premiereBadge,
+        overview ? el('p', { class: 'library-overview' }, overview) : null,
+        facts ? el('p', { class: 'library-facts' }, facts) : null)));
   // The tabs.
   const panel = el('div', { class: 'title-panel' });
   const tabs = [];
@@ -945,7 +952,6 @@ export function libraryDetail(el, section, library, item, play, saved = () => nu
     creators.length ? el('p', { class: 'title-credit' }, el('b', {}, series ? 'Creada por: ' : 'Dirigida por: '), creators.join(', ')) : null,
     info.genres?.length ? el('p', { class: 'title-credit' }, el('b', {}, 'Géneros: '), info.genres.join(', ')) : null,
     !series ? soundNote(el, item.file, item.url) : null,
-    ...extras.slice(1),
   ].filter(Boolean)]);
   const bar_ = el('div', { class: 'title-tabs', role: 'tablist' });
   const open = (key) => {

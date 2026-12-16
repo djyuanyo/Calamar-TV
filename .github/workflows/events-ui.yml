@@ -34,6 +34,12 @@ jobs:
           npm ci --prefix tizen --no-audit --no-fund
           node tizen/build.mjs
           node tools/browser_tizen_check.mjs build/Calamar-TV-Tizen.wgt
+      - name: Comprobar menú y fichas de películas y series
+        env:
+          CALAMAR_PLAYWRIGHT: /tmp/calamar-ui/node_modules/playwright
+          CALAMAR_CHROME_CHANNEL: chrome
+        run: node tools/browser_cinema_check.mjs
+
       - name: Probar eventos con catálogo aislado
         env:
           CALAMAR_PLAYWRIGHT: /tmp/calamar-ui/node_modules/playwright

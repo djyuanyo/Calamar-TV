@@ -215,6 +215,7 @@ final class Ui {
 
   enum Icon {
     PLAY,
+    SEARCH,
     EYE,
     BACK,
     PROFILE,
@@ -246,6 +247,13 @@ final class Ui {
         path.lineTo(19f, 12f);
         path.close();
         paint.setStyle(Paint.Style.FILL);
+      } else if (icon == Icon.SEARCH) {
+        path.addCircle(10f, 10f, 6f, Path.Direction.CW);
+        path.moveTo(14.5f, 14.5f);
+        path.lineTo(21f, 21f);
+        paint.setStyle(Paint.Style.STROKE);
+        paint.setStrokeWidth(2f);
+        paint.setStrokeCap(Paint.Cap.ROUND);
       } else if (icon == Icon.EYE) {
         path.moveTo(2f,12f);path.cubicTo(6f,3f,18f,3f,22f,12f);path.cubicTo(18f,21f,6f,21f,2f,12f);path.close();
         path.addCircle(12f,12f,3f,Path.Direction.CW);paint.setStyle(Paint.Style.STROKE);paint.setStrokeWidth(1.8f);
