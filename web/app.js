@@ -778,6 +778,32 @@ const playerTitle = document.getElementById('player-title');
 const playerStatus = document.getElementById('player-status');
 const playerSources = document.getElementById('player-sources');
 const playerLogo = document.getElementById('player-logo');
+const programmeOverlay = document.getElementById('player-programme');
+const programmeTitle = document.getElementById('player-programme-title');
+const programmeSubtitle = document.getElementById('player-programme-subtitle');
+let programmeRefresh;
+function followPlayerProgramme(channel) {
+  clearInterval(programmeRefresh);
+  programmeOverlay.hidden = true;
+  programmeTitle.textContent = programmeSubtitle.textContent = '';
+  if (!channel || channel.event || channel.vod || channel.pending || !channel.epgUrl || !channel.epgId) return;
+  let reading = false;
+  const refresh = async () => {
+    if (reading || current !== channel || player.hidden) return;
+    reading = true;
+    try {
+      const currentProgramme = onAir(await loadGuide(channel.epgUrl), channel.epgId);
+      if (current !== channel || player.hidden) return;
+      programmeTitle.textContent = currentProgramme?.title || '';
+      programmeSubtitle.textContent = currentProgramme?.subtitle || '';
+      programmeSubtitle.hidden = !currentProgramme?.subtitle;
+      programmeOverlay.hidden = !currentProgramme;
+    } catch { if (current === channel) programmeOverlay.hidden = true; }
+    finally { reading = false; }
+  };
+  refresh();
+  programmeRefresh = setInterval(refresh, 15000);
+}
 let hls = null;
 let stopTs = null;
 let returnFocus = null;
@@ -1337,6 +1363,7 @@ function open(c, fromRoute = false) {
   playerLogo.hidden = !c.logo;
   if (c.logo) playerLogo.src = c.logo;
   player.hidden = false;
+  followPlayerProgramme(c);
   document.body.style.overflow = 'hidden';
   for (const n of behind()) n.inert = true;
   controls.wake();
@@ -1597,6 +1624,7 @@ function hidePlayer() {
   stop();
   stopAudience();
   current = null;
+  followPlayerProgramme(null);
   player.hidden = true;
   document.body.style.overflow = '';
   for (const n of behind()) n.inert = false;

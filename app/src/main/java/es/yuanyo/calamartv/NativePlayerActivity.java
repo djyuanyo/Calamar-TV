@@ -75,6 +75,83 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   /** The event's own data, shown until (or instead of) ESPN's. */
   private MatchCenter.Model eventModel;
   private TextView status, viewersBadge;
+  private LinearLayout programmeOverlay;
+  private TextView programmeTitle, programmeSubtitle;
+  private String programmeId;
+  private okhttp3.HttpUrl programmeUrl;
+  private final ExecutorService guideWorker = Executors.newSingleThreadExecutor();
+  private java.util.Map<String, List<Epg.Programme>> programmeGuide = java.util.Collections.emptyMap();
+  private long guideNextLoad;
+  private int guideSession;
+  private final Runnable programmeTick = this::refreshProgramme;
+
+  private void refreshProgramme() {
+    if (!active || programmeUrl == null || isFinishing()) return;
+    long now = System.currentTimeMillis();
+    if (now >= guideNextLoad) {
+      final int session = guideSession;
+      guideNextLoad = now + 15 * 60_000L;
+      guideWorker.execute(() -> {
+        java.util.Map<String, List<Epg.Programme>> result = null;
+        try { result = Epg.fetch(programmeUrl, System.currentTimeMillis()); }
+        catch (Exception ignored) { /* A missing guide never interrupts playback. */ }
+        final java.util.Map<String, List<Epg.Programme>> loaded = result;
+        handler.post(() -> {
+          if (!active || session != guideSession || isDestroyed()) return;
+          if (loaded != null) programmeGuide = loaded;
+          else guideNextLoad = System.currentTimeMillis() + 2 * 60_000L;
+          paintProgramme(playerView.isControllerFullyVisible());
+        });
+      });
+    }
+    paintProgramme(playerView.isControllerFullyVisible());
+    handler.removeCallbacks(programmeTick);
+    handler.postDelayed(programmeTick, 15_000L);
+  }
+
+  private void paintProgramme(boolean controlsVisible) {
+    if (programmeOverlay == null) return;
+    Epg.Programme programme = controlsVisible && playerView.getVisibility() == View.VISIBLE && !webMode
+        ? Epg.now(programmeGuide, programmeId, System.currentTimeMillis()) : null;
+    programmeOverlay.setVisibility(programme == null ? View.GONE : View.VISIBLE);
+    if (programme != null) {
+      if (!programme.title.contentEquals(programmeTitle.getText())) programmeTitle.setText(programme.title);
+      if (!programme.subtitle.contentEquals(programmeSubtitle.getText())) programmeSubtitle.setText(programme.subtitle);
+      programmeSubtitle.setVisibility(programme.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+  }
+
+  private TextView programmeLine(String text, int color, int size) {
+    TextView line = new TextView(this);
+    line.setText(text);
+    line.setTextColor(color);
+    line.setTextSize(size);
+    line.setSingleLine(true);
+    line.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    programmeOverlay.addView(line, new LinearLayout.LayoutParams(-1, -2));
+    return line;
+  }
+
+  private void addProgrammeOverlay() {
+    programmeId = getIntent().getStringExtra("epg_id");
+    if (programmeId == null || programmeId.isEmpty() || programmeId.length() > 160) return;
+    programmeUrl = Epg.url(getIntent().getStringExtra("epg_url"));
+    programmeOverlay = new LinearLayout(this);
+    programmeOverlay.setOrientation(LinearLayout.VERTICAL);
+    programmeOverlay.setVisibility(View.GONE);
+    android.graphics.drawable.GradientDrawable surface = new android.graphics.drawable.GradientDrawable();
+    surface.setColor(0xe60b0d12);
+    surface.setCornerRadius(Ui.dp(this, 10));
+    programmeOverlay.setBackground(surface);
+    programmeOverlay.setPadding(Ui.dp(this, 12), Ui.dp(this, 7), Ui.dp(this, 12), Ui.dp(this, 8));
+    programmeLine("AHORA EN EMISIÓN", Ui.ACC, 10);
+    programmeTitle = programmeLine("", Ui.FG, 17);
+    programmeTitle.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+    programmeSubtitle = programmeLine("", Ui.MUTED, 12);
+    FrameLayout.LayoutParams size = new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM | Gravity.START);
+    size.setMargins(Ui.dp(this, 24), 0, Ui.dp(this, 24), Ui.dp(this, 84));
+    stage.addView(programmeOverlay, size);
+  }
   private AudienceSession audience;
   private Runnable stopAccess;
   private final Runnable audiencePlayback=new Runnable(){public void run(){
@@ -437,8 +514,10 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     playerView.setControllerVisibilityListener(
         (PlayerView.ControllerVisibilityListener) visibility -> {
           if (fullscreen) panel.setVisibility(visibility == View.VISIBLE ? View.VISIBLE : View.GONE);
+          paintProgramme(visibility == View.VISIBLE);
         });
     stage.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
+    addProgrammeOverlay();
     if (progressEntry != null && progressEntry.has("intro_start")) addSkipButtons();
     // On a phone or tablet an event with a Google match link opens in the page, with the match's
     // information, statistics and line-ups under the video; Android TV keeps the full-screen player.
@@ -697,6 +776,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
 
   private void startPlayback() {
     active = true;
+    refreshProgramme();
     if (castPlayback && castControls != null && castControls.connected()) {
       status.setText("Reproduciendo en Chromecast. Pulsa Compartir pantalla para ver los controles de la TV.");
       return;
@@ -1096,6 +1176,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     // Below the video: subtitles (CC) and, in ⚙, the audio track, for what is not live.
     playerView.setShowSubtitleButton(progressEntry != null);
     playerView.setPlayer(player);
+    paintProgramme(playerView.isControllerFullyVisible());
     if (progressEntry != null) { handler.removeCallbacks(remainingTick); handler.post(remainingTick); }
     final ExoPlayer instance = player;
     player.addAnalyticsListener(
@@ -1699,6 +1780,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       setFullscreen(matchCenter == null);
     }
     playerView.setVisibility(View.GONE);
+    paintProgramme(false);
     browser = new WebView(this);
     final int browserGeneration = generation;
     final String youtube = Library.Media.youtubeEmbed(pageUrl);
@@ -1845,6 +1927,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     clearWeb();
     webMode = true;
     playerView.setVisibility(View.GONE);
+    paintProgramme(false);
     browser = new WebView(this);
     browser.getSettings().setJavaScriptEnabled(true);
     browser.getSettings().setDomStorageEnabled(true);
@@ -2007,6 +2090,9 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     active = false;
     if (sourceDialog != null) { sourceDialog.dismiss(); sourceDialog = null; }
     generation++;
+    guideSession++;
+    if (programmeGuide.isEmpty()) guideNextLoad = 0;
+    paintProgramme(false);
     resolving = false;
     diagnosing = false;
     handler.removeCallbacksAndMessages(null);
@@ -2024,6 +2110,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     worker.shutdownNow();
     sourceMenuWorker.shutdownNow();
     renewalWorker.shutdownNow();
+    guideWorker.shutdownNow();
     super.onDestroy();
   }
 

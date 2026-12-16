@@ -65,6 +65,24 @@ try {
   assert.equal(await la1.locator('progress').getAttribute('value'), '50');
   assert.equal(await page.getByRole('button', { name: /Local sin EPG/ }).locator('progress').count(), 0);
   assert.equal(requests.length, 1, 'one fetch for both channels sharing the guide');
+  await page.goto(base + '/#/canal/la-1');
+  const overlay = page.locator('#player-programme');
+  await overlay.getByText('Telediario', { exact: true }).waitFor();
+  await page.evaluate(() => {
+    const video = document.querySelector('#video');
+    Object.defineProperty(video, 'paused', { configurable: true, get: () => false });
+    video.dispatchEvent(new Event('play'));
+  });
+  // Moving away from the controls lets the real auto-hide timer fire.
+  await page.mouse.move(600, 320);
+  await page.clock.runFor(3600);
+  await overlay.waitFor({ state: 'hidden' });
+  assert.equal(await page.locator('#player').evaluate(node => node.classList.contains('idle')), true);
+  await page.mouse.move(620, 340);
+  await overlay.getByText('Telediario', { exact: true }).waitFor();
+  await page.goto(base + '/#/canal/local-sin-epg');
+  await page.waitForFunction(() => document.getElementById('player-title').textContent === 'Local sin EPG');
+  await overlay.waitFor({ state: 'hidden' });
   await page.goto(base + '/#/admin/editar/custom');
   await page.getByLabel('Enlace EPG (opcional)', { exact: true }).waitFor();
   assert.equal(await page.getByLabel('ID de canal en la EPG', { exact: true }).inputValue(), 'custom.tv');
