@@ -1,6 +1,6 @@
 export const TDT_EPG = 'https://www.tdtchannels.com/epg/TV.xml.gz';
 const LIMIT_IN = 8 * 1024 * 1024;
-const LIMIT_OUT = 40 * 1024 * 1024;
+const LIMIT_OUT = 48 * 1024 * 1024;
 const GUIDE_TTL = 30 * 60 * 1000;
 const ERROR_TTL = 2 * 60 * 1000;
 
@@ -15,7 +15,7 @@ export function epgSource(value) {
     return url.href;
   } catch { return ''; }
 }
-export const epgId = value => typeof value === 'string' && /^[^\s<>&"'\u0000-\u001f]{1,120}$/u.test(value.trim()) ? value.trim() : '';
+export const epgId = value => typeof value === 'string' && /^[^<>&"'\u0000-\u001f\u007f]{1,120}$/u.test(value.trim()) ? value.trim() : '';
 
 export function xmltvTime(value) {
   const match = /^(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})?(?:\s*([+-])(\d{2})(\d{2})|\s*Z)?$/.exec(value?.trim() || '');
@@ -52,7 +52,7 @@ export function onAir(programmes, id, now = Date.now()) {
   return { ...item, percent: Math.min(100, Math.max(0, Math.floor(100 * (now - item.start) / (item.stop - item.start)))) };
 }
 
-async function bytes(stream, max) {
+async function bytes(stream, max, compressedMax = max) {
   if (!stream) throw new Error('Flujo EPG no disponible');
   const reader = stream.getReader(), chunks = [];
   let size = 0;
@@ -60,6 +60,7 @@ async function bytes(stream, max) {
     while (true) {
       const { value, done } = await reader.read();
       if (done) return new Uint8Array(await new Blob(chunks).arrayBuffer());
+      if (size === 0 && value[0] === 31 && value[1] === 139) max = compressedMax;
       size += value.byteLength;
       if (size > max) throw new Error('La guía EPG supera el tamaño admitido');
       chunks.push(value);
@@ -84,7 +85,7 @@ async function download(url) {
   try {
     const response = await fetch(url, { signal: controller.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
     if (!response.ok) throw new Error('No se pudo leer la guía EPG');
-    let body = await bytes(response.body, LIMIT_IN);
+    let body = await bytes(response.body, LIMIT_OUT, LIMIT_IN);
     if (body[0] === 31 && body[1] === 139) {
       if (!globalThis.DecompressionStream) throw new Error('Este navegador no admite guías comprimidas');
       body = await bytes(new Blob([body]).stream().pipeThrough(new DecompressionStream('gzip')), LIMIT_OUT);

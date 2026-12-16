@@ -19,6 +19,27 @@ import org.junit.runner.RunWith;
 
 @RunWith(AndroidJUnit4.class)
 public final class RequiredUpdateTest {
+  @Test public void screenShowsExactDownloadPercentageAndPreventsADuplicateDownload() throws Exception {
+    String manifest = new JSONObject().put("applicationId", "es.yuanyo.calamartv").put("versionName", "9.0.0")
+        .put("versionCode", BuildConfig.VERSION_CODE + 1).put("bytes", 43100000)
+        .put("sha256", new String(new char[64]).replace('\0', 'a'))
+        .put("apkUrl", "https://github.com/djyuanyo/Calamar-TV/releases/download/v9.0.0/Calamar-TV-9.0.0.apk")
+        .toString();
+    Instrumentation instrumentation = InstrumentationRegistry.getInstrumentation();
+    CalamarApp app = (CalamarApp) instrumentation.getTargetContext().getApplicationContext();
+    instrumentation.runOnMainSync(() -> app.updates.useTestUpdate(manifest));
+    try (ActivityScenario<RequiredUpdateActivity> scenario = ActivityScenario.launch(RequiredUpdateActivity.class)) {
+      scenario.onActivity(activity ->
+          activity.showUpdate("", "Descargando…", null, new UpdateProgress(29310000, 43100000, 0), true, false));
+      onView(withText("Actualizando Calamar TV")).check(matches(isDisplayed()));
+      onView(withText("68%")).check(matches(isDisplayed()));
+      onView(withText("29,3 MB de 43,1 MB")).check(matches(isDisplayed()));
+      onView(withText("Descargando…")).check(matches(allOf(isDisplayed(), org.hamcrest.Matchers.not(isEnabled()))));
+    } finally {
+      instrumentation.runOnMainSync(() -> app.updates.useTestUpdate(null));
+    }
+  }
+
   @Test public void publishedUpdateBlocksBackAndHasOnlyTheUpdateAction() throws Exception {
     String manifest = new JSONObject().put("applicationId", "es.yuanyo.calamartv").put("versionName", "9.0.0")
         .put("versionCode", BuildConfig.VERSION_CODE + 1).put("bytes", 1000000)

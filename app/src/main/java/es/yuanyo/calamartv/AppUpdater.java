@@ -187,7 +187,7 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
       return;
     }
     if (verifyingId == id) {
-      show("Comprobando la descarga…", "Actualizar", null);
+      show("Comprobando la integridad del archivo…", "Comprobando…", null, null, false, false);
       return;
     }
     try (Cursor result = downloads().query(new DownloadManager.Query().setFilterById(id))) {
@@ -198,11 +198,16 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
       int state = result.getInt(result.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS));
       if (state == DownloadManager.STATUS_FAILED) retryDownload("La descarga ha fallado. Vuelve a intentarlo.");
       else if (state == DownloadManager.STATUS_SUCCESSFUL) {
-        show("Comprobando la descarga…", "Actualizar", null);
+        show("Comprobando la integridad del archivo…", "Comprobando…", null, null, false, false);
         verifyDownload(id, required, new File(saved.getString("path", "")));
       } else {
-        show(state == DownloadManager.STATUS_PAUSED ? "Esperando conexión para continuar la descarga…"
-            : "Descargando la actualización…", "Actualizar", null);
+        long received = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR));
+        long total = result.getLong(result.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES));
+        boolean paused = state == DownloadManager.STATUS_PAUSED;
+        boolean pending = state == DownloadManager.STATUS_PENDING;
+        show(paused ? "Esperando conexión para continuar la descarga…" : pending ? "Preparando la descarga…" : "",
+            paused ? "En pausa" : "Descargando…", null,
+            new UpdateProgress(received, total, required.bytes), true, !paused);
         handler.postDelayed(poll, 2000);
       }
     } catch (Exception error) { retryDownload("No se pudo recuperar la descarga. Vuelve a intentarlo."); }
@@ -272,7 +277,12 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
   }
 
   private void show(String message, String button, Runnable run) {
-    ((RequiredUpdateActivity) foreground).showUpdate(message, button, run);
+    show(message, button, run, null, false, false);
+  }
+
+  private void show(String message, String button, Runnable run,
+      UpdateProgress progress, boolean busy, boolean animate) {
+    ((RequiredUpdateActivity) foreground).showUpdate(message, button, run, progress, busy, animate);
   }
 
   private void toast(String message) { Toast.makeText(app, message, Toast.LENGTH_LONG).show(); }

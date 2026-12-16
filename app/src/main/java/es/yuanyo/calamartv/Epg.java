@@ -45,9 +45,12 @@ final class Epg {
   }
 
   static final class Programme {
-    final String title;
+    final String title, subtitle;
     final long start, end;
-    Programme(String title, long start, long end) { this.title = title; this.start = start; this.end = end; }
+    Programme(String title, long start, long end) { this(title, "", start, end); }
+    Programme(String title, String subtitle, long start, long end) {
+      this.title = title; this.subtitle = subtitle; this.start = start; this.end = end;
+    }
     boolean airs(long now) { return start <= now && now < end; }
     int progress(long now) { return (int) Math.max(0, Math.min(100, 100.0 * (now - start) / (end - start))); }
   }
@@ -92,9 +95,9 @@ final class Epg {
       Map<String, List<Programme>> guide = new HashMap<>();
       boolean tv = false;
       int retained = 0;
-      String id = null, title = "";
+      String id = null, title = "", subtitle = "";
       long start = 0, end = 0;
-      boolean readingTitle = false;
+      boolean readingTitle = false, readingSubtitle = false;
       for (int type; (type = parser.nextToken()) != XmlPullParser.END_DOCUMENT;) {
         if (type == XmlPullParser.DOCDECL) {
           String declaration = parser.getText();
@@ -110,21 +113,29 @@ final class Epg {
             start = timestamp(parser.getAttributeValue(null, "start"));
             end = timestamp(parser.getAttributeValue(null, "stop"));
             title = "";
+            subtitle = "";
             if (id == null || id.length() > 160 || start < 0 || end <= start || end <= time
                 || start > time + TimeUnit.HOURS.toMillis(24)) id = null;
           } else if (parser.getDepth() == 3 && id != null && title.isEmpty() && "title".equals(parser.getName())) {
             readingTitle = true;
+          } else if (parser.getDepth() == 3 && id != null && subtitle.isEmpty() && "sub-title".equals(parser.getName())) {
+            readingSubtitle = true;
           }
         } else if (readingTitle && (type == XmlPullParser.TEXT || type == XmlPullParser.CDSECT
             || type == XmlPullParser.ENTITY_REF) && parser.getText() != null && title.length() < 240) {
           String chunk = parser.getText();
           title += chunk.substring(0, Math.min(chunk.length(), 240 - title.length()));
+        } else if (readingSubtitle && (type == XmlPullParser.TEXT || type == XmlPullParser.CDSECT
+            || type == XmlPullParser.ENTITY_REF) && parser.getText() != null && subtitle.length() < 150) {
+          String chunk = parser.getText();
+          subtitle += chunk.substring(0, Math.min(chunk.length(), 150 - subtitle.length()));
         } else if (type == XmlPullParser.END_TAG) {
           if (parser.getDepth() == 3 && "title".equals(parser.getName())) readingTitle = false;
+          if (parser.getDepth() == 3 && "sub-title".equals(parser.getName())) readingSubtitle = false;
           if (parser.getDepth() == 2 && "programme".equals(parser.getName())) {
             if (id != null && !title.trim().isEmpty()) {
               if (++retained > 30000) throw new IOException("Demasiados programas");
-              guide.computeIfAbsent(id, key -> new ArrayList<>()).add(new Programme(title.trim(), start, end));
+              guide.computeIfAbsent(id, key -> new ArrayList<>()).add(new Programme(title.trim(), subtitle.trim(), start, end));
             }
             id = null;
           }

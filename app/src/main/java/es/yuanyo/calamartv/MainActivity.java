@@ -1364,10 +1364,10 @@ public class MainActivity extends Activity {
   private static final class GuideCard {
     final String id;
     final okhttp3.HttpUrl url;
-    final TextView label;
+    final TextView label, subtitle;
     final ProgressBar progress;
-    GuideCard(String id, okhttp3.HttpUrl url, TextView label, ProgressBar progress) {
-      this.id = id; this.url = url; this.label = label; this.progress = progress;
+    GuideCard(String id, okhttp3.HttpUrl url, TextView label, TextView subtitle, ProgressBar progress) {
+      this.id = id; this.url = url; this.label = label; this.subtitle = subtitle; this.progress = progress;
     }
   }
 
@@ -1384,6 +1384,12 @@ public class MainActivity extends Activity {
     title.setPadding(dp(2), dp(3), dp(2), dp(1));
     title.setVisibility(View.GONE);
     layout.addView(title);
+    TextView subtitle = label("", 11, Ui.MUTED);
+    subtitle.setSingleLine();
+    subtitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    subtitle.setPadding(dp(2), 0, dp(2), dp(1));
+    subtitle.setVisibility(View.GONE);
+    layout.addView(subtitle);
     ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     bar.setMax(100);
     bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACC));
@@ -1391,7 +1397,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(4));
     size.setMargins(dp(2), dp(2), dp(2), 0);
     layout.addView(bar, size);
-    GuideCard guide = new GuideCard(channel.epgId, url, title, bar);
+    GuideCard guide = new GuideCard(channel.epgId, url, title, subtitle, bar);
     card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       @Override public void onViewAttachedToWindow(View view) {
         guideCards.put(view, guide);
@@ -1435,8 +1441,10 @@ public class MainActivity extends Activity {
     Epg.Programme p = Epg.now(entry.listings, bind.id, now);
     bind.label.setVisibility(p == null ? View.GONE : View.VISIBLE);
     bind.progress.setVisibility(p == null ? View.GONE : View.VISIBLE);
+    bind.subtitle.setVisibility(p == null || p.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
     if (p != null) {
       if (!p.title.contentEquals(bind.label.getText())) bind.label.setText(p.title);
+      if (!p.subtitle.contentEquals(bind.subtitle.getText())) bind.subtitle.setText(p.subtitle);
       bind.progress.setProgress(p.progress(now));
     }
   }

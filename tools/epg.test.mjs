@@ -10,7 +10,8 @@ test('EPG accepts a public HTTPS guide and rejects credentials, tokens and local
   for (const bad of ['http://guide.example.org/tv', 'https://u:p@guide.example.org/tv', source + '?password=hidden',
     'https://127.0.0.1/tv', 'https://example.local/tv', 'https://[::1]/tv', 'https://example.org:9443/tv']) assert.equal(epgSource(bad), '');
   assert.equal(epgId('  Hits.Por.M+.es '), 'Hits.Por.M+.es');
-  assert.equal(epgId('no es un id'), '');
+  assert.equal(epgId('M+ Estrenos HD'), 'M+ Estrenos HD');
+  assert.equal(epgId('<falso>'), '');
 });
 
 test('EPG XMLTV time offsets and boundaries are respected', () => {
