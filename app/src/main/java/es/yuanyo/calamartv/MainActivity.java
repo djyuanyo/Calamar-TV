@@ -591,53 +591,16 @@ public class MainActivity extends Activity {
     getWindow().setStatusBarColor(Ui.BG);
     getWindow().setNavigationBarColor(Ui.BG);
 
-    LinearLayout mast = row();
-    mast.setPadding(0, dp(10), 0, dp(2));
-    android.widget.ImageView brand = new android.widget.ImageView(this);
-    brand.setImageResource(R.drawable.calamar_menciano_tv);
-    brand.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
-    brand.setContentDescription("Calamar Menciano TV");
-    mast.addView(brand, new LinearLayout.LayoutParams(0, dp(wide() ? 86 : 68), 1));
-    Button multiButton = Ui.pill(this, "Multipantalla", Ui.Kind.SURFACE, true);
-    multiButton.setContentDescription("Multipantalla: ver varios canales a la vez");
-    multiButton.setOnClickListener(v -> pickMulti());
-    addButton(mast, multiButton);
-    Button refreshButton =
-        Ui.pill(this, "↻", Ui.Kind.SURFACE, true);
-    refreshButton.setContentDescription("Actualizar el catálogo");
-    refreshButton.setOnClickListener(
-        new View.OnClickListener() {
-          public void onClick(View v) {
-            load();
-          }
-        });
-    addButton(mast, refreshButton);
-    Button updates = Ui.pill(this, "↓", Ui.Kind.SURFACE, true);
-    updates.setContentDescription("Actualizaciones");
-    updates.setOnClickListener(v -> ((CalamarApp) getApplication()).updates.check(true));
-    addButton(mast, updates);
-    if (Profiles.user(this) == null) {
-      Button signIn = Ui.pill(this, "Entrar", Ui.Kind.SURFACE, true);
-      signIn.setOnClickListener(v -> startActivity(new Intent(this, AccountActivity.class)));
-      addButton(mast, signIn);
-    } else {
-      JSONObject active = Profiles.active();
-      FrameLayout profile = new FrameLayout(this);
-      TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 34);
-      avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-      profile.addView(avatar, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
-      profile.setBackground(Ui.focusFill(this, 0, 0x22ffffff, Ui.ACC, 10, 0));
-      profile.setFocusable(true);
-      String profileLabel = "Mi Cuenta";
-      profile.setContentDescription(profileLabel);
-      if (android.os.Build.VERSION.SDK_INT >= 26) profile.setTooltipText(profileLabel);
-      profile.setOnClickListener(v -> startActivity(new Intent(this, AccountActivity.class)));
-      LinearLayout.LayoutParams profileSize = new LinearLayout.LayoutParams(dp(44), dp(44));
-      profileSize.setMargins(dp(4), dp(4), dp(4), dp(4));
-      mast.addView(profile, profileSize);
-    }
-    root.addView(mast);
+    if (Library.section(mode) != null && !libraryShown(custom)) mode = "Inicio";
+    root.addView(header(null, mode));
     EditText search = new EditText(this);
+    catalogSearch = search;
+    if (television) {
+      search.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
+      search.setOnFocusChangeListener((v, focused) -> {
+        if (!focused && query.isEmpty()) search.setVisibility(View.GONE);
+      });
+    }
     search.setSingleLine(true);
     search.setTextColor(Ui.FG);
     search.setHintTextColor(Ui.MUTED);
@@ -661,28 +624,12 @@ public class MainActivity extends Activity {
       public void afterTextChanged(android.text.Editable s) {}
     });
 
-    LinearLayout nav = row();
-    if (Library.section(mode) != null && !libraryShown(custom)) mode = "Inicio";
-    List<String> menu = new ArrayList<>(Arrays.asList("Inicio", "TV"));
-    if (libraryShown(custom)) for (String[] section : Library.SECTIONS) menu.add(section[1]);
-    menu.add("Favoritos");
-    for (final String m : menu) {
-      nav.addView(
-          tab(
-              m,
-              mode.equals(m),
-              new View.OnClickListener() {
-                public void onClick(View v) {
-                  if ((Library.section(m) != null) != (Library.section(mode) != null)) query = "";
-                  mode = m;
-                  home();
-                }
-              }));
+    if (!television) {
+      HorizontalScrollView n = new HorizontalScrollView(this);
+      n.setHorizontalScrollBarEnabled(false);
+      n.addView(navigation(null, mode));
+      root.addView(n);
     }
-    HorizontalScrollView n = new HorizontalScrollView(this);
-    n.setHorizontalScrollBarEnabled(false);
-    n.addView(nav);
-    root.addView(n);
     filters = row();
     HorizontalScrollView h = new HorizontalScrollView(this);
     h.setHorizontalScrollBarEnabled(false);
@@ -702,6 +649,108 @@ public class MainActivity extends Activity {
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     renderFilters();
     render();
+  }
+
+  private EditText catalogSearch;
+
+  private LinearLayout header(Dialog detail, String activeMode) {
+    LinearLayout mast = row();
+    mast.setPadding(0, dp(10), 0, dp(4));
+    mast.setGravity(Gravity.CENTER_VERTICAL);
+    if (television && detail != null) {
+      Button back = Ui.pill(this, "‹", Ui.Kind.SURFACE, true);
+      back.setContentDescription("Volver");
+      back.setOnClickListener(v -> detail.dismiss());
+      addButton(mast, back);
+    }
+    android.widget.ImageView brand = new android.widget.ImageView(this);
+    brand.setImageResource(R.drawable.calamar_menciano_tv);
+    brand.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+    brand.setContentDescription("Calamar Menciano TV");
+    if (television) {
+      brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      mast.addView(brand, new LinearLayout.LayoutParams(dp(108), dp(44)));
+      HorizontalScrollView rail = new HorizontalScrollView(this);
+      rail.setHorizontalScrollBarEnabled(false);
+      rail.setFocusable(false);
+      rail.addView(navigation(detail, activeMode));
+      mast.addView(rail, new LinearLayout.LayoutParams(0, -2, 1));
+      Button find = titleAction("", Ui.Icon.SEARCH);
+      find.setContentDescription("Buscar");
+      find.setOnClickListener(v -> {
+        if (detail != null) { detail.dismiss(); home(); }
+        if (catalogSearch != null) {
+          catalogSearch.setVisibility(View.VISIBLE);
+          catalogSearch.requestFocus();
+          ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+              .showSoftInput(catalogSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+        }
+      });
+      addButton(mast, find);
+    } else mast.addView(brand, new LinearLayout.LayoutParams(0, dp(wide() ? 86 : 68), 1));
+    Button multiButton = Ui.pill(this, television ? "▦" : "Multipantalla", Ui.Kind.SURFACE, true);
+    multiButton.setContentDescription("Multipantalla: ver varios canales a la vez");
+    multiButton.setOnClickListener(v -> pickMulti());
+    addButton(mast, multiButton);
+    Button refreshButton =
+        Ui.pill(this, "↻", Ui.Kind.SURFACE, true);
+    refreshButton.setContentDescription("Actualizar el catálogo");
+    refreshButton.setOnClickListener(
+        new View.OnClickListener() {
+          public void onClick(View v) {
+            if (detail != null) detail.dismiss();
+            load();
+          }
+        });
+    addButton(mast, refreshButton);
+    Button updates = Ui.pill(this, television ? "⟳" : "↓", Ui.Kind.SURFACE, true);
+    updates.setContentDescription("Actualizaciones");
+    updates.setOnClickListener(v -> ((CalamarApp) getApplication()).updates.check(true));
+    addButton(mast, updates);
+    if (Profiles.user(this) == null) {
+      Button signIn = Ui.pill(this, "Entrar", Ui.Kind.SURFACE, true);
+      signIn.setOnClickListener(v -> startActivity(new Intent(this, AccountActivity.class)));
+      addButton(mast, signIn);
+    } else {
+      JSONObject active = Profiles.active();
+      FrameLayout profile = new FrameLayout(this);
+      TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 34);
+      avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      profile.addView(avatar, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
+      profile.setBackground(Ui.focusFill(this, 0, 0x22ffffff, Ui.ACC, television ? 22 : 10, 0));
+      profile.setFocusable(true);
+      String profileLabel = "Mi Cuenta";
+      profile.setContentDescription(profileLabel);
+      if (android.os.Build.VERSION.SDK_INT >= 26) profile.setTooltipText(profileLabel);
+      profile.setOnClickListener(v -> startActivity(new Intent(this, AccountActivity.class)));
+      LinearLayout.LayoutParams profileSize = new LinearLayout.LayoutParams(dp(44), dp(44));
+      profileSize.setMargins(dp(4), dp(4), dp(4), dp(4));
+      mast.addView(profile, profileSize);
+    }
+    return mast;
+  }
+
+  private LinearLayout navigation(Dialog detail, String activeMode) {
+    LinearLayout nav = row();
+    if (Library.section(mode) != null && !libraryShown(custom)) mode = "Inicio";
+    List<String> menu = new ArrayList<>(Arrays.asList("Inicio", "TV"));
+    if (libraryShown(custom)) for (String[] section : Library.SECTIONS) menu.add(section[1]);
+    menu.add("Favoritos");
+    for (final String m : menu) {
+      nav.addView(
+          tab(
+              m,
+              activeMode.equals(m),
+              new View.OnClickListener() {
+                public void onClick(View v) {
+                  if (detail != null) detail.dismiss();
+                  if ((Library.section(m) != null) != (Library.section(mode) != null)) query = "";
+                  mode = m;
+                  home();
+                }
+              }));
+    }
+    return nav;
   }
 
   private void watchCatalogViewport(ScrollView scroll) {
@@ -2147,7 +2196,7 @@ public class MainActivity extends Activity {
     if (!contentAdmitted) return;
     final Dialog dialog = new Dialog(this, android.R.style.Theme_Material_NoActionBar);
     ScrollView scroll = new ScrollView(this);
-    final int surface = 0xff17171c;
+    final int surface = television ? 0xff080c13 : 0xff17171c;
     scroll.setBackgroundColor(surface);
     final LinearLayout page = new LinearLayout(this);
     page.setOrientation(LinearLayout.VERTICAL);
@@ -2171,16 +2220,55 @@ public class MainActivity extends Activity {
     back.setOnClickListener(v -> dialog.dismiss());
     FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.START);
     bp.setMargins(dp(gutter()), dp(12), 0, 0);
-    hero.addView(back, bp);
+    if (!television) hero.addView(back, bp);
     int screen = Math.round(getResources().getDisplayMetrics().widthPixels / getResources().getDisplayMetrics().density);
-    page.addView(hero, new LinearLayout.LayoutParams(-1, dp(wide() ? Math.min(420, screen * 9 / 16) : Math.min(430, screen * 3 / 4))));
+    page.addView(hero, new LinearLayout.LayoutParams(-1, dp(television ? Math.max(410,
+        getResources().getConfiguration().screenHeightDp - 64) : wide() ? Math.min(420, screen * 9 / 16) : Math.min(430, screen * 3 / 4))));
+    LinearLayout banner = new LinearLayout(this);
+    banner.setOrientation(LinearLayout.VERTICAL);
+    banner.setPadding(dp(gutter()), 0, dp(gutter()), dp(10));
+    LinearLayout heroTitle = new LinearLayout(this);
+    heroTitle.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout playArea = new LinearLayout(this);
+    playArea.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout intro = new LinearLayout(this);
+    intro.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout controls = row();
+    LinearLayout quickActions = row();
+    if (television) {
+      View shade = new View(this);
+      shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+          new int[] {0xfa080c13, 0x99080c13, 0x22080c13}));
+      hero.addView(shade, new FrameLayout.LayoutParams(-1, -1));
+      View bottomShade = new View(this);
+      bottomShade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
+          new int[] {surface, 0x70080c13, 0x00080c13}));
+      hero.addView(bottomShade, new FrameLayout.LayoutParams(-1, -1));
+      hero.addView(banner, new FrameLayout.LayoutParams(-1, -1));
+      LinearLayout.LayoutParams titleSize = new LinearLayout.LayoutParams(dp(Math.min(460, screen / 2)), -2);
+      titleSize.topMargin = dp(18);
+      banner.addView(heroTitle, titleSize);
+      banner.addView(new View(this), new LinearLayout.LayoutParams(1, 0, 1));
+      controls.setGravity(Gravity.BOTTOM);
+      LinearLayout left = new LinearLayout(this);
+      left.setOrientation(LinearLayout.VERTICAL);
+      left.addView(quickActions);
+      left.addView(playArea);
+      controls.addView(left, new LinearLayout.LayoutParams(0, -2, 2));
+      LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, -2, 3);
+      right.leftMargin = dp(26);
+      controls.addView(intro, right);
+      banner.addView(controls, new LinearLayout.LayoutParams(-1, -2));
+    }
 
     LinearLayout body = new LinearLayout(this);
     body.setOrientation(LinearLayout.VERTICAL);
     body.setPadding(dp(gutter() + 4), dp(4), dp(gutter() + 4), 0);
     LinearLayout.LayoutParams bodySize = new LinearLayout.LayoutParams(-1, -2);
-    bodySize.topMargin = -dp(26);
+    bodySize.topMargin = television ? 0 : -dp(26);
     page.addView(body, bodySize);
+    LinearLayout titleHost = television ? heroTitle : body;
+    LinearLayout playHost = television ? playArea : body;
     if (!item.providers.isEmpty()) {
       String name = item.providers.get(0), logo = item.logos.get(name);
       JSONArray platforms = custom == null ? null : custom.optJSONArray("platforms");
@@ -2193,16 +2281,16 @@ public class MainActivity extends Activity {
         brand.setContentDescription(name);
         brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
         LinearLayout.LayoutParams logoSize = new LinearLayout.LayoutParams(dp(64), dp(64));
-        logoSize.gravity = Gravity.CENTER_HORIZONTAL;
+        logoSize.gravity = television ? Gravity.START : Gravity.CENTER_HORIZONTAL;
         logoSize.height = dp(38);
-        body.addView(brand, logoSize); image(brand, logo);
+        titleHost.addView(brand, logoSize); image(brand, logo);
       }
     }
     TextView title = text(item.title, wide() ? 36 : 30);
     title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-    title.setGravity(Gravity.CENTER);
+    title.setGravity(television ? Gravity.START : Gravity.CENTER);
     title.setPadding(0, 0, 0, dp(4));
-    body.addView(title);
+    titleHost.addView(title);
     if (!item.titleLogo.isEmpty()) {
       ImageView titleArt = new androidx.appcompat.widget.AppCompatImageView(
           new android.view.ContextThemeWrapper(this, androidx.appcompat.R.style.Theme_AppCompat)) {
@@ -2213,9 +2301,9 @@ public class MainActivity extends Activity {
         }
       };
       titleArt.setContentDescription(item.title);
-      titleArt.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      titleArt.setScaleType(television ? ImageView.ScaleType.FIT_START : ImageView.ScaleType.FIT_CENTER);
       titleArt.setVisibility(View.GONE);
-      body.addView(titleArt, new LinearLayout.LayoutParams(-1, dp(wide() ? 104 : 80)));
+      titleHost.addView(titleArt, new LinearLayout.LayoutParams(-1, dp(wide() ? 104 : 80)));
       image(titleArt, item.titleLogo);
     }
     String facts = item.facts();
@@ -2224,27 +2312,27 @@ public class MainActivity extends Activity {
     if (!metadata.isEmpty()) {
       TextView factsView = noPad(label(metadata, 15, 0xffe7e7eb));
       factsView.setGravity(Gravity.CENTER);
-      body.addView(factsView);
+      if (!television) body.addView(factsView);
     }
     String premiere = item.series ? item.premiereNotice(Library.madridDay(System.currentTimeMillis())) : "";
     if (!premiere.isEmpty()) {
       TextView note = label(premiere, 15, 0xffffd284);
-      note.setGravity(Gravity.CENTER);
+      note.setGravity(television ? Gravity.START : Gravity.CENTER);
       note.setPadding(0, dp(10), 0, dp(4));
-      body.addView(note);
+      (television ? intro : body).addView(note);
     }
     final JSONObject progress = Library.Progress.load(this);
     final EpisodeHistory episodeHistory = item.series ? new EpisodeHistory(this, section, item.id) : null;
     final Runnable refreshPlay;
     if (item.series) {
       if (Library.resumeEpisode(item, progress, episodeHistory.local()) != null) {
-        final Button play = bigPlay(body, "Reproducir", () -> {
+        final Button play = bigPlay(playHost, "Reproducir", () -> {
           Library.Episode next = Library.resumeEpisode(item, Library.Progress.load(this), episodeHistory.local());
           if (next != null) playEntry(item.entry(section, next), false);
         });
         final LinearLayout progressHost = new LinearLayout(this);
         progressHost.setOrientation(LinearLayout.VERTICAL);
-        body.addView(progressHost, new LinearLayout.LayoutParams(-1, -2));
+        playHost.addView(progressHost, new LinearLayout.LayoutParams(-1, -2));
         refreshPlay = () -> {
           JSONObject latest = Library.Progress.load(this), seen = episodeHistory.local();
           Library.Episode next = Library.resumeEpisode(item, latest, seen);
@@ -2263,21 +2351,22 @@ public class MainActivity extends Activity {
       refreshPlay = () -> {};
       final JSONObject entry = item.entry(section, null);
       JSONObject saved = progress.optJSONObject(entry.optString("key"));
-      bigPlay(body, saved == null ? "Reproducir" : "Continuar · " + Library.clock(saved.optLong("position")), () -> playEntry(entry, false)).requestFocus();
+      bigPlay(playHost, saved == null ? "Reproducir" : "Continuar · " + Library.clock(saved.optLong("position")), () -> playEntry(entry, false)).requestFocus();
       if (saved != null) {
         Button restart = Ui.pill(this, "↺ Desde el principio", Ui.Kind.SURFACE, false);
         restart.setOnClickListener(v -> playEntry(entry, true));
         LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(-1, -2);
         rp.setMargins(0, dp(8), 0, 0);
-        body.addView(restart, rp);
-        body.addView(progressBar(saved), progressBarParams(dp(4)));
+        playHost.addView(restart, rp);
+        playHost.addView(progressBar(saved), progressBarParams(dp(4)));
       }
     }
-    LinearLayout quickActions = row();
-    quickActions.setGravity(Gravity.CENTER);
-    LinearLayout.LayoutParams actionsSize = new LinearLayout.LayoutParams(-1, -2);
-    actionsSize.topMargin = dp(15);
-    body.addView(quickActions, actionsSize);
+    if (!television) {
+      quickActions.setGravity(Gravity.CENTER);
+      LinearLayout.LayoutParams actionsSize = new LinearLayout.LayoutParams(-1, -2);
+      actionsSize.topMargin = dp(15);
+      body.addView(quickActions, actionsSize);
+    }
     LinearLayout details = new LinearLayout(this);
     details.setOrientation(LinearLayout.VERTICAL);
     if (!metadata.isEmpty()) details.addView(label(metadata, 15, MUTED));
@@ -2285,8 +2374,15 @@ public class MainActivity extends Activity {
       TextView overview = label(item.overview, 16, 0xffffffff);
       overview.setPadding(0, dp(14), 0, dp(8));
       overview.setLineSpacing(0, 1.15f);
-      body.addView(overview);
+      if (television) {
+        TextView synopsis = label(item.overview, 17, Color.WHITE);
+        synopsis.setMaxLines(4);
+        synopsis.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        intro.addView(synopsis);
+        details.addView(overview);
+      } else body.addView(overview);
     }
+    if (television && !metadata.isEmpty()) intro.addView(label(metadata, 14, 0xffc7cdd7));
     if (!item.cast.isEmpty()) {
       final List<String> names = new ArrayList<>();
       for (String[] person : item.cast) names.add(person[0]);
@@ -2313,9 +2409,19 @@ public class MainActivity extends Activity {
     final Runnable paintMine = () -> {
       JSONObject data = Profiles.data();
       listButton.setText(ProfileData.inList(data, titlePage, item.id) ? "En mi lista" : "Mi lista");
+      listButton.setContentDescription(listButton.getText());
+      if (television) listButton.setText("");
       int rating = ProfileData.rating(data, titlePage, item.id);
       up.setText(rating > 0 ? "👍  Te gusta" : "👍  Me gusta");
       down.setText(rating < 0 ? "👎  No te gusta" : "👎  No me gusta");
+      if (television) {
+        up.setContentDescription(rating > 0 ? "Te gusta" : "Me gusta");
+        down.setContentDescription(rating < 0 ? "No te gusta" : "No me gusta");
+        up.setSelected(rating > 0);
+        down.setSelected(rating < 0);
+        up.setText("👍");
+        down.setText("👎");
+      }
     };
     paintMine.run();
     listButton.setOnClickListener(v -> { Profiles.toggleList(this, titlePage, item.id); paintMine.run(); });
@@ -2324,12 +2430,12 @@ public class MainActivity extends Activity {
     for (Button b : new Button[] {up, down}) {
       LinearLayout.LayoutParams mp = new LinearLayout.LayoutParams(-2, dp(44));
       mp.setMargins(0, dp(12), dp(8), 0);
-      mine.addView(b, mp);
+      if (!television) mine.addView(b, mp);
     }
     HorizontalScrollView mineScroll = new HorizontalScrollView(this);
     mineScroll.setHorizontalScrollBarEnabled(false);
     mineScroll.addView(mine);
-    details.addView(mineScroll);
+    if (!television) details.addView(mineScroll);
     Button share = titleAction("", Ui.Icon.SHARE);
     share.setContentDescription("Compartir");
     share.setOnClickListener(v -> {
@@ -2340,10 +2446,17 @@ public class MainActivity extends Activity {
     });
     FrameLayout.LayoutParams sp = new FrameLayout.LayoutParams(dp(48), dp(48), Gravity.TOP | Gravity.END);
     sp.setMargins(0, dp(12), dp(gutter()), 0);
-    hero.addView(share, sp);
+    if (!television) hero.addView(share, sp);
     Button trailerAction = titleAction("Tráiler", Ui.Icon.FILM);
-    if (!item.trailer.isEmpty()) quickActions.addView(trailerAction);
-    quickActions.addView(listButton);
+    if (television) {
+      trailerAction.setContentDescription("Tráiler");
+      trailerAction.setText("");
+      if (!item.trailer.isEmpty()) addTvTitleAction(quickActions, trailerAction);
+      for (Button button : new Button[] {listButton, up, down, share}) addTvTitleAction(quickActions, button);
+    } else {
+      if (!item.trailer.isEmpty()) quickActions.addView(trailerAction);
+      quickActions.addView(listButton);
+    }
 
     // The tabs.
     final LinearLayout tabs = row();
@@ -2351,11 +2464,11 @@ public class MainActivity extends Activity {
     panel.setOrientation(LinearLayout.VERTICAL);
     final List<String> tabNames = new ArrayList<>();
     if (item.series) tabNames.add("Episodios");
-    tabNames.add("Sugerencias");
+    tabNames.add(television ? "Relacionado" : "Sugerencias");
     tabNames.add("Extras");
     tabNames.add("Detalles");
     final Runnable[] open = new Runnable[1];
-    final String[] chosen = {item.series ? "Episodios" : "Sugerencias"};
+    final String[] chosen = {tabNames.get(0)};
     final int[] selectedSeason = {initialSeason};
     final Runnable[] refreshEpisodes = {() -> {}};
     open[0] = () -> {
@@ -2375,7 +2488,11 @@ public class MainActivity extends Activity {
         tab.addView(text);
         tab.addView(bar, new LinearLayout.LayoutParams(-1, dp(3)));
         tab.setContentDescription(name + (name.equals(chosen[0]) ? ", seleccionada" : ""));
-        tab.setOnClickListener(v -> { chosen[0] = name; open[0].run(); });
+        tab.setOnClickListener(v -> {
+          chosen[0] = name;
+          open[0].run();
+          if (television) tabs.getChildAt(tabNames.indexOf(name)).requestFocus();
+        });
         LinearLayout.LayoutParams tp = new LinearLayout.LayoutParams(-2, -2);
         tp.setMargins(0, 0, dp(22), 0);
         tabs.addView(tab, tp);
@@ -2404,11 +2521,51 @@ public class MainActivity extends Activity {
     body.addView(tabScroll);
     body.addView(panel);
 
-    dialog.setContentView(scroll, new ViewGroup.LayoutParams(-1, -1));
+    setLibraryDialogContent(dialog, scroll, section);
     showContentDialog(dialog);
     if (episodeHistory != null) observeEpisodeHistory(dialog, episodeHistory, () -> { refreshPlay.run(); refreshEpisodes[0].run(); });
     dialog.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(surface));
     dialog.getWindow().setLayout(-1, -1);
+  }
+
+  private void setLibraryDialogContent(Dialog dialog, ScrollView scroll, String section) {
+    if (!television) {
+      dialog.setContentView(scroll, new ViewGroup.LayoutParams(-1, -1));
+      return;
+    }
+    String navSection = mode;
+    for (String[] entry : Library.SECTIONS) if (entry[0].equals(section)) navSection = entry[1];
+    LinearLayout shell = new LinearLayout(this);
+    shell.setOrientation(LinearLayout.VERTICAL);
+    shell.setBackgroundColor(Ui.BG);
+    LinearLayout mast = header(dialog, navSection);
+    mast.setPadding(dp(gutter()), dp(10), dp(gutter()), dp(4));
+    shell.addView(mast);
+    shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    dialog.setContentView(shell, new ViewGroup.LayoutParams(-1, -1));
+  }
+
+  private void addTvTitleAction(LinearLayout row, Button action) {
+    action.setMinHeight(0);
+    action.setMinimumHeight(0);
+    action.setMinWidth(0);
+    action.setMinimumWidth(0);
+    action.setPadding(0, 0, 0, 0);
+    action.setGravity(Gravity.CENTER);
+    Drawable[] art = action.getCompoundDrawables();
+    action.setCompoundDrawables(null, null, null, null);
+    if (art[1] != null) {
+      action.setCompoundDrawables(null, art[1], null, null);
+      action.setPadding(0, dp(11), 0, 0);
+    }
+    StateListDrawable outline = new StateListDrawable();
+    outline.addState(new int[] {android.R.attr.state_focused}, Ui.shape(this, 0x33000000, 50, 2, Ui.ACC));
+    outline.addState(new int[] {android.R.attr.state_selected}, Ui.shape(this, 0x44000000, 50, 2, Ui.ACC));
+    outline.addState(new int[] {}, Ui.shape(this, 0x44000000, 50, 2, 0x70ffffff));
+    action.setBackground(outline);
+    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(44), dp(44));
+    size.rightMargin = dp(6);
+    row.addView(action, size);
   }
 
   TextView credit(String name, String value) {
@@ -2425,7 +2582,7 @@ public class MainActivity extends Activity {
     play.setTextSize(18);
     play.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
     play.setTextColor(0xff111111);
-    play.setBackground(Ui.focusFill(this, 0xffffffff, 0xffdddddd, Ui.ACC, 999, 0));
+    play.setBackground(Ui.focusFill(this, 0xffffffff, 0xffdddddd, Ui.ACC, television ? 8 : 999, 0));
     play.setCompoundDrawablesWithIntrinsicBounds(Ui.icon(Ui.Icon.PLAY, 0xff111111, dp(20)), null, null, null);
     play.setCompoundDrawablePadding(dp(8));
     play.setPadding(dp(16), dp(10), dp(16), dp(10));
@@ -2685,7 +2842,7 @@ public class MainActivity extends Activity {
     back.setOnClickListener(v -> dialog.dismiss());
     FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, dp(44), Gravity.TOP | Gravity.START);
     bp.setMargins(dp(gutter()), dp(12), dp(gutter()), 0);
-    hero.addView(back, bp);
+    if (!television) hero.addView(back, bp);
     page.addView(hero, new LinearLayout.LayoutParams(-1, dp(wide() ? 320 : 220)));
 
     LinearLayout body = new LinearLayout(this);
@@ -2722,7 +2879,7 @@ public class MainActivity extends Activity {
       addButton(r, following);
       body.addView(r);
     }
-    dialog.setContentView(scroll, new ViewGroup.LayoutParams(-1, -1));
+    setLibraryDialogContent(dialog, scroll, section);
     showContentDialog(dialog);
     observeEpisodeHistory(dialog, episodeHistory, refreshBadge);
     dialog.getWindow().setBackgroundDrawableResource(android.R.color.black);

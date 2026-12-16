@@ -1,0 +1,62 @@
+/* The compact navigation and cinematic layout share the existing Calamar routes and controls. */
+.cinema-wordmark, .header-search { display: none; }
+.title-actions .title-action svg { display: block; width: 25px; height: 25px; }
+.title-actions .title-action-label { font-size: 13px; }
+.title-actions { flex-wrap: wrap; gap: 12px; }
+
+@media (min-width: 900px) {
+  :root { --header-h: 66px; --cinema-gutter: clamp(32px, 5vw, 100px); }
+  .top { background: rgba(8, 11, 16, .95); }
+  .top-inner { position: relative; flex-wrap: nowrap; gap: clamp(18px, 2.5vw, 44px); padding-inline: var(--cinema-gutter); }
+  .top-inner .brand { gap: 8px; }
+  .top-inner .header-brand-logo { width: 36px; height: 42px; }
+  .top-inner .beta-tag { display: none; }
+  .cinema-wordmark { display: block; font-size: 19px; font-weight: 850; letter-spacing: -.035em; white-space: nowrap; }
+  .cinema-wordmark b { color: var(--accent); }
+  .top-inner .nav { align-items: center; gap: clamp(5px, .75vw, 16px); }
+  .top-inner .nav a { min-height: 44px; padding: 0 clamp(9px, 1vw, 16px); border-radius: 8px; color: #e6e9ee; font-size: 15px; letter-spacing: 0; text-transform: none; white-space: nowrap; }
+  .top-inner .nav a::after { display: none; }
+  .top-inner .nav a:hover, .top-inner .nav a[aria-current="page"] { color: #fff; background: #ffffff19; }
+  .header-search { display: grid; place-items: center; margin-left: auto; width: 44px; height: 44px; flex: none; padding: 0; border: 0; border-radius: 50%; color: #f5f7fb; background: transparent; cursor: pointer; }
+  .header-search:hover, .header-search[aria-expanded="true"] { background: #ffffff19; }
+  .access-locked .header-search { display: none; }
+  .top-inner .account-link { margin-left: 0; }
+  .top-inner .account-link .profile-avatar { width: 40px; height: 40px; border-radius: 50%; box-shadow: 0 0 0 2px #ffffff38; }
+  .access-locked .top-inner .account-link { margin-left: auto; }
+  .top-inner .search { display: none; position: absolute; top: 100%; right: var(--cinema-gutter); width: min(440px, 80vw); margin: 8px 0; padding: 5px; background: #111720; border: 1px solid #ffffff26; border-radius: 999px; box-shadow: 0 12px 30px #0008; }
+  .top-inner .search.search-open:not([hidden]) { display: block; }
+  .top-inner .search svg { left: 20px; }
+
+  #view:has(> .title-page) { max-width: none; }
+  .title-page { --detail-surface: var(--bg); position: relative; isolation: isolate; display: grid; align-items: stretch; min-height: clamp(590px, 82svh, 900px); margin-inline: calc(var(--gutter) * -1); }
+  .title-backdrop { position: absolute; z-index: -1; inset: 0; max-height: none; width: 100%; height: 100%; aspect-ratio: auto; }
+  .title-backdrop img { object-position: center 30%; }
+  .title-backdrop .library-poster { object-position: center 22%; }
+  .title-backdrop::after { background: linear-gradient(90deg, #0b0d10ee, #0b0d1077 45%, transparent 82%), linear-gradient(0deg, var(--bg) 1%, #0b0d10bb 23%, transparent 66%); }
+  .title-back { top: 18px; left: var(--cinema-gutter); width: 38px; height: 38px; }
+  .title-body { display: grid; max-width: 1760px; width: 100%; margin: 0 auto; padding: clamp(70px, 10vh, 112px) var(--cinema-gutter) clamp(24px, 5vh, 56px); grid-template-columns: minmax(0, 360px) minmax(0, 700px); grid-template-rows: 1fr auto; column-gap: clamp(25px, 4vw, 72px); row-gap: 24px; align-items: end; }
+  .title-heading { grid-column: 1 / -1; align-self: start; max-width: min(600px, 52vw); min-width: 0; }
+  .title-heading h1 { margin: 8px 0 0; text-align: left; font-size: clamp(44px, 5.2vw, 86px); font-weight: 880; overflow-wrap: anywhere; text-wrap: balance; text-shadow: 0 5px 25px #0008; }
+  .title-logo { margin: 0; max-width: 100%; max-height: clamp(100px, 19vh, 182px); object-position: left center; }
+  .title-brand { margin: 0 0 8px; font-size: 16px; color: #e7e9ef; }
+  .title-platform-logo { width: 46px; height: 46px; margin: 0; }
+  .title-controls, .title-summary { min-width: 0; }
+  .title-actions { justify-content: flex-start; margin: 0 0 14px; gap: clamp(7px, 1vw, 13px); }
+  .title-actions .title-action { position: relative; width: clamp(49px, 4.5vw, 58px); height: clamp(49px, 4.5vw, 58px); padding: 0; border: 2px solid #ffffff62; border-radius: 50%; background: #080b115e; }
+  .title-actions .title-action:hover { border-color: #fff; background: #1c232dcc; }
+  .title-actions .title-action[aria-pressed="true"] { border-color: var(--accent); }
+  .title-actions .title-action-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .title-body .library-actions { padding: 0; }
+  .title-body .library-actions .btn { min-height: 56px; padding: 10px 15px; border-radius: 9px; font-size: clamp(16px, 1.65vw, 21px); }
+  .title-body .library-actions .btn:hover { box-shadow: none; background: #e7ebf2; color: #10141a; }
+  .title-body .library-actions .btn.secondary { min-height: 40px; font-size: 15px; }
+  .title-body .library-actions .watch-progress { position: static; width: 100%; height: 4px; }
+  .title-summary .library-overview { max-width: 65ch; margin: 0 0 10px; text-align: left; line-height: 1.48; font-size: clamp(17px, 1.55vw, 22px); color: #f3f5f7; }
+  .title-summary .library-facts { margin: 0; text-align: left; color: #c9cfd9; font-size: 15px; }
+  .title-summary .title-premiere { margin: 0 0 10px; }
+  .title-tabs, .title-panel { max-width: 1664px; margin-inline: auto; }
+  .title-tabs { margin-top: 0; }
+}
+@media (min-width: 900px) and (max-height: 680px) {
+  .title-page { min-height: 540px; }
+}

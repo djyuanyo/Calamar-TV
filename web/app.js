@@ -1,3 +1,4 @@
+import { uiIcon } from './ui-icons.js';
 import { currentRouteHash, syncLibraryAddress, followLibraryLink } from './library-links.js';
 import { eventSport, eventSportTabs } from './event-sports.js';
 import { loadEpisodeHistory, saveEpisodeHistory, mergeEpisodeHistory, recordEpisode } from './episode-history.js';
@@ -530,16 +531,16 @@ function accountDashboard() {
 
 /** «+ Mi lista», «Me gusta» and «No me gusta» on a title's page; they change in place. */
 function titleExtras(section, item) {
-  const mark = (button, on, label) => { button.setAttribute('aria-pressed', String(on)); button.lastChild.textContent = label; };
+  const mark = (button, on, label) => { button.setAttribute('aria-pressed', String(on)); button.lastChild.textContent = label; button.title = label; };
   const list = el('button', { class: 'title-action', type: 'button', onclick: () => { toggleMyList(section.page, item.id); paint(); } },
-    el('span', { 'aria-hidden': 'true' }, '+'), el('span', {}, 'Mi lista'));
+    uiIcon('add'), el('span', { class: 'title-action-label' }, 'Mi lista'));
   const up = el('button', { class: 'title-action', type: 'button', onclick: () => { rateTitle(section.page, item.id, 1); paint(); } },
-    el('span', { 'aria-hidden': 'true' }, '👍'), el('span', {}, 'Me gusta'));
+    uiIcon('like'), el('span', { class: 'title-action-label' }, 'Me gusta'));
   const down = el('button', { class: 'title-action', type: 'button', onclick: () => { rateTitle(section.page, item.id, -1); paint(); } },
-    el('span', { 'aria-hidden': 'true' }, '👎'), el('span', {}, 'No me gusta'));
+    uiIcon('dislike'), el('span', { class: 'title-action-label' }, 'No me gusta'));
   const paint = () => {
     const saved = inMyList(section.page, item.id), rating = ratingOf(section.page, item.id);
-    mark(list, saved, saved ? 'En mi lista' : 'Mi lista'); list.firstChild.textContent = saved ? '✓' : '+';
+    mark(list, saved, saved ? 'En mi lista' : 'Mi lista'); list.firstChild.replaceWith(uiIcon(saved ? 'check' : 'add'));
     mark(up, rating > 0, 'Me gusta'); mark(down, rating < 0, 'No me gusta');
   };
   paint();
@@ -1869,6 +1870,36 @@ async function route() {
   view.replaceChildren(...(query ? results(query, !page || page === 'inicio') : page === 'canales' ? channelsPage(arg) : page === 'liga' ? leaguePage(arg) : page === 'directo' ? livePage() : home()));
 }
 
+const headerSearch = document.getElementById('header-search');
+const searchForm = search.form;
+let focusHeaderSearch = false;
+function revealHeaderSearch() {
+  searchForm.classList.add('search-open');
+  headerSearch.setAttribute('aria-expanded', 'true');
+  search.focus();
+}
+function dismissHeaderSearch(restore = false) {
+  searchForm.classList.remove('search-open');
+  headerSearch.setAttribute('aria-expanded', 'false');
+  if (restore) headerSearch.focus();
+}
+headerSearch.addEventListener('click', () => {
+  if (searchForm.hidden) {
+    focusHeaderSearch = true;
+    location.hash = '#/';
+  } else if (searchForm.classList.contains('search-open')) dismissHeaderSearch();
+  else revealHeaderSearch();
+});
+searchForm.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && searchForm.classList.contains('search-open')) {
+    event.preventDefault();
+    dismissHeaderSearch(true);
+  }
+});
+document.addEventListener('pointerdown', event => {
+  if (!searchForm.contains(event.target) && !headerSearch.contains(event.target)) dismissHeaderSearch();
+});
+
 let typing;
 search.form?.addEventListener('submit', event => {
   event.preventDefault();
@@ -1896,6 +1927,11 @@ window.addEventListener('hashchange', () => {
   const closingPlayer = !player.hidden;
   search.value = '';
   if (!closingPlayer && !location.hash.startsWith('#/canal/')) window.scrollTo(0, 0);
-  route();
+  dismissHeaderSearch();
+  route().then(() => {
+    if (!focusHeaderSearch) return;
+    focusHeaderSearch = false;
+    if (!searchForm.hidden) revealHeaderSearch();
+  });
 });
 route();
