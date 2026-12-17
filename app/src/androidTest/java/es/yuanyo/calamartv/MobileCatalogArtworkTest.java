@@ -54,7 +54,8 @@ public final class MobileCatalogArtworkTest {
           activity.library = new Library.Data(new org.json.JSONObject().put("sections", sections));
           java.util.List<String> ids = new java.util.ArrayList<>();
           for (Catalog.Channel highlight : activity.homeHighlights()) ids.add(highlight.id);
-          assertEquals(java.util.Arrays.asList("editor-choice", "lib:series/series-pick", "lib:movies/movie-pick"), ids);
+          // Keep the existing oldest-marked-first editorial order (featured timestamps 2, then 3).
+          assertEquals(java.util.Arrays.asList("editor-choice", "lib:movies/movie-pick", "lib:series/series-pick"), ids);
           movie.put("featured", 0);
           series.put("featured", 0);
           activity.library = new Library.Data(new org.json.JSONObject().put("sections", sections));
