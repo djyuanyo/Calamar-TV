@@ -153,6 +153,9 @@ $relay = 'https://video.calamarmenciano.es/iptv-hls/' . str_repeat('a', 32) . '/
 $station = ['target'=>'c:la-1','type'=>'live','full'=>'La 1','id'=>'la-1','name'=>'La 1','image'=>'','url'=>$relay];
 $bad = ['target'=>'c:la-2','url'=>'https://rtvelivestream.rtve.es/rtvesec/la2/la2_main_dvr.m3u8?secret=bad'] + $station;
 $unrelated = ['target'=>'c:other','url'=>$public] + $station;
+$clan = ['target'=>'c:clan','url'=>'https://ztnr.rtve.es/ztnr/5466990.m3u8'] + $station;
+$clanResult = iptvPilotFolders(['Clan'=>['stations'=>[$clan]]], []);
+if (($clanResult['Prueba IPTV directa']['stations'][0]['url'] ?? '') !== 'https://rtvelivestream.rtve.es/rtvesec/clan/clan_main_dvr.m3u8') throw new RuntimeException('Clan must use its alternate official origin');
 $old = ['Original'=>['stations'=>[$station,$bad,$unrelated],'groups'=>[],'image'=>'']];
 $pilot = iptvPilotFolders($old, [str_repeat('a',32) => $public]);
 iptvTrackedFolders($pilot, 'trial-token');
