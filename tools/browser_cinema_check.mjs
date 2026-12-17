@@ -54,14 +54,16 @@ try {
   await page.clock.install({ time: new Date('2026-12-16T19:30:00Z') });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await page.route('**/*', route => {
+  const routeFixture = route => {
     const url = new URL(route.request().url()), part = url.pathname.match(/\/calamarLibrary\/([^/]+)$/)?.[1];
     if (url.hostname === 'firestore.googleapis.com' && part in library) return route.fulfill({ json: { fields: { json: { stringValue: JSON.stringify(noFeatured && library[part].items ? { items: library[part].items.map(item => ({ ...item, featured: 0 })) } : library[part]) } } }, headers: { 'Access-Control-Allow-Origin': '*' } });
     if (url.href === guide) return route.fulfill({ contentType: 'application/gzip', body: gzipSync(xml), headers: { 'Access-Control-Allow-Origin': '*' } });
     return url.origin === base ? route.continue() : route.abort();
-  });
+  };
+  await page.route('**/*', routeFixture);
   const filmPage = base + '/#/peliculas/m101';
   await page.goto(filmPage);
+  assert.ok(!(await page.locator('meta[name=viewport]').getAttribute('content')).includes('maximum-scale'));
   await page.getByRole('heading', { name: movie.title }).waitFor();
   const nav = page.getByRole('navigation', { name: 'Secciones' });
   assert.deepEqual(await nav.getByRole('link').allTextContents(), ['Inicio', 'TV', 'Películas', 'Series', 'Documentales']);
@@ -98,7 +100,7 @@ try {
   const mobileNav = page.getByRole('navigation', { name: 'Navegación principal' });
   assert.deepEqual(await mobileNav.getByRole('link').allTextContents(), ['Inicio', 'TV', 'Películas', 'Series']);
   await mobileNav.getByRole('link', { name: 'Películas' }).click();
-  const tile = page.getByRole('link', { name: /Documental de una parte/ });
+  const tile = page.locator('.mobile-library-tile').filter({ hasText: 'Documental de una parte' }).first();
   await tile.waitFor();
   assert.equal(await tile.getAttribute('href'), '#/documentales/doc-film');
   assert.equal(await page.getByRole('link', { name: /Documental por capítulos/ }).count(), 0);
@@ -108,10 +110,31 @@ try {
   await tile.waitFor();
   assert.equal(await page.locator('.mobile-library-grid a').count(), 1);
   await categories.selectOption('');
-  assert.equal(await page.locator('.mobile-library-ranking').isVisible(), true);
+  await page.locator('.mobile-library-body .top-rail').first().waitFor();
+  await page.getByRole('region', { name: 'Destacadas de películas' }).waitFor();
+  assert.equal(await page.getByLabel('Orden', { exact: true }).isVisible(), true);
+  assert.equal(await page.getByRole('button', { name: 'Estrenos', exact: true }).isVisible(), true);
   await mobileNav.getByRole('link', { name: 'Series' }).click();
-  await page.getByRole('link', { name: /Documental por capítulos/ }).waitFor();
+  await page.locator('.mobile-library-tile').filter({ hasText: 'Documental por capítulos' }).first().waitFor();
   assert.equal(await page.getByRole('link', { name: /Documental de una parte/ }).count(), 0);
+  await page.evaluate(() => localStorage.setItem('calamar-progress-v1', JSON.stringify({
+    m101: { key: 'm101', page: 'peliculas', item: 'm101', episode: '', name: 'Película de prueba', sub: '2026', image: '', position: 1800, duration: 5400, at: Date.now() },
+  })));
+  await mobileNav.getByRole('link', { name: 'Películas' }).click();
+  const resume = page.locator('.continue-card').filter({ hasText: 'Película de prueba' });
+  await resume.waitFor();
+  assert.equal(await resume.locator('.watch-progress span').evaluate(node => node.style.width), '33%');
+  await resume.getByRole('link', { name: /^Película de prueba/ }).click();
+  await page.waitForFunction(() => location.hash === '#/peliculas/m101/ver' && document.getElementById('player-title').textContent === 'Película de prueba');
+  await page.waitForFunction(() => typeof document.querySelector('#video').onloadedmetadata === 'function');
+  assert.equal(await page.evaluate(() => {
+    const video = document.querySelector('#video');
+    Object.defineProperty(video, 'duration', { configurable: true, value: 5400 });
+    video.dispatchEvent(new Event('loadedmetadata'));
+    return video.currentTime;
+  }), 1800);
+  await page.evaluate(() => { delete document.querySelector('#video').duration; });
+  await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await mobileNav.getByRole('link', { name: 'TV' }).click();
   const row = page.getByRole('button', { name: /^Ver Canal de prueba/ });
   await row.getByText('Actual de prueba', { exact: true }).waitFor();
@@ -161,6 +184,23 @@ try {
   assert.equal(await page.locator('#search').evaluate(node => node === document.activeElement), true);
   await page.locator('#search').press('Escape');
   assert.equal(await page.locator('#header-search').evaluate(node => node === document.activeElement), true);
+  // A real Chromium touch gesture must not increase the page's visual viewport scale.
+  const touch = await browser.newPage({ viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true });
+  await touch.route('**/*', routeFixture);
+  await touch.goto(base + '/#/peliculas');
+  await touch.getByRole('heading', { name: 'Películas', exact: true }).waitFor();
+  assert.match(await touch.locator('meta[name=viewport]').getAttribute('content'), /maximum-scale=1, user-scalable=no/);
+  const cdp = await touch.context().newCDPSession(touch);
+  await cdp.send('Input.synthesizePinchGesture', { x: 180, y: 440, scaleFactor: 1.8, relativeSpeed: 600, gestureSourceType: 'touch' });
+  assert.equal(await touch.evaluate(() => window.visualViewport.scale), 1);
+  assert.equal(await touch.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: 8, y: 680 }] });
+  for (const y of [620, 550, 470, 380, 280]) {
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchMove', touchPoints: [{ x: 8, y }] });
+  }
+  await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await touch.waitForFunction(() => window.scrollY > 0, null, { timeout: 5000 });
+  await touch.close();
   noFeatured = true;
   await page.evaluate(catalog => sessionStorage.setItem('catalog', JSON.stringify(catalog)), { ...fixture, events: [otherMatch] });
   await page.reload();
