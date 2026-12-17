@@ -84,7 +84,9 @@ public class TvCatalogTest {
         assertTrue(described(activity.root, "Menú de perfil").requestFocusFromTouch());
       });
       remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+      remote.waitForIdleSync();
       androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Favoritos"))
+          .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
           .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
       remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
       remote.waitForIdleSync();
