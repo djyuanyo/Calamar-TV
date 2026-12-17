@@ -1,3 +1,4 @@
+import { foldSearchText } from './search-text.js';
 import { uiIcon } from './ui-icons.js';
 import { libraryItemHref, libraryShareUrl } from './library-links.js';
 import { suggestedVidaraSection, vidaraFolders } from './library-vidara.js';
@@ -542,13 +543,13 @@ export function isNewArrival(item, now = Date.now()) {
 export const LIBRARY_ORDERS = [['', 'Orden del catálogo'], ['added', 'Añadidas recientemente'], ['year', 'Más nuevas primero'], ['rating', 'Mejor valoradas'], ['name', 'Por nombre (A-Z)']];
 /** The titles of a section that pass the filters: name, category, year, platform, «Estrenos» / «Recién llegadas», in an order. */
 export function filterLibrary(items, { q = '', genre = '', year = '', platform = '', only = '', order = '' } = {}, now = Date.now()) {
-  const text = norm(q.trim());
+  const text = foldSearchText(q).trim();
   const found = items.filter((item) => (!genre || (item.tmdb?.genres || []).includes(genre))
     && (!year || String(itemYear(item)) === String(year))
     && (!platform || (item.tmdb?.providers || []).includes(platform))
     && (only !== 'estrenos' || isRecentRelease(item, now))
     && (only !== 'nuevas' || isNewArrival(item, now))
-    && (!text || norm(`${itemTitle(item)} ${item.title} ${(item.tmdb?.genres || []).join(' ')} ${(item.tmdb?.cast || []).map((c) => c.name).join(' ')}`).includes(text)));
+    && (!text || foldSearchText(`${itemTitle(item)} ${item.title} ${(item.tmdb?.genres || []).join(' ')} ${(item.tmdb?.cast || []).map((c) => c.name).join(' ')}`).includes(text)));
   const by = { added: (a, b) => String(b.addedAt || '').localeCompare(String(a.addedAt || '')),
     year: (a, b) => (Number(itemYear(b)) || 0) - (Number(itemYear(a)) || 0),
     rating: (a, b) => (b.tmdb?.rating || 0) - (a.tmdb?.rating || 0),
@@ -558,7 +559,7 @@ export function filterLibrary(items, { q = '', genre = '', year = '', platform =
 
 /** The home page search: films, series and documentaries whose title, category or cast match, by section. */
 export function librarySearch(library, q, size = 30) {
-  if (!norm(String(q || '').trim())) return [];
+  if (!foldSearchText(q).trim()) return [];
   return LIBRARY_SECTIONS.flatMap((section) => filterLibrary((library?.sections?.[section.key] || []).filter((item) => !unidentifiedItem(item)), { q })
     .map((item) => ({ section, item }))).slice(0, size);
 }
@@ -1694,12 +1695,12 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     reviewNav.replaceChildren(...[{ page: '', label: 'Todas', count: total }, ...LIBRARY_SECTIONS.map((s) => ({ ...s, count: counts[s.key] }))].map((s) =>
       el('a', { href: reviewPath + (s.page ? '/' + s.page : ''), class: `btn ${unidentifiedSection === s.page ? '' : 'secondary'}`,
         'aria-current': unidentifiedSection === s.page ? 'page' : null }, `${s.label} · ${s.count}`)));
-    const search = unidentified ? '' : norm(publishedQuery.value.trim());
+    const search = unidentified ? '' : foldSearchText(publishedQuery.value).trim();
     const type = unidentified ? '' : publishedType.value;
     list.replaceChildren(...LIBRARY_SECTIONS.filter(s => (!type || s.key === type)
       && (!unidentified || !unidentifiedSection || s.page === unidentifiedSection)).flatMap((section) => {
       const items = (current.sections[section.key] || []).filter(item => (unidentified ? unidentifiedItem(item) : !item.pendingIdentification)
-        && (!search || norm(`${itemTitle(item)} ${itemYear(item)}`).includes(search)));
+        && (!search || foldSearchText(`${itemTitle(item)} ${itemYear(item)}`).includes(search)));
       if (search && !items.length) return [];
       return [el('h3', {}, `${section.label} · ${items.length}`), ...(items.length ? items.map((item) => el('div', { class: 'library-item', 'data-library-id': item.id },
         el('div', { class: 'library-item-row' },

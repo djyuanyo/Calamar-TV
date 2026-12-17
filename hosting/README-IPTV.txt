@@ -99,3 +99,13 @@ Importante:
   tenga la lista ve sin cuenta, sin bloqueo ni límite. Si se filtra, cambia la clave.
 - No entran los que solo funcionan dentro de una página (Zico TV, YouTube, Dailymotion, AnonMP4).
 - Las películas de LuluStream, Vidara y Drive pasan por el hosting, igual que en la web.
+
+PRUEBA DE IPTV DIRECTA (.ES)
+El administrador puede copiar una lista de prueba M3U o Wiseplay sin modificar una lista
+instalada ni su contraseña. Solo incluye las señales públicas de RTVE expresamente comprobadas.
+Si una señal elegible está registrada en el VPS, la lista piloto ofrece una opción de respaldo.
+La URL de Calamar registra una apertura y devuelve 302 al proveedor, sin retransmitir vídeo.
+No mide presencia, duración ni garantiza que cada reproductor acepte el directo. Si Wiseplay
+o un televisor no abre la señal directa, usar la lista habitual o el respaldo disponible.
+Las listas normales no se cambian al modo piloto. El almacenamiento de aperturas es privado;
+en IONOS, usar la carpeta ya provisionada y verificada fuera del directorio servido.
