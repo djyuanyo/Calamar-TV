@@ -580,6 +580,38 @@ public class MainActivity extends Activity {
     return wide() ? 28 : 14;
   }
 
+  private boolean presentingUpdateNoticeOffer, dismissedUpdateNoticeOffer;
+
+  private void addUpdateNoticeOffer() {
+    if (television || !"Inicio".equals(mode) || pendingAppLink != null || Profiles.user(this) == null
+        || UpdateNotices.enabled(this) || dismissedUpdateNoticeOffer) return;
+    if (!presentingUpdateNoticeOffer && !UpdateNotices.takeUpgradeOffer(this)) return;
+    presentingUpdateNoticeOffer = true;
+    LinearLayout offer = new LinearLayout(this);
+    offer.setOrientation(LinearLayout.VERTICAL);
+    offer.setPadding(dp(12), dp(6), dp(12), dp(4));
+    offer.setBackground(Ui.shape(this, Ui.SURFACE, 12, 0, 0));
+    offer.addView(label("¿Quieres recibir avisos de nuevas versiones?", 15, FG));
+    LinearLayout actions = row();
+    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+    size.setMargins(0, dp(4), 0, dp(6));
+    root.addView(offer, size);
+    offer.addView(actions);
+    Button enable = Ui.pill(this, "Activar avisos", Ui.Kind.ACCENT, false);
+    enable.setOnClickListener(v -> {
+      dismissedUpdateNoticeOffer = true;
+      offer.setVisibility(View.GONE);
+      startActivity(new Intent(this, AccountActivity.class).putExtra(AccountActivity.OFFER_UPDATE_NOTICES, true));
+    });
+    Button later = Ui.pill(this, "Ahora no", Ui.Kind.SURFACE, false);
+    later.setOnClickListener(v -> {
+      dismissedUpdateNoticeOffer = true;
+      offer.setVisibility(View.GONE);
+    });
+    actions.addView(enable, new LinearLayout.LayoutParams(0, -2, 1));
+    actions.addView(later, new LinearLayout.LayoutParams(0, -2, 1));
+  }
+
   void home() {
     if (!contentAdmitted) return;
     if (!LIVE.equals(mode)) liveSport = "all";
@@ -594,6 +626,7 @@ public class MainActivity extends Activity {
 
     if (Library.section(mode) != null && !libraryShown(custom)) mode = "Inicio";
     root.addView(header(null, mode));
+    addUpdateNoticeOffer();
     EditText search = new EditText(this);
     catalogSearch = search;
     if (television) {

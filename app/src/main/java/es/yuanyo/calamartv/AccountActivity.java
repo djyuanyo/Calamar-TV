@@ -42,6 +42,8 @@ public class AccountActivity extends Activity {
   private TextView status;
   private String editing; // null, "new" or the id of the profile being edited
   private final Profiles.Listener redraw = () -> runOnUiThread(this::draw);
+  static final String OFFER_UPDATE_NOTICES = "offer_update_notices";
+  private boolean enablingUpdateNotices;
   static final String REQUIRED = "required_sign_in";
   static final String TV_SHORTCUTS = "tv_account_shortcuts", TV_ACTION = "tv_account_action";
   static final String TV_FAVORITES = "favorites", TV_REFRESH = "refresh_catalog", TV_UPDATES = "check_updates";
@@ -60,6 +62,11 @@ public class AccountActivity extends Activity {
     required = getIntent().getBooleanExtra(REQUIRED, false);
     editing = getIntent().getStringExtra("editing");
     draw();
+    if (getIntent().getBooleanExtra(OFFER_UPDATE_NOTICES, false)) {
+      getIntent().removeExtra(OFFER_UPDATE_NOTICES);
+      if (!UpdateNotices.enabled(this) && Profiles.user(this) != null)
+        getWindow().getDecorView().post(() -> startUpdateNotices());
+    }
   }
 
   @Override
@@ -188,7 +195,7 @@ public class AccountActivity extends Activity {
     if (!getPackageManager().hasSystemFeature("android.software.leanback")
         && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
             != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
-      menuItem("♧", UpdateNotices.enabled(this) ? "Desactivar avisos de actualizaciones"
+      menuItem(R.drawable.ic_profile_bell, UpdateNotices.enabled(this) ? "Desactivar avisos de actualizaciones"
           : "Activar avisos de actualizaciones", this::toggleUpdateNotices);
     menuItem(R.drawable.ic_profile_pencil, "Administrar perfiles", () -> { editing = "all"; draw(); });
     menuItem(R.drawable.ic_profile_account, "Datos de la cuenta", () -> { editing = "cuenta"; draw(); });
@@ -208,25 +215,74 @@ public class AccountActivity extends Activity {
       });
       return;
     }
-    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-      requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, UpdateNotices.REQUEST_PERMISSION);
-    } else registerUpdateNotices();
+    startUpdateNotices();
+  }
+
+  private void startUpdateNotices() {
+    if (isFinishing() || enablingUpdateNotices) return;
+    boolean needsRuntimePermission = android.os.Build.VERSION.SDK_INT >= 33
+        && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED;
+    switch (UpdateNoticePolicy.permissionAction(UpdateNotices.permission(this), needsRuntimePermission,
+        UpdateNotices.permissionAsked(this), needsRuntimePermission
+            && shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))) {
+      case REGISTER: registerUpdateNotices(); break;
+      case REQUEST:
+        UpdateNotices.markPermissionAsked(this);
+        requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, UpdateNotices.REQUEST_PERMISSION);
+        break;
+      case SETTINGS: showNotificationSettings(); break;
+    }
+  }
+
+  private void showNotificationSettings() {
+    new AlertDialog.Builder(this).setTitle("Permiso de notificaciones")
+        .setMessage("Android tiene desactivados los avisos de Calamar TV. Permítelos en Ajustes y luego vuelve a pulsar «Activar avisos».")
+        .setNegativeButton("Ahora no", null)
+        .setPositiveButton("Abrir Ajustes", (dialog, button) -> {
+          Intent settings = android.os.Build.VERSION.SDK_INT >= 26
+              ? new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                  .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+              : new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                  android.net.Uri.parse("package:" + getPackageName()));
+          try { startActivity(settings); }
+          catch (android.content.ActivityNotFoundException unavailable) {
+            say("Abre Ajustes → Aplicaciones → Calamar TV → Notificaciones.");
+          }
+        })
+        .show();
   }
 
   @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(code, permissions, results);
     if (code != UpdateNotices.REQUEST_PERMISSION) return;
     if (results.length == 1 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
-      registerUpdateNotices();
-    else say("No se activaron los avisos. Puedes permitirlos desde Ajustes.");
+      startUpdateNotices();
+    else say("No se activaron los avisos: Android no concedió el permiso. Puedes cambiarlo en Ajustes.");
   }
 
   private void registerUpdateNotices() {
-    UpdateNotices.enable(this).addOnCompleteListener(this, task -> {
+    if (enablingUpdateNotices) return;
+    enablingUpdateNotices = true;
+    say("Registrando los avisos en este móvil…");
+    UpdateNotices.enable(this).addOnCompleteListener(task -> {
+      enablingUpdateNotices = false;
+      if (isFinishing() || isDestroyed()) return;
       draw();
-      say(task.isSuccessful() ? "Avisos de actualizaciones activados en este móvil."
-          : "No se pudieron activar. Comprueba el permiso de notificaciones y vuelve a intentarlo.");
+      if (task.isSuccessful() && UpdateNotices.enabled(this)) {
+        say("Avisos de actualizaciones activados en este móvil.");
+        return;
+      }
+      Exception error = task.getException();
+      UpdateNotices.Problem problem = error instanceof UpdateNotices.EnableFailure
+          ? ((UpdateNotices.EnableFailure) error).problem : UpdateNotices.Problem.REGISTRATION;
+      switch (problem) {
+        case PERMISSION: showNotificationSettings(); break;
+        case ACCOUNT: say("No se activaron los avisos. Comprueba que has iniciado sesión con una cuenta verificada."); break;
+        case FCM: say("No se pudo conectar con Firebase Cloud Messaging. Comprueba Internet y los servicios de Google Play."); break;
+        case REGISTRATION_DENIED: say("El servidor rechazó el registro de este móvil. Los avisos siguen desactivados."); break;
+        default: say("El servidor no confirmó el registro. Comprueba Internet y vuelve a intentarlo."); break;
+      }
     });
   }
 
