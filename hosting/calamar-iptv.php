@@ -29,6 +29,23 @@ function iptvPublicRoot() {
         ? IPTV_NEW_HOSTING : IPTV_HOSTING;
 }
 
+/** The installed .es connectors accept the existing stream IDs and signed Drive query unchanged. */
+function iptvMediaForHost($url) {
+    if (iptvPublicRoot() !== IPTV_NEW_HOSTING || !iptvMediaUrl($url)) return $url;
+    $parts = parse_url($url);
+    if (isset($parts['port']) || isset($parts['fragment'])) return $url;
+    $host = strtolower($parts['host'] ?? '');
+    $path = $parts['path'] ?? '';
+    $base = null;
+    if (in_array($host, ['calamarmenciano.com', 'www.calamarmenciano.com'], true)) {
+        if ($path === '/calamar-drive.php') $base = 'https://video.calamarmenciano.es';
+        elseif (in_array($path, ['/calamar-lulu.php', '/calamar-vidara.php'], true)) $base = IPTV_NEW_HOSTING;
+    } elseif ($host === 'video.calamarmenciano.com' && (
+        $path === '/calamar-drive.php' || preg_match('~^/iptv-hls/[a-f0-9]{32}/index\.m3u8$~D', $path)
+    )) $base = 'https://video.calamarmenciano.es';
+    return $base === null ? $url : $base . $path . (isset($parts['query']) ? '?' . $parts['query'] : '');
+}
+
 /** IPTV apps fetch their guide directly. The Calamar server never fetches a custom URL here. */
 function iptvGuide($channel, $own, $custom) {
     $id = $channel['epgId'] ?? null;
@@ -125,13 +142,13 @@ function iptvAddress($value, $pages) {
         if (!preg_match('#^/(?:v/|e/)?([A-Za-z0-9_-]{8,24})/?$#D', $path, $m)) return null;
         return IPTV_HOSTING . '/calamar-vidara.php?code=' . $m[1] . '&hls=1';
     }
-    if ($plain === 'calamarmenciano.com') {
+    if (in_array($plain, ['calamarmenciano.com', 'calamarmenciano.es'], true)) {
         if ($path === '/calamar-drive.php') {
             parse_str($u['query'] ?? '', $q);
             if (empty($q['id']) || empty($q['v'])) return null;
             // The video itself (with seeking), not the web's HLS conversion: IPTV apps play MKV, MP4 and
             // any audio, and the conversion (ffmpeg on the hosting, two at a time) is slow for them.
-            return IPTV_HOSTING . '/calamar-drive.php?' . http_build_query(array('id' => $q['id'], 'v' => $q['v']));
+            return 'https://' . $plain . '/calamar-drive.php?' . http_build_query(array('id' => $q['id'], 'v' => $q['v']));
         }
         return $url;
     }
@@ -411,7 +428,7 @@ function iptvM3u($folders) {
         $attrs .= ' group-title="' . iptvText($group) . '"';
         if ($icon !== '') $attrs .= ' group-logo="' . iptvText($icon) . '"';
         $out[] = '#EXTINF:' . ($type === 'live' ? '-1' : '0') . $attrs . ',' . iptvText($title);
-        $out[] = $station['url'];
+        $out[] = iptvMediaForHost($station['url']);
     };
     foreach ($folders as $name => $folder) {
         // Some M3U players detect series by their category name even on a linear channel.
@@ -443,7 +460,7 @@ function iptvWisePlay($folders, $info) {
         } else {
             $out['stations'] = array();
             foreach ($folder['stations'] as $s) {
-                $station = array('name' => $s['name'], 'url' => $s['url'], 'isHost' => false);
+                $station = array('name' => $s['name'], 'url' => iptvMediaForHost($s['url']), 'isHost' => false);
                 if ($s['image'] !== '') $station['image'] = $s['image'];
                 $out['stations'][] = $station;
             }
