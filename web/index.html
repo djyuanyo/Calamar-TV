@@ -15,6 +15,7 @@
     <link rel="stylesheet" href="vps-panel.css" />
     <link rel="stylesheet" href="sleep-timer.css" />
     <link rel="stylesheet" href="cinema-layout.css" />
+    <link rel="stylesheet" href="mobile-layout.css" />
   </head>
   <body>
     <a class="skip" href="#view">Saltar al contenido</a>
@@ -43,6 +44,13 @@
         <a class="account-link" id="account-link" href="#/cuenta" data-route="cuenta" title="Entrar o crear una cuenta">Entrar</a>
       </div>
     </header>
+
+    <nav class="mobile-nav" aria-label="Navegación principal">
+      <a href="#/" data-route="inicio"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M3 11l9-8 9 8v9h-6v-6H9v6H3z"/></svg>Inicio</a>
+      <a href="#/canales" data-route="canales"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 4h20v14H2zM8 22h8"/></svg>TV</a>
+      <a href="#/peliculas" data-route="peliculas" data-library hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 3h20v18H2zM7 3v18M17 3v18M2 9h5m-5 6h5m10-6h5m-5 6h5"/></svg>Películas</a>
+      <a href="#/series" data-route="series" data-library hidden><svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 8l10-5 10 5-10 5zM2 12l10 5 10-5M2 16l10 5 10-5"/></svg>Series</a>
+    </nav>
 
     <main id="view" tabindex="-1">
       <div class="skeleton-hero" aria-hidden="true"></div>
