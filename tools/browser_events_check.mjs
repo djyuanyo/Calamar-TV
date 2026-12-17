@@ -103,10 +103,9 @@ try {
   await page.locator('.event-card:not(.live-rail *)').waitFor();
   const dimensions = await page.evaluate(() => {
     const cover = document.querySelector('.event-card:not(.live-rail *) .event-cover'), art = cover.parentElement;
-    const header = document.querySelector('.brand').getBoundingClientRect(), search = document.querySelector('.search').getBoundingClientRect();
-    return { cover: cover.getBoundingClientRect().toJSON(), art: art.getBoundingClientRect().toJSON(), fit: getComputedStyle(cover).objectFit, below: search.top >= header.bottom };
+    return { cover: cover.getBoundingClientRect().toJSON(), art: art.getBoundingClientRect().toJSON(), fit: getComputedStyle(cover).objectFit };
   });
-  assert.equal(dimensions.fit, 'cover'); assert.equal(dimensions.below, true);
+  assert.equal(dimensions.fit, 'cover');
   assert.ok(Math.abs(dimensions.cover.width - dimensions.art.width) < 1);
   assert.ok(Math.abs(dimensions.cover.height - dimensions.art.height) < 1);
   assert.equal(await page.locator('.card:not(.event-card) .badge.live').count(), 0);
@@ -133,15 +132,17 @@ try {
   await swipe(0.2, 0.8);
   assert.equal(await heroTitle(), 'Local vs visitante');
   assert.equal(await page.locator('#player').isHidden(), true);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.slider-dots button').nth(1).click();
   assert.equal(await heroTitle(), 'Sports Two');
+  await page.setViewportSize(fullCatalogViewport);
   await Promise.all([page.waitForRequest('https://example.com/one.mp4'), page.locator('.event-card:not(.live-rail *)').click()]);
   await page.locator('#player:not([hidden])').waitFor();
   // Event links use the slug of the event name, like channels.
   assert.ok(page.url().endsWith('#/evento/local-vs-visitante'));
   assert.equal(await page.locator('#player-title').textContent(), 'Local vs visitante');
   // An event without a match link opens in full screen, with no match data.
-  assert.equal(await page.evaluate(() => document.fullscreenElement?.id), 'player');
+  await page.waitForFunction(() => document.fullscreenElement?.id === 'player');
   assert.equal(await page.locator('#match-center').isHidden(), true);
   assert.ok(requests.includes('https://example.com/one.mp4'));
   // Sharing an event uses its preview page (cover and name in WhatsApp).
@@ -802,7 +803,7 @@ try {
   // Films are not live: no «En directo» pill or live button, whatever the stream says.
   await page.evaluate(() => document.getElementById('video').dispatchEvent(new Event('durationchange')));
   assert.equal(await page.locator('#player .live-pill').count(), 0);
-  assert.equal(await page.evaluate(() => document.fullscreenElement?.id), 'player');
+  await page.waitForFunction(() => document.fullscreenElement?.id === 'player');
   await page.evaluate(() => {
     const video = document.getElementById('video');
     video.currentTime = 900;
@@ -1228,6 +1229,7 @@ try {
   await livePage.getByRole('button', { name: 'Buscar', exact: true }).click();
   const homeSearch = livePage.getByRole('searchbox', { name: 'Buscar canales y eventos' });
   assert.equal(await homeSearch.getAttribute('autocomplete'), 'off');
+  assert.ok(await livePage.evaluate(() => document.querySelector('#catalog-search-form').getBoundingClientRect().top >= document.querySelector('.brand').getBoundingClientRect().bottom), 'the mobile search opens below the logo');
   assert.equal(await homeSearch.getAttribute('data-1p-ignore'), '');
   await homeSearch.fill('LÍGA UNO');
   await homeSearch.press('Enter');
