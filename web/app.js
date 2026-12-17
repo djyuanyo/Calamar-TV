@@ -450,8 +450,8 @@ const scheduleTime = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute:
 const mobileTvPlayable = channel => channel.playable && sourceOptions(channel.streams || []).some(source => source.available);
 
 function mobileHome(matches, featured, library) {
-  const live = liveEvents(matches).filter(item => eventLabel(item, Date.now(), EVENT_STATES).live);
-  const hero = [...new Set([...live, ...featured])];
+  // Mobile portadas contain only explicitly featured events, films and series.
+  const hero = featured.filter(item => item.event || (item.libraryHero && ['movies', 'series'].includes(item.section.key)));
   const channels = state.channels.filter(c => mobileTvPlayable(c) && c.epgUrl && c.epgId).slice(0, 3);
   const entries = libraryShown() ? progressList(loadProgress()) : [];
   if (libraryShown()) refreshProgress();

@@ -133,8 +133,8 @@ try {
   assert.equal(await heroTitle(), 'Local vs visitante');
   assert.equal(await page.locator('#player').isHidden(), true);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('.slider-dots button').nth(1).click();
-  assert.equal(await heroTitle(), 'Sports Two');
+  await page.waitForFunction(() => document.querySelector('.highlight-slider h1')?.textContent === 'Local vs visitante');
+  assert.equal(await page.locator('.slider-dots button').count(), 0, 'a highlighted TV channel is not a mobile carousel entry');
   await page.setViewportSize(fullCatalogViewport);
   await Promise.all([page.waitForRequest('https://example.com/one.mp4'), page.locator('.event-card:not(.live-rail *)').click()]);
   await page.locator('#player:not([hidden])').waitFor();

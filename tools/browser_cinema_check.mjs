@@ -14,17 +14,20 @@ const channel = { id: 'local', name: 'Canal de prueba', group: 'Generalistas', s
 const unplayable = { id: 'sin-senal', name: 'Canal sin señal', group: 'Generalistas', epgId: 'local.tv', epgUrl: guide, streams: [] };
 const matches = Array.from({ length: 42 }, (_, index) => ({ id: `match-${index}`, name: `Partido de prueba ${index + 1}`,
   featured: true, leagueId: 'l-fixture', channelId: 'local', startAt: '2026-12-16T19:00:00Z' }));
-const fixture = { channels: [channel, unplayable], featured: ['local'], hidden: [], events: matches, leagues: [{ id: 'l-fixture', name: 'Liga de prueba' }], teams: [], libraryVisible: true };
-const movie = { id: 'm101', trend: 1, kind: 'movie', title: 'Película de prueba', url: 'https://example.test/film.mp4',
+const otherMatch = { ...matches[0], id: 'm-no-feature', name: 'Evento en directo no destacado', featured: false };
+const fixture = { channels: [channel, unplayable], featured: ['local'], hidden: [], events: [otherMatch, ...matches], leagues: [{ id: 'l-fixture', name: 'Liga de prueba' }], teams: [], libraryVisible: true };
+const movie = { id: 'm101', trend: 1, featured: 1, kind: 'movie', title: 'Película de prueba', url: 'https://example.test/film.mp4',
   tmdb: { id: 101, year: 2026, overview: 'Una aventura para comprobar la ficha.', backdrop: '/assets/calamar-menciano-tv.png', runtime: 96, genres: ['Aventura'] } };
-const series = { id: 's102', trend: 1, kind: 'tv', title: 'Serie de prueba',
+const series = { id: 's102', trend: 1, featured: 2, kind: 'tv', title: 'Serie de prueba',
   tmdb: { ...movie.tmdb, id: 102 }, episodes: [
     { id: 'e1', season: 1, episode: 1, name: 'Piloto', url: 'https://example.test/episode.mp4' },
     { id: 'e2', season: 2, episode: 1, name: 'Regreso', url: 'https://example.test/episode.mp4' },
   ] };
 const docs = [{ ...movie, id: 'doc-film', title: 'Documental de una parte', tmdb: { ...movie.tmdb, genres: ['Historia', 'Documental'] } },
   { ...series, id: 'doc-series', title: 'Documental por capítulos' }];
-const library = { index: { sections: { movies: 1, series: 1, documentaries: 1 } }, 'movies-0': { items: [movie] }, 'series-0': { items: [series] }, 'documentaries-0': { items: docs } };
+let noFeatured = false;
+const popular = { ...movie, id: 'not-featured', title: 'Película popular sin destacar', featured: 0, trend: 2 };
+const library = { index: { sections: { movies: 1, series: 1, documentaries: 1 } }, 'movies-0': { items: [movie, popular] }, 'series-0': { items: [series] }, 'documentaries-0': { items: docs } };
 const firebase = fakeFirebase(fixture);
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
@@ -53,7 +56,7 @@ try {
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url()), part = url.pathname.match(/\/calamarLibrary\/([^/]+)$/)?.[1];
-    if (url.hostname === 'firestore.googleapis.com' && part in library) return route.fulfill({ json: { fields: { json: { stringValue: JSON.stringify(library[part]) } } }, headers: { 'Access-Control-Allow-Origin': '*' } });
+    if (url.hostname === 'firestore.googleapis.com' && part in library) return route.fulfill({ json: { fields: { json: { stringValue: JSON.stringify(noFeatured && library[part].items ? { items: library[part].items.map(item => ({ ...item, featured: 0 })) } : library[part]) } } }, headers: { 'Access-Control-Allow-Origin': '*' } });
     if (url.href === guide) return route.fulfill({ contentType: 'application/gzip', body: gzipSync(xml), headers: { 'Access-Control-Allow-Origin': '*' } });
     return url.origin === base ? route.continue() : route.abort();
   });
@@ -122,8 +125,15 @@ try {
   await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await mobileNav.getByRole('link', { name: 'Inicio' }).click();
   await page.getByRole('heading', { name: 'En emisión' }).waitFor();
+  const hero = page.locator('.highlight-slider');
+  const featuredLabels = () => hero.locator('.hero-picks .pick').evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label')));
+  const labels = await featuredLabels();
+  assert.equal(labels.length, 44);
+  assert.ok(labels.includes(movie.title) && labels.includes(series.title));
+  for (const excluded of [otherMatch.name, popular.title, channel.name, ...docs.map(doc => doc.title)]) assert.ok(!labels.includes(excluded));
+  await page.getByRole('button', { name: /Evento en directo no destacado/ }).waitFor();
   const headlines = await page.locator('main h2').allTextContents();
-  assert.ok(headlines.indexOf('En emisión') < headlines.indexOf('Top 1 películas de la semana'));
+  assert.ok(headlines.indexOf('En emisión') < headlines.indexOf('Top 2 películas de la semana'));
   assert.ok(headlines.indexOf('Liga de prueba') < headlines.indexOf('Recomendado para ti'));
   assert.deepEqual((await page.locator('.mobile-title-kind').allTextContents()).slice(0, 3), ['Película', 'Serie', 'Documental']);
   for (const width of [320, 360, 390]) {
@@ -151,6 +161,12 @@ try {
   assert.equal(await page.locator('#search').evaluate(node => node === document.activeElement), true);
   await page.locator('#search').press('Escape');
   assert.equal(await page.locator('#header-search').evaluate(node => node === document.activeElement), true);
+  noFeatured = true;
+  await page.evaluate(catalog => sessionStorage.setItem('catalog', JSON.stringify(catalog)), { ...fixture, events: [otherMatch] });
+  await page.reload();
+  await page.getByRole('heading', { name: 'Recomendado para ti' }).waitFor();
+  assert.equal(await page.locator('.highlight-slider').count(), 0, 'unmarked live event and popular titles must not create a mobile carousel');
+  await page.getByRole('button', { name: /Evento en directo no destacado/ }).waitFor();
   assert.deepEqual(errors, []);
   console.log('Menú, ficha, temporadas, búsqueda y móvil verificados en Chromium.');
 } finally {
