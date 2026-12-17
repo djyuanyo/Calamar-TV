@@ -113,7 +113,7 @@ test('Drive VOD skips the obsolete web host and starts directly in HLS on incomp
   const [drive, live, vidara] = sourceOptions([old, 'https://test.example/live.m3u8', 'https://vidara.to/e/AbC123xy']);
   const browser = { vod: true, canUseHls: true, canPlayDriveContainer: false };
   assert.equal(preferDriveCompatibility(drive, browser), true);
-  assert.equal(drive.how.compatibility, 'https://video.calamarmenciano.com/calamar-drive.php?id=episode&v=' + token + '&hls=1');
+  assert.equal(drive.how.compatibility, 'https://video.calamarmenciano.es/calamar-drive.php?id=episode&v=' + token + '&hls=1');
   assert.equal(preferDriveCompatibility(drive, { ...browser, canUseHls: false }), false);
   assert.equal(preferDriveCompatibility(drive, { ...browser, canPlayDriveContainer: true }), false);
   assert.equal(preferDriveCompatibility(drive, { ...browser, vod: false }), false);

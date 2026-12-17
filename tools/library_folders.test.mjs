@@ -49,7 +49,7 @@ test('one scan combines Drive films, season folders and documentaries with a Lul
     {section:'movies',url:'https://luluvido.com/fld/sharecode'}],{drive:key,lulu:'clave123456'}, {fetcher});
   assert.deepEqual(scan.films.map(f=>[f.section,f.title,f.link]),[['movies','Avatar',video('avatar')],['documentaries','Planeta',video('planeta')],['movies','Otra','https://www.luplaylu.com/lulufilm1234']]);
   assert.deepEqual(scan.series[0].episodes.map(e=>[e.season,e.episode,e.link]),[[2,3,video('paco203')]]);
-  const address = video('avatar').replace('https://calamarmenciano.com/', 'https://video.calamarmenciano.com/');
+  const address = video('avatar').replace('https://calamarmenciano.com/', 'https://video.calamarmenciano.es/');
   const compatible = `${address}&hls=1`;
   assert.deepEqual(webPlayback(video('avatar')),{ok:true,kind:'video',address,compatibility:compatible});
   assert.deepEqual(webPlayback(compatible),{ok:true,kind:'hls',address:compatible});
