@@ -31,4 +31,11 @@ public final class MobileLibraryTest {
     assertFalse(MobileLibrary.guideEligible(false, true, true));
     assertFalse(MobileLibrary.guideEligible(true, false, true));
   }
+  @Test public void documentaryLabelIsNotExposedAsAStandaloneGenre() {
+    assertTrue(MobileLibrary.isDocumentaryGenre("Documental"));
+    assertTrue(MobileLibrary.isDocumentaryGenreRow("genre:DOCUMENTALES"));
+    assertTrue(MobileLibrary.isDocumentaryGenreRow("genre:Documentary"));
+    assertFalse(MobileLibrary.isDocumentaryGenreRow("top"));
+    assertFalse(MobileLibrary.isDocumentaryGenreRow("genre:Ciencia ficción"));
+  }
 }

@@ -76,6 +76,68 @@ public final class MobileCatalogArtworkTest {
         .put("url", "https://youtu.be/aqz-KE-bpKQ");
   }
 
+  @Test public void oldMovieLayoutOpensFromMobileNavAndResumesMixedDocumentary() {
+    android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+    java.util.concurrent.atomic.AtomicReference<android.content.Intent> resumed = new java.util.concurrent.atomic.AtomicReference<>();
+    android.app.Instrumentation.ActivityMonitor player = new android.app.Instrumentation.ActivityMonitor() {
+      @Override public android.app.Instrumentation.ActivityResult onStartActivity(android.content.Intent intent) {
+        if (intent.getComponent() == null || !NativePlayerActivity.class.getName().equals(intent.getComponent().getClassName())) return null;
+        resumed.set(new android.content.Intent(intent));
+        return new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null);
+      }
+    };
+    remote.addMonitor(player);
+    android.content.Context context = remote.getTargetContext();
+    org.json.JSONObject before = Library.Progress.load(context), removed = Library.Progress.loadRemoved(context);
+    try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
+      scenario.onActivity(activity -> {
+        try {
+          activity.television = false;
+          activity.custom.put("libraryVisible", true);
+          org.json.JSONObject film = libraryTitle("movie", 0).put("tmdb",
+              new org.json.JSONObject().put("genres", new org.json.JSONArray().put("Acción")));
+          org.json.JSONObject doc = libraryTitle("doc-in-progress", 0);
+          org.json.JSONObject seasons = libraryTitle("serial-doc", 0).put("kind", "tv")
+              .put("episodes", new org.json.JSONArray()
+                  .put(new org.json.JSONObject().put("season", 1).put("episode", 1).put("url", "https://youtu.be/aqz-KE-bpKQ"))
+                  .put(new org.json.JSONObject().put("season", 1).put("episode", 2).put("url", "https://youtu.be/aqz-KE-bpKQ")));
+          org.json.JSONObject data = new org.json.JSONObject().put("sections", new org.json.JSONObject()
+              .put("movies", new org.json.JSONArray().put(film)).put("documentaries", new org.json.JSONArray().put(doc).put(seasons)));
+          activity.library = new Library.Data(data);
+          activity.libraryAt = System.currentTimeMillis();
+          Library.Item single = activity.library.find("documentaries", "doc-in-progress");
+          Library.Item multiple = activity.library.find("documentaries", "serial-doc");
+          assertTrue(activity.library.displayItems("movies", true).contains(single));
+          assertFalse(activity.library.displayItems("movies", true).contains(multiple));
+          assertTrue(activity.library.displayItems("series", true).contains(multiple));
+          assertFalse(activity.library.displayItems("movies", false).contains(single));
+          assertEquals("documentaries", activity.library.sectionOf(single));
+          org.json.JSONObject entry = single.entry("documentaries", null);
+          Library.Progress.write(activity, Library.Progress.record(new org.json.JSONObject(), entry,
+              65_000L, 160_000L, System.currentTimeMillis()), new org.json.JSONObject());
+          activity.mode = "Inicio";
+          activity.home();
+          View films = describedContaining(activity.root, "Películas");
+          assertNotNull(films);
+          assertTrue(films.performClick());
+          assertEquals("Películas", activity.mode);
+          assertNotNull(describedContaining(activity.list, "Orden: Orden del catálogo"));
+          assertNotNull(describedContaining(activity.list, "Categoría: Todas las categorías"));
+          View card = describedContaining(activity.list, "Continuar doc-in-progress");
+          assertNotNull("Mixed documentary keeps its real progress row", card);
+          assertTrue(card.performClick());
+        } catch (org.json.JSONException failure) { throw new AssertionError(failure); }
+      });
+      remote.waitForIdleSync();
+      assertNotNull("Existing native player launch expected", resumed.get());
+      assertEquals(65_000L, resumed.get().getLongExtra("resume_ms", -1));
+      assertTrue(resumed.get().getStringExtra("progress_entry").contains("\"section\":\"documentaries\""));
+    } finally {
+      remote.runOnMainSync(() -> Library.Progress.write(context, before, removed));
+      remote.removeMonitor(player);
+    }
+  }
+
   @Test public void providerGuideEntriesOpenPlayableChannelsButNeverShowEpgOnlyEntries() {
     android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
     android.app.Instrumentation.ActivityMonitor player = remote.addMonitor(NativePlayerActivity.class.getName(), null, true);
