@@ -129,6 +129,8 @@ final class SharedCatalog {
       throw new JSONException("El interruptor de películas y series no es válido");
     if (data.has("appUpdates") && !"all".equals(data.opt("appUpdates")) && !"admin".equals(data.opt("appUpdates")))
       throw new JSONException("El aviso de actualizaciones de la app no es válido");
+    if (data.has("appUpdateRollout") && !data.optString("appUpdateRollout").matches("[a-f0-9-]{36}"))
+      throw new JSONException("La publicación de la actualización no es válida");
     if (data.toString().getBytes(java.nio.charset.StandardCharsets.UTF_8).length > 500000)
       throw new JSONException("El catálogo es demasiado grande");
     return data;

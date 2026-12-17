@@ -672,18 +672,21 @@ export async function render(state) {
   ];
 }
 
-/**
- * Rollout preference for older APKs that still use optional update notices.
- */
+/** Publish the already released APK, without requiring another GitHub release. */
 function appUpdatesPanel(rerender) {
   const mode = file.data.appUpdates === 'admin' ? 'admin' : 'all';
-  const choose = (next) => guarded(async () => { file.data.appUpdates = next; await saveFile(); notice = next === 'admin'
-    ? 'Guardado: las APK antiguas solo te avisarán a ti.' : 'Guardado: las APK antiguas con avisos se los mostrarán a todos.'; }, rerender);
+  const choose = (next) => guarded(async () => {
+    file.data.appUpdates = next;
+    if (next === 'all') file.data.appUpdateRollout = crypto.randomUUID();
+    await saveFile();
+    notice = next === 'admin'
+      ? 'Guardado: solo tu cuenta de administración verá las próximas actualizaciones en las APK compatibles.'
+      : 'Guardado: la última APK publicada queda disponible para todos. Los móviles compatibles con avisos activados recibirán una notificación.';
+  }, rerender);
   const option = (value, label) => el('button', { class: `chip${mode === value ? ' on' : ''}`, type: 'button', 'aria-pressed': String(mode === value), onclick: () => { if (mode !== value) choose(value); } }, label);
-  return el('div', { class: 'app-updates' }, el('b', {}, 'Avisos en APK antiguas'),
-    el('div', { class: 'chips', role: 'group', 'aria-label': 'Quién recibe los avisos en las APK antiguas' }, option('all', 'Para todos'), option('admin', 'Solo para mí')),
-    el('p', { class: 'note' }, mode === 'admin' ? 'Las APK antiguas solo avisan a tu cuenta de administración. A partir de la 2.21.30, las actualizaciones publicadas son obligatorias.'
-      : 'A partir de la 2.21.30, las actualizaciones publicadas son obligatorias.'));
+  return el('div', { class: 'app-updates' }, el('b', {}, 'Disponibilidad de la APK'),
+    el('div', { class: 'chips', role: 'group', 'aria-label': 'Quién recibe la última APK publicada' }, option('all', 'Para todos'), option('admin', 'Solo para mí')),
+    el('p', { class: 'note' }, 'Al pasar a «Para todos», las APK compatibles muestran la última actualización publicada. Los avisos en el móvil requieren activarlos en Mi cuenta.'));
 }
 
 /** True when some pixel is not fully opaque (RGBA data of a canvas). */

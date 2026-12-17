@@ -364,6 +364,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
 
   /** All official alternatives for a direct channel; a failing one moves on to the next. */
   private final List<String> directUrls = new ArrayList<>();
+  private List<String> configuredLinks;
   private final java.util.Set<String> checkedIptvBridges = new java.util.HashSet<>();
   private final java.util.Map<String, String> iptvFallbacks = new java.util.HashMap<>();
   /**
@@ -472,6 +473,9 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     }
     // Channels: player pages among their links are read as pages (one after another), not played as
     // videos. Films keep their single link as it is (a Drive link has no extension either).
+    if (getIntent().hasExtra(AppSources.CONFIGURED_LINKS)) {
+      configuredLinks = AppSources.configured(getIntent().getStringArrayListExtra(AppSources.CONFIGURED_LINKS));
+    }
     ArrayList<String> everything = getIntent().getStringArrayListExtra("channel_streams");
     if (everything != null) {
       if (pageUrl != null && UserChannels.isPage(pageUrl)) channelPages.add(pageUrl);
@@ -1784,6 +1788,64 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     if (restoreFullscreen) applySystemBars(false);
     List<String> names = new ArrayList<>();
     List<Runnable> actions = new ArrayList<>();
+    int checked = configuredLinks != null
+        ? addConfiguredSourceChoices(names, actions)
+        : addResolvedSourceChoices(names, actions);
+    if (names.isEmpty() && configuredLinks == null) {
+      names.add("Volver a buscar fuentes");
+      actions.add(() -> { if (!resolving) resolveFresh(); });
+    }
+    AlertDialog.Builder picker = new AlertDialog.Builder(this)
+        .setTitle("Fuentes de vídeo")
+        .setSingleChoiceItems(names.toArray(new String[0]), checked, (dialog, index) -> {
+          actions.get(index).run(); dialog.dismiss();
+        })
+        .setNegativeButton("Cerrar", null);
+    if (administrator()) {
+      // Open after the source dialog has restored its fullscreen state.
+      picker.setPositiveButton("DNS", (dialog, which) -> handler.post(this::chooseDns));
+      picker.setNeutralButton("Diagnóstico", (dialog, which) -> chooseDiagnostic());
+    }
+    sourceDialog = picker.create();
+    sourceDialog.setOnDismissListener(dialog -> {
+      sourceDialog = null;
+      if (active) {
+        if (restoreFullscreen) applySystemBars(true);
+        playerView.showController();
+        keepControlsVisible(player == null || player.getPlaybackState() != Player.STATE_READY);
+      }
+    });
+    sourceDialog.show();
+    if (isTelevision()) {
+      sourceDialog.getListView().requestFocus();
+      if (checked >= 0) sourceDialog.getListView().setSelection(checked);
+    }
+  }
+
+  /** Render the catalog links only. CDN, HLS fallback and provider variants stay inside playback. */
+  private int addConfiguredSourceChoices(List<String> names, List<Runnable> actions) {
+    int checked = -1;
+    String activeRoute = pageUrl != null ? pageUrl : currentUrl.isEmpty() ? directUrl : currentUrl;
+    for (String address : configuredLinks) {
+      boolean page = UserChannels.isPage(address);
+      if (address.equals(activeRoute) || address.equals(iptvFallbacks.get(activeRoute))
+          || address.equals(eventSourceOrigins.get(activeRoute))
+          || (activeRoute != null && activeRoute.equals(IptvOriginal.pilotCdn(address)))) {
+        if (checked < 0 || address.equals(activeRoute)) checked = names.size();
+      }
+      String label = HostingPlayback.label(title, "Canal");
+      if (configuredLinks.size() > 1) label += " · Señal " + (names.size() + 1);
+      names.add(label);
+      actions.add(() -> {
+        officialZicoSelected = page && (ProviderPlayers.zicoFramePage(address) != null || VideoResolver.eventApi(address) != null);
+        selectChannelAddress(address, page);
+      });
+    }
+    return checked;
+  }
+
+  /** Legacy standalone player intents have no catalog record; they may still offer discovered variants. */
+  private int addResolvedSourceChoices(List<String> names, List<Runnable> actions) {
     // Catalog links remain selectable before the remote page responds.
     List<String> pages = new ArrayList<>(channelPages);
     if (pageUrl != null && !pages.contains(pageUrl)) pages.add(pageUrl);
@@ -1840,35 +1902,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         });
       }
     }
-    if (names.isEmpty()) {
-      names.add("Volver a buscar fuentes");
-      actions.add(() -> { if (!resolving) resolveFresh(); });
-    }
-    AlertDialog.Builder picker = new AlertDialog.Builder(this)
-        .setTitle("Fuentes de vídeo")
-        .setSingleChoiceItems(names.toArray(new String[0]), checked, (dialog, index) -> {
-          actions.get(index).run(); dialog.dismiss();
-        })
-        .setNegativeButton("Cerrar", null);
-    if (administrator()) {
-      // Open after the source dialog has restored its fullscreen state.
-      picker.setPositiveButton("DNS", (dialog, which) -> handler.post(this::chooseDns));
-      picker.setNeutralButton("Diagnóstico", (dialog, which) -> chooseDiagnostic());
-    }
-    sourceDialog = picker.create();
-    sourceDialog.setOnDismissListener(dialog -> {
-      sourceDialog = null;
-      if (active) {
-        if (restoreFullscreen) applySystemBars(true);
-        playerView.showController();
-        keepControlsVisible(player == null || player.getPlaybackState() != Player.STATE_READY);
-      }
-    });
-    sourceDialog.show();
-    if (isTelevision()) {
-      sourceDialog.getListView().requestFocus();
-      if (checked >= 0) sourceDialog.getListView().setSelection(checked);
-    }
+    return checked;
   }
 
   private void selectChannelAddress(String address, boolean page) {
@@ -1880,6 +1914,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     clearWeb(); releasePlayer(); sources.clear();
     if (page) {
       directUrl = null; pageUrl = address; documentUrl = address; directTried = false;
+      if (!channelPages.contains(address)) channelPages.add(0, address);
       pageIndex = channelPages.indexOf(address);
     } else {
       directUrl = address; pageUrl = null; documentUrl = address;

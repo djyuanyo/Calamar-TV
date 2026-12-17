@@ -37,6 +37,9 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
   private UpdateInfo required;
   private String manifest, errorMessage;
   private boolean checking, launching;
+  private String audience;
+  private String rollout;
+  private boolean allowed;
   private long nextCheck, verifyingId = -1, verifiedId = -1;
   private final Runnable automaticCheck = () -> check(false);
   private final Runnable poll = this::pollDownload;
@@ -48,6 +51,24 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
     // Resume a known mandatory update even offline and import a download from the previous updater.
     manifest = saved.getString(REQUIRED_MANIFEST, saved.getString("manifest", null));
     required = parse(manifest);
+    audience = saved.getString("update-audience", null);
+    rollout = saved.getString("update-rollout", "");
+    SharedCatalog.auth(app).addAuthStateListener(auth -> refreshAudience());
+    SharedCatalog.document(app).addSnapshotListener(com.google.firebase.firestore.MetadataChanges.INCLUDE, (doc, error) -> {
+      if (instrumentation || error != null || doc == null || doc.getMetadata().isFromCache()
+          || doc.getMetadata().hasPendingWrites()) return;
+      try {
+        JSONObject data = doc.exists() ? new JSONObject(doc.getString("json")) : new JSONObject();
+        String mode = "admin".equals(data.optString("appUpdates")) ? "admin" : "all";
+        String release = data.optString("appUpdateRollout");
+        if (mode.equals(audience) && release.equals(rollout)) return;
+        audience = mode;
+        rollout = release;
+        saved.edit().putString("update-audience", mode).putString("update-rollout", release).apply();
+        nextCheck = 0;
+        refreshAudience();
+      } catch (Exception ignored) { /* Keep the last server-confirmed policy. */ }
+    });
     if (required == null || !required.newerThan(BuildConfig.VERSION_CODE)) {
       required = null;
       manifest = null;
@@ -56,11 +77,34 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
     }
   }
 
+  private boolean canOfferUpdate() {
+    return instrumentation || UpdateAudience.eligible(audience, SharedCatalog.administrator(SharedCatalog.auth(app).getCurrentUser()));
+  }
+
+  private void refreshAudience() {
+    if (instrumentation) return;
+    boolean next = canOfferUpdate();
+    if (!next) {
+      handler.removeCallbacks(poll);
+      if (foreground instanceof RequiredUpdateActivity) foreground.finish();
+    } else {
+      if (!allowed) nextCheck = 0;
+      if (foreground instanceof RequiredUpdateActivity) pollDownload();
+      else enforceUpdate();
+    }
+    allowed = next;
+    scheduleCheck();
+  }
+
   @Override public void onActivityResumed(Activity activity) {
     foreground = activity;
+    if (activity.getIntent() != null && activity.getIntent().getBooleanExtra(UpdateNotices.OPEN, false)) {
+      activity.getIntent().removeExtra(UpdateNotices.OPEN);
+      nextCheck = 0;
+    }
     if (activity instanceof RequiredUpdateActivity) {
       launching = false;
-      if (required == null) { activity.finish(); return; }
+      if (required == null || !canOfferUpdate()) { activity.finish(); return; }
       pollDownload();
     } else enforceUpdate();
     scheduleCheck();
@@ -81,13 +125,18 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
 
   private void scheduleCheck() {
     handler.removeCallbacks(automaticCheck);
-    if (!instrumentation && foreground != null && !checking && downloadId() == -1) {
+    if (!instrumentation && canOfferUpdate() && foreground != null && !checking && downloadId() == -1) {
       handler.postDelayed(automaticCheck, Math.max(0, nextCheck - SystemClock.elapsedRealtime()));
     }
   }
 
   void check(boolean manual) {
     if (foreground == null || checking || instrumentation) return;
+    if (!canOfferUpdate()) {
+      if (manual) toast(audience == null ? "Todavía no se pudo comprobar si hay una actualización disponible."
+          : "La actualización todavía no está disponible para usuarios.");
+      return;
+    }
     if (downloadId() != -1) return;
     checking = true;
     if (manual) toast("Buscando actualizaciones…");
@@ -97,6 +146,7 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
       handler.post(() -> {
         checking = false;
         nextCheck = SystemClock.elapsedRealtime() + (latest == null ? RETRY_INTERVAL : CHECK_INTERVAL);
+        if (!canOfferUpdate()) { scheduleCheck(); return; }
         if (latest != null && latest.newerThan(BuildConfig.VERSION_CODE)) {
           if (downloadId() == -1 && (required == null || latest.code > required.code
               || (latest.code == required.code && !latest.sha256.equals(required.sha256)))) {
@@ -138,7 +188,7 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
   }
 
   private void enforceUpdate() {
-    if (required == null || foreground == null || foreground.isFinishing() || launching
+    if (!canOfferUpdate() || required == null || foreground == null || foreground.isFinishing() || launching
         || foreground instanceof RequiredUpdateActivity) return;
     launching = true;
     foreground.startActivity(new Intent(foreground, RequiredUpdateActivity.class)
@@ -149,7 +199,7 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
   private long downloadId() { return saved.getLong("download", -1); }
 
   private void download() {
-    if (downloadId() != -1) return;
+    if (!canOfferUpdate() || downloadId() != -1) return;
     try {
       File directory = app.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS);
       if (directory == null) throw new IOException("Sin espacio de descargas");
@@ -174,7 +224,7 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
 
   private void pollDownload() {
     handler.removeCallbacks(poll);
-    if (!(foreground instanceof RequiredUpdateActivity) || required == null) return;
+    if (!canOfferUpdate() || !(foreground instanceof RequiredUpdateActivity) || required == null) return;
     long id = downloadId();
     if (id == -1) {
       show(errorMessage == null ? "Versión disponible: " + required.version : errorMessage,
@@ -238,7 +288,7 @@ final class AppUpdater implements Application.ActivityLifecycleCallbacks {
   }
 
   private void installDownloaded() {
-    if (!(foreground instanceof RequiredUpdateActivity) || verifiedId != downloadId() || verifiedId == -1) return;
+    if (!canOfferUpdate() || !(foreground instanceof RequiredUpdateActivity) || verifiedId != downloadId() || verifiedId == -1) return;
     if (Build.VERSION.SDK_INT >= 26 && !app.getPackageManager().canRequestPackageInstalls()) {
       errorMessage = "Permite instalar aplicaciones desde Calamar TV en Ajustes y pulsa Instalar al volver.";
       try {

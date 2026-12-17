@@ -172,6 +172,11 @@ public class AccountActivity extends Activity {
       menuItem("↻", "Actualizar el catálogo", () -> returnTvAction(TV_REFRESH));
       menuItem("↓", "Actualizaciones", () -> returnTvAction(TV_UPDATES));
     }
+    if (!getPackageManager().hasSystemFeature("android.software.leanback")
+        && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
+            != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
+      menuItem("♧", UpdateNotices.enabled(this) ? "Desactivar avisos de actualizaciones"
+          : "Activar avisos de actualizaciones", this::toggleUpdateNotices);
     menuItem("✎", "Administrar perfiles", () -> { editing = "all"; draw(); });
     menuItem("👤", "Datos de la cuenta", () -> { editing = "cuenta"; draw(); });
     menuItem("？", "Ayuda", () -> { editing = "ayuda"; draw(); });
@@ -181,6 +186,35 @@ public class AccountActivity extends Activity {
     menuItem("⇥", "Cerrar sesión", () -> SharedCatalog.auth(this).signOut());
     body.addView(status);
     profiles.requestFocus();
+  }
+
+  private void toggleUpdateNotices() {
+    if (UpdateNotices.enabled(this)) {
+      UpdateNotices.disable(this).addOnCompleteListener(this, task -> {
+        draw(); say("Este móvil ya no mostrará avisos de actualizaciones.");
+      });
+      return;
+    }
+    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+      requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, UpdateNotices.REQUEST_PERMISSION);
+    } else registerUpdateNotices();
+  }
+
+  @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+    super.onRequestPermissionsResult(code, permissions, results);
+    if (code != UpdateNotices.REQUEST_PERMISSION) return;
+    if (results.length == 1 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
+      registerUpdateNotices();
+    else say("No se activaron los avisos. Puedes permitirlos desde Ajustes.");
+  }
+
+  private void registerUpdateNotices() {
+    UpdateNotices.enable(this).addOnCompleteListener(this, task -> {
+      draw();
+      say(task.isSuccessful() ? "Avisos de actualizaciones activados en este móvil."
+          : "No se pudieron activar. Comprueba el permiso de notificaciones y vuelve a intentarlo.");
+    });
   }
 
   private void returnTvAction(String action) {

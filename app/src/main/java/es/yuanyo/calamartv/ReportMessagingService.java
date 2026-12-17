@@ -92,6 +92,7 @@ public final class ReportMessagingService extends FirebaseMessagingService {
 
   @Override public void onNewToken(String token) {
     refresh(this, token);
+    UpdateNotices.refresh(this, token);
   }
 
   static void createChannel(Context context) {
@@ -103,6 +104,7 @@ public final class ReportMessagingService extends FirebaseMessagingService {
 
   @Override public void onMessageReceived(RemoteMessage message) {
     Map<String, String> data = message.getData();
+    if ("apk-release".equals(data.get("type"))) { UpdateNotices.receive(this, data); return; }
     String report = data.get("reportId");
     if (report == null || !report.matches("[a-zA-Z0-9]{20}")
         || !installation(this).equals(data.get("installation"))
