@@ -446,7 +446,7 @@ public class MainActivity extends Activity {
     v.setTextColor(0xffffffff);
     v.setTextSize(size * 0.38f);
     v.setGravity(Gravity.CENTER);
-    v.setBackground(Ui.shape(this, 0x55ffffff, 12, 0, 0));
+    v.setBackground(Ui.shape(this, 0x47ffffff, AccountActivity.avatarRadius(size), 0, 0));
     return v;
   }
 
@@ -760,16 +760,9 @@ public class MainActivity extends Activity {
 
     FrameLayout profile = new FrameLayout(this);
     JSONObject active = Profiles.active();
-    TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 36);
-    avatar.setClipToOutline(true);
-    avatar.setOutlineProvider(new ViewOutlineProvider() {
-      @Override public void getOutline(View view, Outline outline) {
-        outline.setOval(0, 0, view.getWidth(), view.getHeight());
-      }
-    });
-    avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    profile.addView(avatar, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
-    profile.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 25, 0x55ffffff));
+    TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 34);
+    profile.addView(avatar, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
+    profile.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 12, 0));
     profile.setFocusable(true);
     profile.setContentDescription("Mi Cuenta");
     profile.setOnClickListener(v -> startActivityForResult(new Intent(this, AccountActivity.class)
