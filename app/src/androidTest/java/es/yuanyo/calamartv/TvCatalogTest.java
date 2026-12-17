@@ -47,6 +47,63 @@ public class TvCatalogTest {
     }
   }
 
+  @Test public void desktopStyleNavigationWorksWithRemote() throws Exception {
+    android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+    try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
+      scenario.onActivity(activity -> {
+        try {
+          activity.television = true;
+          activity.custom.put("libraryVisible", true);
+          activity.mode = "Inicio";
+          activity.home();
+        } catch (org.json.JSONException failure) { throw new AssertionError(failure); }
+
+        View avatar = described(activity.root, "Menú de perfil");
+        View search = described(activity.root, "Buscar");
+        assertNotNull(avatar);
+        assertNotNull(search);
+        android.widget.HorizontalScrollView rail =
+            (android.widget.HorizontalScrollView) ((android.view.ViewGroup) avatar.getParent()).getChildAt(1);
+        android.view.ViewGroup routes = (android.view.ViewGroup) rail.getChildAt(0);
+        String[] expected = {"Inicio", "TV", "Películas", "Series", "Documentales"};
+        assertEquals(expected.length, routes.getChildCount());
+        for (int i = 0; i < expected.length; i++) {
+          assertEquals(expected[i], ((android.widget.TextView) routes.getChildAt(i)).getText().toString());
+        }
+        assertTrue(routes.getChildAt(0).requestFocusFromTouch());
+      });
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> {
+        assertEquals("TV", activity.mode);
+        View active = activity.getCurrentFocus();
+        assertTrue(active instanceof android.widget.TextView);
+        assertEquals("TV", ((android.widget.TextView) active).getText().toString());
+        assertTrue("The remote keeps focus on the active tab", active.isSelected());
+        assertTrue(described(activity.root, "Menú de perfil").requestFocusFromTouch());
+      });
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+      androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Favoritos"))
+          .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertTrue(described(activity.root, "Menú de perfil").hasFocus()));
+    }
+  }
+
+  private static View described(View view, String description) {
+    if (description.equals(view.getContentDescription())) return view;
+    if (view instanceof android.view.ViewGroup) {
+      android.view.ViewGroup group = (android.view.ViewGroup) view;
+      for (int i = 0; i < group.getChildCount(); i++) {
+        View result = described(group.getChildAt(i), description);
+        if (result != null) return result;
+      }
+    }
+    return null;
+  }
+
   @Test public void liveSportTabsFilterAndRetainRemoteFocus() throws Exception {
     try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
       scenario.onActivity(activity -> {
