@@ -33,6 +33,48 @@ public final class MobileCatalogArtworkTest {
     }
   }
 
+  @Test public void homeCarouselOnlyUsesExplicitMobileHighlights() {
+    try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
+      scenario.onActivity(activity -> {
+        try {
+          activity.television = false;
+          activity.mode = "Inicio";
+          activity.custom.put("libraryVisible", true);
+          activity.custom.put("featured", new org.json.JSONArray().put("fixture-0"));
+          activity.custom.put("events", new org.json.JSONArray()
+              .put(homeEvent("on-now", false)).put(homeEvent("editor-choice", true)));
+          org.json.JSONObject movie = libraryTitle("movie-pick", 2);
+          org.json.JSONObject series = libraryTitle("series-pick", 3).put("kind", "tv")
+              .put("episodes", new org.json.JSONArray().put(new org.json.JSONObject().put("season", 1)
+                  .put("episode", 1).put("url", "https://youtu.be/aqz-KE-bpKQ")));
+          org.json.JSONObject sections = new org.json.JSONObject()
+              .put("movies", new org.json.JSONArray().put(libraryTitle("ordinary-movie", 0)).put(movie))
+              .put("series", new org.json.JSONArray().put(series))
+              .put("documentaries", new org.json.JSONArray().put(libraryTitle("doc-pick", 5)));
+          activity.library = new Library.Data(new org.json.JSONObject().put("sections", sections));
+          java.util.List<String> ids = new java.util.ArrayList<>();
+          for (Catalog.Channel highlight : activity.homeHighlights()) ids.add(highlight.id);
+          assertEquals(java.util.Arrays.asList("editor-choice", "lib:series/series-pick", "lib:movies/movie-pick"), ids);
+          movie.put("featured", 0);
+          series.put("featured", 0);
+          activity.library = new Library.Data(new org.json.JSONObject().put("sections", sections));
+          activity.custom.put("events", new org.json.JSONArray().put(homeEvent("on-now", false)));
+          assertTrue(activity.homeHighlights().isEmpty());
+        } catch (org.json.JSONException failure) { throw new AssertionError(failure); }
+      });
+    }
+  }
+
+  private static org.json.JSONObject homeEvent(String id, boolean featured) throws org.json.JSONException {
+    return new org.json.JSONObject().put("id", id).put("name", id).put("featured", featured)
+        .put("status", "live").put("streams", new org.json.JSONArray().put("https://example.org/live.m3u8"));
+  }
+
+  private static org.json.JSONObject libraryTitle(String id, long featured) throws org.json.JSONException {
+    return new org.json.JSONObject().put("id", id).put("title", id).put("featured", featured)
+        .put("url", "https://youtu.be/aqz-KE-bpKQ");
+  }
+
   @Test public void providerGuideEntriesOpenPlayableChannelsButNeverShowEpgOnlyEntries() {
     android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
     android.app.Instrumentation.ActivityMonitor player = remote.addMonitor(NativePlayerActivity.class.getName(), null, true);

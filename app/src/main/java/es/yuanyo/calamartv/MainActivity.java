@@ -1435,12 +1435,8 @@ public class MainActivity extends Activity {
     if (mode.equals("TV")) {
       if (television) grid(); else mobileTvPage();
     } else {
-      List<Catalog.Channel> featured = new ArrayList<>(Catalog.highlights(channels, custom));
-      // Films and series marked «En portada» in the admin page join the featured events and channels.
-      if (libraryShown(custom)) {
-        handler.postDelayed(loadHomeLibrary, 300);
-        if (library != null) for (Library.Item item : library.featured()) featured.add(libraryHero(item));
-      }
+      if (libraryShown(custom)) handler.postDelayed(loadHomeLibrary, 300);
+      List<Catalog.Channel> featured = homeHighlights();
       List<Catalog.Channel> events = Catalog.events(channels, custom);
       List<Catalog.Channel> live = Catalog.liveEvents(events, System.currentTimeMillis());
       List<Catalog.Channel> airing = new ArrayList<>();
@@ -1451,11 +1447,6 @@ public class MainActivity extends Activity {
           if (score != null ? score.live : SportsCatalog.LIVE.equals(SportsCatalog.label(e.status, e.startAt, now)))
             airing.add(e);
         }
-      }
-      if (!airing.isEmpty()) {
-        Catalog.Channel firstLive = airing.get(0);
-        featured.removeIf(item -> item.id.equals(firstLive.id));
-        featured.add(0, firstLive);
       }
       if (!featured.isEmpty()) hero(featured);
       // «Eventos En Directo»: today's events with something to play, the first row of all.
@@ -1522,6 +1513,20 @@ public class MainActivity extends Activity {
             11,
             0xff727b88);
     list.addView(note);
+  }
+
+  /** Mobile's main carousel is editorial only; everyday events still appear in their own rows. */
+  List<Catalog.Channel> homeHighlights() {
+    List<Catalog.Channel> picks = new ArrayList<>(Catalog.highlights(channels, custom));
+    if (!television) picks.removeIf(item -> !item.event || !item.highlighted);
+    if (libraryShown(custom) && library != null) {
+      // Preserve catalogue event order and the latest-admin-marked order of library titles.
+      for (Library.Item item : library.featured()) {
+        String section = library.sectionOf(item);
+        if (television || "movies".equals(section) || "series".equals(section)) picks.add(libraryHero(item));
+      }
+    }
+    return picks;
   }
 
   LinearLayout.LayoutParams heroParams() {
