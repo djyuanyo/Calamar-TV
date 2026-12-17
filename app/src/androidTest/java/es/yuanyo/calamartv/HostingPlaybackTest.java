@@ -89,7 +89,23 @@ public class HostingPlaybackTest {
         if (!opened.get()) SystemClock.sleep(100);
       }
       assertTrue("The public iframe should open without a hosting lookup", opened.get());
-      onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog()).perform(click());
+      if (ApplicationProvider.getApplicationContext().getPackageManager()
+          .hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
+        // Use the remote on Android TV. Synthetic touch can be rejected by the TV input stack.
+        Field dialog = NativePlayerActivity.class.getDeclaredField("sourceDialog");
+        dialog.setAccessible(true);
+        scenario.onActivity(activity -> {
+          try {
+            android.widget.ListView list = ((android.app.AlertDialog) dialog.get(activity)).getListView();
+            assertTrue("The remote must focus the source list", list.requestFocus() || list.hasFocus());
+            list.setSelection(0);
+          } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
+        });
+        onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog())
+            .perform(androidx.test.espresso.action.ViewActions.pressKey(android.view.KeyEvent.KEYCODE_DPAD_CENTER));
+      } else {
+        onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog()).perform(click());
+      }
       scenario.onActivity(activity -> {
         try {
           assertNull("Switching source must destroy the iframe", browser.get(activity));
