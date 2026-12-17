@@ -77,7 +77,7 @@ function iptvStateLocked($name, $action) {
 }
 
 function iptvCachedCatalog($withVideos, $playback = false) {
-    $name = $withVideos ? 'catalog-all.json' : 'catalog-live.json';
+    $name = $withVideos ? 'catalog-epg-all.json' : 'catalog-epg-live.json';
     $cached = iptvStateRead($name);
     if (($cached['until'] ?? 0) > time() || ($playback && ($cached['until'] ?? 0) > time() - 600)) return $cached['catalog'];
     $load = function () use ($name, $withVideos) {
@@ -149,7 +149,7 @@ function iptvTrackedFolders(&$folders, $token) {
             if (!is_string($json)) continue;
             $payload = rtrim(strtr(base64_encode($json), '+/', '-_'), '=');
             $signed = hash_hmac('sha256', $token . '.' . $payload, $key);
-            $item['url'] = IPTV_HOSTING . '/calamar-iptv.php?lista=' . $token . '&play=' . $payload . '.' . $signed;
+            $item['url'] = iptvPublicRoot() . '/calamar-iptv.php?lista=' . $token . '&play=' . $payload . '.' . $signed;
         }
         unset($item);
         iptvTrackedFolders($folder['groups'], $token);
@@ -242,7 +242,7 @@ function iptvXcRows($catalog, $type, $category = '') {
                 'plot' => '', 'cast' => '', 'genre' => '', 'rating' => '0', 'backdrop_path' => []];
         } else {
             $row += ['stream_id' => $id, 'stream_icon' => $item['image'], 'stream_type' => $type,
-                'epg_channel_id' => $type === 'live' ? $item['id'] : '', 'tv_archive' => 0,
+                'epg_channel_id' => $type === 'live' ? ($item['epgId'] ?? $item['id']) : '', 'tv_archive' => 0,
                 'container_extension' => $type === 'live' ? 'm3u8' : iptvXcExtension($item['url'])];
         }
         $rows[] = $row;
@@ -313,7 +313,7 @@ function iptvXcMain($route = '', $readSubscription = 'iptvSubscription') {
             iptvXcReply(200, ['user_info' => ['username' => $username, 'auth' => 1, 'status' => 'Active',
                 'exp_date' => $list['expires'] ? (string)$list['expires'] : null, 'is_trial' => '0',
                 'allowed_output_formats' => ['m3u8', 'ts']],
-                'server_info' => ['url' => parse_url(IPTV_HOSTING, PHP_URL_HOST), 'port' => '80', 'https_port' => '443',
+                'server_info' => ['url' => parse_url(iptvPublicRoot(), PHP_URL_HOST), 'port' => '80', 'https_port' => '443',
                     'server_protocol' => 'https', 'timezone' => 'Europe/Madrid', 'timestamp_now' => time(),
                     'time_now' => (new DateTimeImmutable('now', new DateTimeZone('Europe/Madrid')))->format('Y-m-d H:i:s')]]);
         }
@@ -346,7 +346,7 @@ function iptvHistoryEntry($entry) {
 
 function iptvManage() {
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    if ($origin !== '' && !in_array($origin, ['https://djyuanyo.github.io', IPTV_HOSTING, 'https://www.calamarmenciano.com'], true)) {
+    if ($origin !== '' && !in_array($origin, ['https://djyuanyo.github.io', IPTV_HOSTING, IPTV_NEW_HOSTING, 'https://www.calamarmenciano.com', 'https://www.calamarmenciano.es'], true)) {
         iptvXcReply(403, ['error' => 'Origen no permitido.']);
     }
     if ($origin !== '') { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); }

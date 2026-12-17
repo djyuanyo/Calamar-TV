@@ -19,6 +19,51 @@ const IPTV_LIVE_FOLDER = 'Eventos En Directo';
 const IPTV_LIBRARY_FOLDERS = array('movies' => 'Películas', 'series' => 'Series', 'documentaries' => 'Documentales');
 const IPTV_HOSTING = 'https://calamarmenciano.com';
 
+const IPTV_NEW_HOSTING = 'https://calamarmenciano.es';
+const IPTV_RIPPER_EPG = 'https://djyuanyo.github.io/Calamar-TV/data/ripper-es.xml.gz';
+
+/** Link to our own entry point on the matching hosting. Never echo an arbitrary Host header. */
+function iptvPublicRoot() {
+    $host = strtolower((string)($_SERVER['HTTP_HOST'] ?? ''));
+    return in_array($host, ['calamarmenciano.es', 'www.calamarmenciano.es', 'calamarmenciano.es:443', 'www.calamarmenciano.es:443'], true)
+        ? IPTV_NEW_HOSTING : IPTV_HOSTING;
+}
+
+/** IPTV apps fetch their guide directly. The Calamar server never fetches a custom URL here. */
+function iptvGuide($channel, $own, $custom) {
+    $id = $channel['epgId'] ?? null;
+    if (!is_string($id)) return [];
+    $id = trim($id);
+    if (!preg_match("~^[^<>&\"'\x00-\x1f\x7f]{1,120}$~uD", $id)) return [];
+    if ($own) {
+        $url = $channel['epgUrl'] ?? '';
+        if ($url === '') $url = IPTV_RIPPER_EPG;
+    } else {
+        $url = ($custom['tdtEpgEnabled'] ?? false) === true ? ($custom['tdtEpgUrl'] ?? '') : '';
+    }
+    if (!is_string($url) || strlen($url) > 700 || preg_match("~[\x00-\x20\x7f<>\"',\\\\]~", $url)) return [];
+    $parts = parse_url($url);
+    $domain = strtolower($parts['host'] ?? '');
+    if (($parts['scheme'] ?? '') !== 'https'
+        || isset($parts['user']) || isset($parts['pass']) || isset($parts['query']) || isset($parts['fragment'])
+        || (isset($parts['port']) && $parts['port'] !== 443)
+        || !preg_match('/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/D', $domain)
+        || preg_match('/\.(?:local|localhost|test|internal|onion|example|invalid|lan|home)$/D', $domain)) return [];
+    return ['epgId' => $id, 'epgUrl' => $url];
+}
+
+function iptvM3uHeader($folders) {
+    $urls = [];
+    // Only linear stations carry a guide; events and VOD keep their existing IDs.
+    foreach ($folders as $folder) foreach ($folder['stations'] as $station) {
+        if (!empty($station['epgUrl'])) $urls[$station['epgUrl']] = true;
+    }
+    if (!$urls) return '#EXTM3U';
+    $sources = implode(',', array_keys($urls));
+    return '#EXTM3U x-tvg-url="' . $sources . '" url-tvg="' . $sources . '"';
+}
+
+
 function iptvFail($code, $text) {
     http_response_code($code); header('Content-Type: text/plain; charset=utf-8'); header('Cache-Control: no-store');
     echo $text, "\n"; exit;
@@ -142,7 +187,7 @@ function iptvChannels(&$folders, $custom, $tdt, $originals = array()) {
     $names = array();
     foreach ((array)($custom['categories'] ?? array()) as $c) if (is_array($c) && isset($c['id'])) $names[(string)$c['id']] = (string)($c['name'] ?? $c['id']);
     $stations = array();
-    $add = function ($o, $own) use (&$folders, &$stations, $names, $originals) {
+    $add = function ($o, $own) use (&$folders, &$stations, $names, $originals, $custom) {
         $id = (string)($o['id'] ?? '');
         if ($id === '' || isset($stations[$id])) return;
         foreach ((array)($o['streams'] ?? array()) as $stream) {
@@ -154,7 +199,7 @@ function iptvChannels(&$folders, $custom, $tdt, $originals = array()) {
             if ($label === IPTV_LIVE_FOLDER || in_array($label, IPTV_LIBRARY_FOLDERS, true)) $label .= ' (canales)';
             $folder = &iptvFolder($folders, $label);
             $station = array('name' => $name, 'full' => $name, 'image' => iptvImage($o['logo'] ?? ''),
-                'url' => $address, 'id' => $id, 'target' => 'c:' . $id);
+                'url' => $address, 'id' => $id, 'target' => 'c:' . $id) + iptvGuide($o, $own, $custom);
             $stations[$id] = $station;
             $folder['stations'][] = $station;
             return; // The first source that an IPTV app can open.
@@ -348,7 +393,8 @@ function iptvM3u($folders) {
     $line = function ($station, $group, $icon) use (&$out) {
         $type = $station['type'] ?? 'live';
         $title = $station['full'];
-        $attrs = $station['id'] !== '' ? ' tvg-id="' . iptvText($station['id']) . '"' : '';
+        $tvgId = $station['epgId'] ?? iptvText($station['id']);
+        $attrs = $tvgId !== '' ? ' tvg-id="' . $tvgId . '"' : '';
         if ($type === 'series') {
             $title = sprintf('%s S%02dE%02d', $station['seriesTitle'], $station['season'], $station['episode']);
             if ($station['episodeTitle'] !== '') $title .= ' - ' . $station['episodeTitle'];
@@ -490,5 +536,5 @@ if (($_GET['formato'] ?? '') === 'wiseplay') {
 }
 header('Content-Type: audio/x-mpegurl; charset=utf-8');
 header('Content-Disposition: inline; filename="calamar-tv.m3u"');
-echo "#EXTM3U\n# Calamar TV · ", $info, "\n";
+echo iptvM3uHeader($folders), "\n# Calamar TV · ", $info, "\n";
 echo implode("\n", iptvM3u($folders)), "\n";
