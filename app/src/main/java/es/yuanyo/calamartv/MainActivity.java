@@ -987,7 +987,7 @@ public class MainActivity extends Activity {
       if (saved.isEmpty()) list.addView(label("Mantén pulsado un canal para añadirlo a favoritos.", 15, Ui.MUTED));
       return;
     }
-    if (!query.trim().isEmpty()) {
+    if (!SearchText.key(query).isEmpty()) {
       heading("Resultados", null);
       List<Catalog.Channel> league = "Inicio".equals(mode)
           ? Catalog.todayLeagueEvents(channels, custom, query, System.currentTimeMillis()) : null;
@@ -1005,7 +1005,7 @@ public class MainActivity extends Activity {
       if (libraryShown(custom)) {
         if (library == null) loadLibrary();
         else for (String[] section : Library.SECTIONS) for (Library.Item item : library.items(section[0]))
-          if (titles.size() < 30 && matches(item.title + " " + android.text.TextUtils.join(" ", item.genres))) titles.add(item);
+          if (titles.size() < 30 && matchesTitle(item)) titles.add(item);
       }
       if (!titles.isEmpty()) posterRail("Películas, series y documentales", titles, wide() ? 140 : 108);
       if (league == null && found.isEmpty() && titles.isEmpty()) list.addView(label("Sin resultados", 15, Ui.MUTED));
@@ -1730,10 +1730,10 @@ public class MainActivity extends Activity {
     };
     Runnable draw=() -> {
       selected.removeIf(c -> c.event && MatchScores.expired(c.matchId,System.currentTimeMillis()));
-      grid.removeAllViews();marks.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+      grid.removeAllViews();marks.clear();String q=SearchText.key(search.getText().toString());
       int available=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density)-64;
       int columns=available>=800?4:available>=540?3:2,width=Math.max(100,available/columns-8),column=0;LinearLayout row=null;
-      for(Catalog.Channel c:options){if(c.event&&MatchScores.expired(c.matchId,System.currentTimeMillis()))continue;if(!(c.name+" "+c.meta+" "+c.group).toLowerCase(Locale.ROOT).contains(q))continue;
+      for(Catalog.Channel c:options){if(c.event&&MatchScores.expired(c.matchId,System.currentTimeMillis()))continue;if(!SearchText.containsKey(c.name+" "+c.meta+" "+c.group,q))continue;
         if(column++%columns==0){row=new LinearLayout(this);grid.addView(row,new LinearLayout.LayoutParams(-1,-2));}
         FrameLayout tile=new FrameLayout(this);View content=card(c,width);content.setOnClickListener(null);content.setOnLongClickListener(null);content.setFocusable(false);content.setClickable(false);content.setLongClickable(false);tile.addView(content,new FrameLayout.LayoutParams(-1,-2));
         TextView mark=Ui.tag(this,"+",16);FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);mp.setMargins(0,0,dp(8),dp(8));tile.addView(mark,mp);marks.put(c,mark);
@@ -1866,7 +1866,7 @@ public class MainActivity extends Activity {
     handler.post(refresh);
     observeSharedCatalog();
     handler.post(this::openPendingAppLink);
-    if ("Inicio".equals(mode) && library == null && query.trim().isEmpty()) {
+    if ("Inicio".equals(mode) && library == null && SearchText.key(query).isEmpty()) {
       handler.removeCallbacks(loadHomeLibrary);
       handler.postDelayed(loadHomeLibrary, 300);
     }
@@ -2153,11 +2153,11 @@ public class MainActivity extends Activity {
 
 
   boolean matches(String name) {
-    return normalizeSearch(name).contains(normalizeSearch(query.trim()));
+    return SearchText.contains(name, query);
   }
 
-  String normalizeSearch(String text) {
-    return java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+  private boolean matchesTitle(Library.Item item) {
+    return matches(item.title + " " + android.text.TextUtils.join(" ", item.genres));
   }
 
   void channelGrid(List<Catalog.Channel> items) {
@@ -2237,7 +2237,7 @@ public class MainActivity extends Activity {
         if (result != null) { library = result; libraryAt = System.currentTimeMillis(); handler.post(this::openPendingAppLink); }
         libraryError = failure;
         // The home page also draws again the first time, for the titles «En portada» and the top.
-        if (!isFinishing() && (Library.section(mode) != null || (result != null && "Inicio".equals(mode) && (first || !query.trim().isEmpty())))) render();
+        if (!isFinishing() && (Library.section(mode) != null || (result != null && "Inicio".equals(mode) && (first || !SearchText.key(query).isEmpty())))) render();
       });
     }).start();
   }
@@ -2263,7 +2263,7 @@ public class MainActivity extends Activity {
     if (!platforms.contains(libPlatform)) libPlatform = "";
     if (!years.contains(libYear)) libYear = 0;
     List<Library.Item> named = new ArrayList<>();
-    for (Library.Item item : library.items(section)) if (matches(item.title)) named.add(item);
+    for (Library.Item item : library.items(section)) if (matchesTitle(item)) named.add(item);
     if (Library.CHRISTMAS_TITLE.equals(genre)) named = Library.christmasMovies(named);
     List<Library.Item> items = Library.filter(named, genre, libYear, libPlatform, libOnly, libOrder, System.currentTimeMillis());
     heading(Library.CHRISTMAS_TITLE.equals(genre) ? Library.CHRISTMAS_TITLE : name,
@@ -2295,12 +2295,12 @@ public class MainActivity extends Activity {
     cp.setMargins(0, dp(6), 0, dp(16));
     list.addView(scroller, cp);
     boolean filtered = !genre.isEmpty() || libYear > 0 || !libPlatform.isEmpty() || !libOnly.isEmpty();
-    if (!filtered && libOrder.isEmpty() && query.trim().isEmpty() && !items.isEmpty()) {
+    if (!filtered && libOrder.isEmpty() && SearchText.key(query).isEmpty() && !items.isEmpty()) {
       browseRows(section, items);
       return;
     }
     if (items.isEmpty())
-      list.addView(label(!query.trim().isEmpty() ? "Sin resultados" : filtered ? "No hay títulos con esos filtros." : "Todavía no hay vídeos en esta sección.", 15, MUTED));
+      list.addView(label(!SearchText.key(query).isEmpty() ? "Sin resultados" : filtered ? "No hay títulos con esos filtros." : "Todavía no hay vídeos en esta sección.", 15, MUTED));
     int columns = wide() ? 6 : 3;
     int width = gridWidth(columns);
     if (television) {

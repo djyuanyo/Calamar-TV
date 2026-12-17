@@ -352,13 +352,13 @@ public final class Catalog {
 
   /** Null if the query does not name a league, otherwise its events for the current Madrid day. */
   static List<Channel> todayLeagueEvents(List<Channel> channels, JSONObject custom, String query, long now) {
-    String wanted = leagueSearchKey(query);
+    String wanted = SearchText.leagueKey(query);
     JSONArray leagues = custom == null ? null : custom.optJSONArray("leagues");
     if (wanted.isEmpty() || leagues == null) return null;
     Set<String> ids = new HashSet<>();
     for (int i = 0; i < leagues.length(); i++) {
       JSONObject league = leagues.optJSONObject(i);
-      if (league != null && leagueSearchKey(league.optString("name")).contains(wanted)) ids.add(league.optString("id"));
+      if (league != null && SearchText.leagueKey(league.optString("name")).contains(wanted)) ids.add(league.optString("id"));
     }
     if (ids.isEmpty()) return null;
     java.text.SimpleDateFormat format = SportsCatalog.dateFormat("yyyy-MM-dd");
@@ -369,11 +369,6 @@ public final class Catalog {
       if (ids.contains(event.leagueId) && at != Long.MAX_VALUE && today.equals(format.format(new Date(at)))) found.add(event);
     }
     return found;
-  }
-
-  private static String leagueSearchKey(String text) {
-    return java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).toLowerCase(Locale.ROOT)
-        .replaceAll("[^\\p{L}\\p{N}]", "");
   }
 
   /**
