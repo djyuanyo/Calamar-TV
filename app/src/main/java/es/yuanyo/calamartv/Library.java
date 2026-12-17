@@ -152,11 +152,59 @@ final class Library {
     return item.year == yearOf(now) && added != Long.MIN_VALUE && now - added <= 31 * DAY && added <= now + DAY;
   }
 
+  static final String CHRISTMAS_TITLE = "Navidad de cine";
+  private static final java.util.regex.Pattern CHRISTMAS_TEXT = java.util.regex.Pattern.compile(
+      "\\b(navidad(?:es)?|naviden[oa]s?|nochebuena|christmas|xmas|papa noel|santa claus|noche de reyes)\\b");
+  private static final java.util.regex.Pattern CHRISTMAS_CLASSIC = java.util.regex.Pattern.compile(
+      "^(?:(?:solo en casa|mi pobre angelito|home alone)(?: [0-9]+(?: .*)?)?|(?:el |the )?grinch|(?:the )?polar express|love actually|klaus|elf)$");
+
+  private static String holidayWords(String text) {
+    return plain(text).replaceAll("[^\\p{L}\\p{N}]+", " ").trim();
+  }
+
+  private static boolean holidayText(String text) {
+    return CHRISTMAS_TEXT.matcher(holidayWords(text)).find();
+  }
+
+  private static boolean holidayTitle(String text) {
+    String words = holidayWords(text);
+    return CHRISTMAS_TEXT.matcher(words).find() || CHRISTMAS_CLASSIC.matcher(words).matches();
+  }
+
+  private static boolean holidayTags(Object tags) {
+    if (tags instanceof JSONArray) {
+      JSONArray entries = (JSONArray) tags;
+      for (int i = 0; i < entries.length(); i++) if (holidayTags(entries.opt(i))) return true;
+    } else if (tags instanceof JSONObject) {
+      JSONObject entry = (JSONObject) tags;
+      return holidayText(entry.optString("name")) || holidayText(entry.optString("title"))
+          || holidayTags(entry.optJSONArray("keywords")) || holidayTags(entry.optJSONArray("results"));
+    } else if (tags instanceof String) return holidayText((String) tags);
+    return false;
+  }
+
+  private static boolean seasonalMetadata(JSONObject record) {
+    return holidayTitle(record.optString("title")) || holidayTitle(record.optString("originalTitle"))
+        || holidayTitle(record.optString("original_title")) || holidayText(record.optString("overview"))
+        || holidayTags(record.opt("keywords")) || holidayTags(record.opt("tags")) || holidayTags(record.opt("genres"));
+  }
+
+  /** Matches catalog metadata and classic titles; neither imports titles nor fabricates sources. */
+  static List<Item> christmasMovies(List<Item> items) {
+    Map<String, Item> matching = new LinkedHashMap<>();
+    for (Item item : items) if (!item.series && item.christmas) matching.putIfAbsent(item.id, item);
+    List<Item> out = new ArrayList<>(matching.values());
+    java.text.Collator order = java.text.Collator.getInstance(Locale.forLanguageTag("es-ES"));
+    out.sort((first, second) -> order.compare(first.title, second.title));
+    return out;
+  }
+
   /** The titles that pass the filters (as filterLibrary on the web); only: "estrenos", "nuevas" or ""; order: "", "added", "year", "rating", "name". */
   static List<Item> filter(List<Item> items, String genre, int year, String platform, String only, String order, long now) {
     List<Item> out = new ArrayList<>();
     for (Item item : items) {
-      if (!genre.isEmpty() && !item.genres.contains(genre)) continue;
+      if (CHRISTMAS_TITLE.equals(genre) ? item.series || !item.christmas
+          : !genre.isEmpty() && !item.genres.contains(genre)) continue;
       if (year > 0 && item.year != year) continue;
       if (!platform.isEmpty() && !item.providers.contains(platform)) continue;
       if (only.equals("estrenos") && !recentRelease(item, now)) continue;
@@ -195,7 +243,7 @@ final class Library {
     final String id, title, url, overview, poster, backdrop, titleLogo;
     final int year, runtime, votes;
     final double rating;
-    final boolean series;
+    final boolean series, christmas;
     final List<String> genres = new ArrayList<>();
     final List<String[]> cast = new ArrayList<>();
     final List<Episode> episodes = new ArrayList<>();
@@ -230,6 +278,7 @@ final class Library {
       featured = o.optLong("featured", 0);
       trend = o.optInt("trend", 0);
       series = "tv".equals(o.optString("kind"));
+      christmas = !series && !"tv".equals(t.optString("kind")) && (seasonalMetadata(o) || seasonalMetadata(t));
       JSONObject s = o.optJSONObject("skip");
       skip = s == null ? new JSONObject() : s;
       tmdbId = "unmatched".equals(o.optString("status")) || o.optJSONObject("tmdb") == null ? 0 : o.optJSONObject("tmdb").optInt("id", 0);
@@ -532,8 +581,13 @@ final class Library {
         ? "Las " + top.size() + " " + label.toLowerCase(Locale.ROOT) + " más populares de la semana"
         : "La " + one(section) + " más popular de la semana";
     add(rows, "top", topTitle, top, "top");
-    // Horror has the dark banner of «Especial Halloween», with «Descubrir todo».
-    genre(rows, GENRE_ROWS[0], label + " de terror", items, used, "horror");
+    if (section.equals("movies")) {
+      // Terror remains selectable as a category, not as the featured movie collection.
+      used.addAll(Arrays.asList(GENRE_ROWS[0]).subList(2, GENRE_ROWS[0].length));
+      List<Item> christmas = christmasMovies(items);
+      christmas.sort(INTEREST);
+      add(rows, "christmas", CHRISTMAS_TITLE, christmas, "christmas");
+    } else genre(rows, GENRE_ROWS[0], label + " de terror", items, used, "horror");
     // Large posters: what arrived lately («Recién llegada») and series with a new episode, the newest first.
     add(rows, "new", "Novedades en Calamar TV", freshTitles(items, now), "big");
     rows.add(new Row("continue", name.isEmpty() ? "Seguir viendo" : "Seguir viendo para " + name, "continue", new ArrayList<>()));

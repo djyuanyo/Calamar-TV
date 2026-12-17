@@ -28,7 +28,7 @@ import { prepareCastSource } from './cast-adapter.js';
 import { openMulti, closeMulti, multiPlayable, MULTI_MAX } from './multi-view.js';
 import { pickMultiEvent, closeMultiPicker } from './multi-picker.js';
 import { LIBRARY_SECTIONS, sectionByPage, libraryVisible, fetchLibrary, libraryPage, libraryDetail, libraryEpisode, playable, continueRow,
-  cachedLibrary, libraryFeatured, libraryTop, topRow, itemTitle, itemLine, itemPath, halloweenOn, halloweenRow, halloweenPage, HALLOWEEN_PAGE, platformPage, PLATFORM_PAGE,
+  cachedLibrary, libraryFeatured, libraryTop, topRow, itemTitle, itemLine, itemPath, halloweenOn, halloweenRow, halloweenPage, HALLOWEEN_PAGE, platformPage, PLATFORM_PAGE, christmasPage, CHRISTMAS_PAGE, CHRISTMAS_TITLE,
   loadProgress, saveProgress, recordProgress, removeProgress, progressList, skipButton, withIntroDb, episodeAvailable, listedEpisodes, finished, librarySearch, browseCard, similarTitles, recommendedTitles, gateSlides } from './library.js';
 import { startProfiles, onProfilesChanged, needsProfile, pickedThisVisit, profileData, listEntries, lastLiked, toggleMyList, rateTitle, inMyList, ratingOf, isFavorite, toggleFavoriteChannel, rememberWatched, watchedEntries, signedUser, accountProfiles, activeProfile } from './profiles.js';
 import { accountPage, paintAccountButton, profileGate, signIn } from './account.js';
@@ -1681,7 +1681,7 @@ shared().then((f) => f.watchAuth((user) => {
   // Also the home page: while the library is hidden only the administrator sees its rows (Continuar viendo,
   // the titles «En portada» and the tops), and the home page was drawn before knowing who was signed in.
   const page = decodeURIComponent(currentRouteHash().replace(/^#\/?/, '')).split('/')[0];
-  if (sectionByPage(page) || !page) route();
+  if (sectionByPage(page) || page === CHRISTMAS_PAGE || !page) route();
 })).catch(() => {});
 const libraryShown = () => libraryVisible(state.custom) || libraryAdmin;
 // Another device of the account changed «Continuar viendo»: the home page shows it at once.
@@ -1692,6 +1692,14 @@ function syncLibraryNav() {
 // What a section page needs for «Seguir viendo para …»: this browser's unfinished titles and the user's name.
 const browseOptions = () => ({ watching: progressList(loadProgress()), name: userName, open: resumeEntry, platforms: state.custom?.platforms || [],
   remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } });
+async function christmasRoute(version) {
+  if (!libraryShown()) { view.replaceChildren(el('p', { class: 'status' }, 'Películas no está disponible ahora.')); return; }
+  view.replaceChildren(el('p', { class: 'status', role: 'status' }, `Cargando ${CHRISTMAS_TITLE}…`));
+  let library;
+  try { library = await fetchLibrary(); }
+  catch (error) { if (version === routeVersion) view.replaceChildren(el('p', { class: 'error' }, error.message)); return; }
+  if (version === routeVersion) view.replaceChildren(...christmasPage(el, library));
+}
 async function halloweenRoute(version) {
   if (!libraryShown()) { view.replaceChildren(el('p', { class: 'status' }, 'El Especial Halloween no está disponible ahora.')); return; }
   view.replaceChildren(el('p', { class: 'status', role: 'status' }, 'Cargando el Especial Halloween…'));
@@ -1842,9 +1850,9 @@ async function route() {
   // Films, series and documentaries have their own search box: the channels and events one hides there.
   if (page !== 'admin') adminModule?.then(admin => { if (!location.hash.startsWith('#/admin')) admin.closeNotifications(); }).catch(() => {});
   if (page !== 'musica' && stopMusic) { stopMusic(); stopMusic = null; }
-  search.closest('.search').hidden = !!sectionByPage(page) || [HALLOWEEN_PAGE, PLATFORM_PAGE, 'musica', 'admin', 'cuenta', 'tv'].includes(page);
+  search.closest('.search').hidden = !!sectionByPage(page) || [HALLOWEEN_PAGE, CHRISTMAS_PAGE, PLATFORM_PAGE, 'musica', 'admin', 'cuenta', 'tv'].includes(page);
   for (const a of document.querySelectorAll('[data-route]'))
-    a.toggleAttribute('aria-current', a.dataset.route === (page || 'inicio'));
+    a.toggleAttribute('aria-current', a.dataset.route === (page === CHRISTMAS_PAGE ? 'peliculas' : page || 'inicio'));
   for (const a of document.querySelectorAll('[aria-current]')) a.setAttribute('aria-current', 'page');
   if (page === 'musica') {
     if (!player.hidden) hidePlayer();
@@ -1912,6 +1920,7 @@ async function route() {
     return;
   }
   if (sectionByPage(page)) { await libraryRoute(page, hash.split('/').slice(1), version); return; }
+  if (page === CHRISTMAS_PAGE) { await christmasRoute(version); return; }
   if (page === HALLOWEEN_PAGE) { await halloweenRoute(version); return; }
   if (page === PLATFORM_PAGE) { await platformRoute(hash.split('/').slice(1).join('/'), version); return; }
   if (page === 'canal' || page === 'evento') {

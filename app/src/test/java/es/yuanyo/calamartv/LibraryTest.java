@@ -298,7 +298,7 @@ public class LibraryTest {
     Map<String, Library.Row> by = new HashMap<>();
     for (Library.Row row : Library.browseRows("movies", items, new HashSet<String>(), "Yuanyo", now)) { titles.add(row.title); by.put(row.key, row); }
     assertEquals(Arrays.asList("Películas españolas", "Recomendaciones de hoy para ti", "Las 2 películas más populares de la semana",
-        "Películas de terror", "Novedades en Calamar TV", "Seguir viendo para Yuanyo", "Ciencia ficción y fantasía", "¿Quieres echarte unas risas?",
+        "Novedades en Calamar TV", "Seguir viendo para Yuanyo", "Ciencia ficción y fantasía", "¿Quieres echarte unas risas?",
         "Acción a tope", "Misterios por resolver", "Películas de western"), titles);
     assertEquals("weapons", by.get("top").items.get(0).id);
     assertEquals("top", by.get("top").kind);
@@ -359,11 +359,40 @@ public class LibraryTest {
     assertEquals("Netflix", out.get(1)[0]);
   }
 
-  @Test public void horrorRowHasTheHalloweenBanner() throws Exception {
-    long now = SportsCatalog.instant("2026-10-28T12:00:00Z");
-    for (Library.Row row : Library.browseRows("movies", Arrays.asList(titled("w", "\"Terror\"", "", "", "")), new HashSet<String>(), "", now))
-      if (row.key.equals("terror")) { assertEquals("horror", row.kind); return; }
-    fail("No horror row");
+  @Test public void christmasReplacesOnlyTheMovieBanner() throws Exception {
+    long now = SportsCatalog.instant("2026-12-17T12:00:00Z");
+    Library.Item christmas = titled("Una Nochebuena diferente", "\"Comedia\"", "", "", "");
+    Library.Item horror = titled("Sombras", "\"Terror\"", "", "", "");
+    List<Library.Item> items = Arrays.asList(christmas, horror);
+    List<Library.Row> movieRows = Library.browseRows("movies", items, new HashSet<String>(), "", now);
+    assertTrue(movieRows.stream().anyMatch(row -> Library.CHRISTMAS_TITLE.equals(row.title)
+        && "christmas".equals(row.kind) && row.items.equals(Arrays.asList(christmas))));
+    assertFalse(movieRows.stream().anyMatch(row -> "horror".equals(row.kind)));
+    assertEquals(Arrays.asList(horror), Library.filter(items, "Terror", 0, "", "", "", now));
+    assertTrue(Library.browseRows("series", items, new HashSet<String>(), "", now).stream()
+        .anyMatch(row -> "horror".equals(row.kind)));
+  }
+
+  @Test public void christmasCatalogUsesMetadataAndHasNoCollectionLimit() throws Exception {
+    Library.Item classic = titled("Solo en casa 2: Perdido en Nueva York", "", "", "", "");
+    Library.Item unrelated = titled("Elfo del bosque", "", "", "", "");
+    Library.Item series = new Library.Item(new JSONObject().put("id", "series").put("kind", "tv")
+        .put("title", "Navidad"));
+    Library.Item original = new Library.Item(new JSONObject().put("id", "original").put("kind", "movie")
+        .put("title", "Un viaje").put("tmdb", new JSONObject().put("original_title", "Christmas Journey")));
+    Library.Item tagged = new Library.Item(new JSONObject().put("id", "tagged").put("kind", "movie")
+        .put("title", "El regreso").put("tmdb", new JSONObject().put("keywords", new JSONObject()
+            .put("keywords", new JSONArray().put(new JSONObject().put("name", "Santa Claus"))))));
+    Library.Item synopsis = new Library.Item(new JSONObject().put("id", "synopsis").put("kind", "movie")
+        .put("title", "De vuelta").put("tmdb", new JSONObject().put("overview", "Viaja a casa en Nochebuena.")));
+    List<Library.Item> items = new ArrayList<>(Arrays.asList(classic, original, tagged, synopsis, unrelated, series, classic));
+    for (int i = 0; i < 45; i++) items.add(titled("Navidad " + i, "", "", "", ""));
+    List<Library.Item> found = Library.christmasMovies(items);
+    assertEquals(49, found.size());
+    assertTrue(found.containsAll(Arrays.asList(classic, original, tagged, synopsis)));
+    assertFalse(found.contains(unrelated));
+    assertFalse(found.contains(series));
+    assertEquals(found.size(), Library.filter(found, Library.CHRISTMAS_TITLE, 0, "", "", "", 0).size());
   }
 
   @Test public void titlePageDataMatchesTheWeb() throws Exception {

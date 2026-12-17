@@ -1144,6 +1144,21 @@ button.mc-porra-tile:hover { border-color: var(--muted, #aab2bd); }
   .browse-rail.big-rail { grid-auto-columns: 46vw; }
 }
 
+.christmas-banner {
+  margin: 32px 0 16px; padding: 28px clamp(18px, 3vw, 42px) 20px; border-radius: 18px; overflow: hidden;
+  background: radial-gradient(ellipse at 87% 2%, #315744 0, transparent 53%), linear-gradient(130deg, #19382d, #0d1e19 72%);
+  border: 1px solid #bca27859; color: #f7e9cc;
+}
+.christmas-banner h1, .christmas-banner h2 {
+  margin: 0 0 .25em; font-weight: 850; font-size: clamp(32px, 5vw, 56px); letter-spacing: -.035em; line-height: 1.03;
+}
+.christmas-kicker { margin: 0 0 8px; color: #e6c27a; font-size: 13px; font-weight: 800; letter-spacing: .16em; text-transform: uppercase; }
+.christmas-banner .browse-rail { margin: 12px 0 0; padding-inline: 0; }
+.christmas-banner .christmas-all { margin-top: 12px; background: #e6c27a; color: #17241b; }
+.christmas-banner .christmas-all:focus-visible, .christmas-banner .christmas-all:hover { background: #f7e9cc; }
+.christmas-page { margin-top: 16px; }
+.christmas-page .ghost { display: inline-block; margin-bottom: 20px; color: inherit; }
+.christmas-page p:last-child { margin-bottom: 0; }
 /* «Especial Halloween»: a dark banner on the home page (until 2 November) and its own page. */
 .halloween-banner { position: relative; margin: 32px calc(var(--gutter) * -1) 8px; padding: 34px var(--gutter) 26px; overflow: hidden; text-align: left;
   background: linear-gradient(180deg, rgba(11,13,16,.55), rgba(11,13,16,.2) 40%, rgba(11,13,16,.92)), radial-gradient(120% 90% at 85% 0%, rgba(255,90,20,.35), transparent 60%), var(--halloween-art, none) center / cover no-repeat, #16090b; }

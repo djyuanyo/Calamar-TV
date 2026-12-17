@@ -654,41 +654,15 @@ public class MainActivity extends Activity {
   private EditText catalogSearch;
 
   private LinearLayout header(Dialog detail, String activeMode) {
+    if (television) return tvHeader(detail, activeMode);
     LinearLayout mast = row();
     mast.setPadding(0, dp(10), 0, dp(4));
-    mast.setGravity(Gravity.CENTER_VERTICAL);
-    if (television && detail != null) {
-      Button back = Ui.pill(this, "‹", Ui.Kind.SURFACE, true);
-      back.setContentDescription("Volver");
-      back.setOnClickListener(v -> detail.dismiss());
-      addButton(mast, back);
-    }
-    android.widget.ImageView brand = new android.widget.ImageView(this);
+    ImageView brand = new ImageView(this);
     brand.setImageResource(R.drawable.calamar_menciano_tv);
-    brand.setScaleType(android.widget.ImageView.ScaleType.FIT_START);
+    brand.setScaleType(ImageView.ScaleType.FIT_START);
     brand.setContentDescription("Calamar Menciano TV");
-    if (television) {
-      brand.setScaleType(ImageView.ScaleType.FIT_CENTER);
-      mast.addView(brand, new LinearLayout.LayoutParams(dp(108), dp(44)));
-      HorizontalScrollView rail = new HorizontalScrollView(this);
-      rail.setHorizontalScrollBarEnabled(false);
-      rail.setFocusable(false);
-      rail.addView(navigation(detail, activeMode));
-      mast.addView(rail, new LinearLayout.LayoutParams(0, -2, 1));
-      Button find = titleAction("", Ui.Icon.SEARCH);
-      find.setContentDescription("Buscar");
-      find.setOnClickListener(v -> {
-        if (detail != null) { detail.dismiss(); home(); }
-        if (catalogSearch != null) {
-          catalogSearch.setVisibility(View.VISIBLE);
-          catalogSearch.requestFocus();
-          ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
-              .showSoftInput(catalogSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
-        }
-      });
-      addButton(mast, find);
-    } else mast.addView(brand, new LinearLayout.LayoutParams(0, dp(wide() ? 86 : 68), 1));
-    Button multiButton = Ui.pill(this, television ? "▦" : "Multipantalla", Ui.Kind.SURFACE, true);
+    mast.addView(brand, new LinearLayout.LayoutParams(0, dp(wide() ? 86 : 68), 1));
+    Button multiButton = Ui.pill(this, "Multipantalla", Ui.Kind.SURFACE, true);
     multiButton.setContentDescription("Multipantalla: ver varios canales a la vez");
     multiButton.setOnClickListener(v -> pickMulti());
     addButton(mast, multiButton);
@@ -703,7 +677,7 @@ public class MainActivity extends Activity {
           }
         });
     addButton(mast, refreshButton);
-    Button updates = Ui.pill(this, television ? "⟳" : "↓", Ui.Kind.SURFACE, true);
+    Button updates = Ui.pill(this, "↓", Ui.Kind.SURFACE, true);
     updates.setContentDescription("Actualizaciones");
     updates.setOnClickListener(v -> ((CalamarApp) getApplication()).updates.check(true));
     addButton(mast, updates);
@@ -717,7 +691,7 @@ public class MainActivity extends Activity {
       TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 34);
       avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
       profile.addView(avatar, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
-      profile.setBackground(Ui.focusFill(this, 0, 0x22ffffff, Ui.ACC, television ? 22 : 10, 0));
+      profile.setBackground(Ui.focusFill(this, 0, 0x22ffffff, Ui.ACC, 10, 0));
       profile.setFocusable(true);
       String profileLabel = "Mi Cuenta";
       profile.setContentDescription(profileLabel);
@@ -730,25 +704,141 @@ public class MainActivity extends Activity {
     return mast;
   }
 
+  // Mirrors the desktop web header: brand, primary routes, search, then the current profile.
+  private LinearLayout tvHeader(Dialog detail, String activeMode) {
+    LinearLayout mast = row();
+    mast.setMinimumHeight(dp(64));
+    mast.setBackgroundColor(0xff080b10);
+    if (detail != null) {
+      mast.addView(tvHeaderIcon(Ui.Icon.BACK, "Volver", v -> detail.dismiss()),
+          new LinearLayout.LayoutParams(dp(44), dp(44)));
+    }
+    LinearLayout brand = row();
+    brand.setPadding(dp(6), 0, dp(10), 0);
+    ImageView logo = new ImageView(this);
+    logo.setImageResource(R.drawable.calamar_menciano_tv);
+    logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
+    logo.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    brand.addView(logo, new LinearLayout.LayoutParams(dp(30), dp(36)));
+    android.text.SpannableString name = new android.text.SpannableString("Calamar TV");
+    name.setSpan(new android.text.style.ForegroundColorSpan(Ui.ACC), 8, 10, 0);
+    TextView wordmark = label("", 17, Ui.FG);
+    wordmark.setText(name);
+    wordmark.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    wordmark.setSingleLine(true);
+    wordmark.setPadding(dp(3), 0, 0, 0);
+    wordmark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    brand.addView(wordmark);
+    brand.setContentDescription("Calamar TV, inicio");
+    brand.setFocusable(true);
+    brand.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 8, 0));
+    brand.setOnClickListener(v -> openNavigation(detail, "Inicio", true));
+    mast.addView(brand, new LinearLayout.LayoutParams(-2, dp(44)));
+
+    HorizontalScrollView rail = new HorizontalScrollView(this);
+    rail.setHorizontalScrollBarEnabled(false);
+    rail.setFocusable(false);
+    rail.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    rail.addView(navigation(detail, activeMode), new FrameLayout.LayoutParams(-2, -1));
+    mast.addView(rail, new LinearLayout.LayoutParams(0, dp(52), 1));
+
+    mast.addView(tvHeaderIcon(Ui.Icon.SEARCH, "Buscar", v -> {
+      if (detail != null) detail.dismiss();
+      if (catalogSearch != null) {
+        catalogSearch.setVisibility(View.VISIBLE);
+        catalogSearch.requestFocus();
+        ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+            .showSoftInput(catalogSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+      }
+    }), new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+    FrameLayout profile = new FrameLayout(this);
+    JSONObject active = Profiles.active();
+    TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 36);
+    avatar.setClipToOutline(true);
+    avatar.setOutlineProvider(new ViewOutlineProvider() {
+      @Override public void getOutline(View view, Outline outline) {
+        outline.setOval(0, 0, view.getWidth(), view.getHeight());
+      }
+    });
+    avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    profile.addView(avatar, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
+    profile.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 25, 0x55ffffff));
+    profile.setFocusable(true);
+    profile.setContentDescription("Menú de perfil");
+    profile.setOnClickListener(v -> showTvProfileMenu(detail));
+    LinearLayout.LayoutParams avatarSize = new LinearLayout.LayoutParams(dp(44), dp(44));
+    avatarSize.leftMargin = dp(6);
+    mast.addView(profile, avatarSize);
+    return mast;
+  }
+
+  private View tvHeaderIcon(Ui.Icon graphic, String description, View.OnClickListener action) {
+    ImageView button = new ImageView(this);
+    button.setImageDrawable(Ui.icon(graphic, Ui.FG, dp(23)));
+    button.setScaleType(ImageView.ScaleType.CENTER);
+    button.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 24, 0));
+    button.setFocusable(true);
+    button.setContentDescription(description);
+    button.setOnClickListener(action);
+    return button;
+  }
+
+  private void showTvProfileMenu(Dialog detail) {
+    String[] entries = {Profiles.user(this) == null ? "Entrar" : "Mi Cuenta",
+        "Favoritos", "Multipantalla", "Actualizar el catálogo", "Actualizaciones"};
+    AlertDialog menu = new AlertDialog.Builder(this).setTitle("Perfil").setItems(entries, (d, index) -> {
+      if (!contentAdmitted) return;
+      switch (index) {
+        case 0: startActivity(new Intent(this, AccountActivity.class)); break;
+        case 1: openNavigation(detail, "Favoritos", false); break;
+        case 2: if (detail != null) detail.dismiss(); pickMulti(); break;
+        case 3: if (detail != null) detail.dismiss(); load(); break;
+        case 4: if (detail != null) detail.dismiss();
+          ((CalamarApp) getApplication()).updates.check(true); break;
+        default: break;
+      }
+    }).create();
+    showContentDialog(menu);
+  }
+
+  private final Map<String, Integer> tvNavigationIds = new HashMap<>();
+
+  private void openNavigation(Dialog detail, String target, boolean keepFocus) {
+    if (detail != null) detail.dismiss();
+    if ((Library.section(target) != null) != (Library.section(mode) != null)) query = "";
+    mode = target;
+    home();
+    if (television && keepFocus && root != null) {
+      Integer id = tvNavigationIds.get(target);
+      View tab = id == null ? null : root.findViewById(id);
+      if (tab != null) tab.requestFocus();
+    }
+  }
+
   private LinearLayout navigation(Dialog detail, String activeMode) {
     LinearLayout nav = row();
-    if (Library.section(mode) != null && !libraryShown(custom)) mode = "Inicio";
     List<String> menu = new ArrayList<>(Arrays.asList("Inicio", "TV"));
     if (libraryShown(custom)) for (String[] section : Library.SECTIONS) menu.add(section[1]);
-    menu.add("Favoritos");
-    for (final String m : menu) {
-      nav.addView(
-          tab(
-              m,
-              activeMode.equals(m),
-              new View.OnClickListener() {
-                public void onClick(View v) {
-                  if (detail != null) detail.dismiss();
-                  if ((Library.section(m) != null) != (Library.section(mode) != null)) query = "";
-                  mode = m;
-                  home();
-                }
-              }));
+    if (!television) menu.add("Favoritos");
+    for (String destination : menu) {
+      boolean selected = activeMode.equals(destination);
+      View.OnClickListener action = v -> openNavigation(detail, destination, v.hasFocus());
+      if (television) {
+        TextView item = label(destination, 15, selected ? Color.WHITE : 0xffe6e9ee);
+        item.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        item.setSingleLine(true);
+        item.setGravity(Gravity.CENTER);
+        item.setPadding(dp(10), 0, dp(10), 0);
+        item.setFocusable(true);
+        item.setSelected(selected);
+        item.setId(tvNavigationIds.computeIfAbsent(destination, key -> View.generateViewId()));
+        item.setBackground(Ui.focusFill(this, selected ? 0x19ffffff : Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 8, 0));
+        item.setOnClickListener(action);
+        LinearLayout.LayoutParams itemSize = new LinearLayout.LayoutParams(-2, dp(44));
+        itemSize.rightMargin = dp(3);
+        nav.addView(item, itemSize);
+      } else nav.addView(tab(destination, selected, action));
     }
     return nav;
   }
@@ -2160,13 +2250,17 @@ public class MainActivity extends Activity {
     TreeSet<String> genres = new TreeSet<>(collator), platforms = new TreeSet<>(collator);
     TreeSet<Integer> years = new TreeSet<>(Collections.reverseOrder());
     for (Library.Item item : library.items(section)) { genres.addAll(item.genres); platforms.addAll(item.providers); if (item.year > 0) years.add(item.year); }
+    if (section.equals("movies") && !Library.christmasMovies(library.items(section)).isEmpty())
+      genres.add(Library.CHRISTMAS_TITLE);
     if (!genres.contains(genre)) genre = "";
     if (!platforms.contains(libPlatform)) libPlatform = "";
     if (!years.contains(libYear)) libYear = 0;
     List<Library.Item> named = new ArrayList<>();
     for (Library.Item item : library.items(section)) if (matches(item.title)) named.add(item);
+    if (Library.CHRISTMAS_TITLE.equals(genre)) named = Library.christmasMovies(named);
     List<Library.Item> items = Library.filter(named, genre, libYear, libPlatform, libOnly, libOrder, System.currentTimeMillis());
-    heading(name, items.size() == 1 ? "1 título" : items.size() + " títulos");
+    heading(Library.CHRISTMAS_TITLE.equals(genre) ? Library.CHRISTMAS_TITLE : name,
+        items.size() == 1 ? "1 título" : items.size() + " títulos");
     LinearLayout pickers = row();
     List<String> genreOptions = new ArrayList<>(genres);
     if (!genres.isEmpty()) addButton(pickers, dropdown(genrePickerId, "Categoría", genre, "Todas las categorías", genreOptions, genreOptions, v -> genre = v));
@@ -2664,7 +2758,7 @@ public class MainActivity extends Activity {
     shell.setOrientation(LinearLayout.VERTICAL);
     shell.setBackgroundColor(Ui.BG);
     LinearLayout mast = header(dialog, navSection);
-    mast.setPadding(dp(gutter()), dp(10), dp(gutter()), dp(4));
+    mast.setPadding(dp(gutter()), 0, dp(gutter()), 0);
     shell.addView(mast);
     shell.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     dialog.setContentView(shell, new ViewGroup.LayoutParams(-1, -1));
@@ -3270,11 +3364,22 @@ public class MainActivity extends Activity {
     platformButtons(section, Library.platforms(items, custom == null ? null : custom.optJSONArray("platforms")));
     for (Library.Row row : Library.browseRows(section, items, watched, userName(), System.currentTimeMillis())) {
       if (row.kind.equals("continue")) continueRow(section, row.title);
+      else if (row.kind.equals("christmas")) {
+        List<Object[]> entries = new ArrayList<>();
+        for (Library.Item item : row.items) entries.add(new Object[] {section, item});
+        collectionBanner(row.title, entries, () -> {
+          genre = Library.CHRISTMAS_TITLE;
+          render();
+          if (catalogScroll != null) catalogScroll.scrollTo(0, 0);
+          View picker = root.findViewById(genrePickerId);
+          if (television && picker != null) picker.requestFocus();
+        }, true);
+      }
       else if (row.kind.equals("horror")) {
         List<Object[]> entries = new ArrayList<>();
         for (Library.Item item : row.items) entries.add(new Object[] {section, item});
         // «Descubrir todo»: every horror title of this section, as when «Terror» is chosen in the categories.
-        horrorBanner(row.title, entries, () -> { genre = "Terror"; render(); });
+        collectionBanner(row.title, entries, () -> { genre = "Terror"; render(); }, false);
       }
       else if (row.kind.equals("top")) topRow(row.items, row.title);
       else posterRail(row.title, row.items, row.kind.equals("big") ? (wide() ? 230 : 170) : (wide() ? 140 : 108));
@@ -3624,15 +3729,15 @@ public class MainActivity extends Activity {
 
   /** The home page block of «Especial Halloween»: a dark banner with the horror titles and «Descubrir todo». */
   void halloweenRow() {
-    horrorBanner("Especial Halloween", Library.horror(library), () -> { mode = HALLOWEEN; query = ""; home(); });
+    collectionBanner("Especial Halloween", Library.horror(library), () -> { mode = HALLOWEEN; query = ""; home(); }, false);
   }
 
-  /** The dark horror banner (Especial Halloween, and the horror row of each section): titles and «Descubrir todo». */
-  void horrorBanner(String heading, List<Object[]> horror, final Runnable discover) {
-    if (horror.isEmpty()) return;
+  /** Seasonal preview with a button to reach the full collection. */
+  void collectionBanner(String heading, List<Object[]> entries, final Runnable discover, boolean christmas) {
+    if (entries.isEmpty()) return;
     FrameLayout banner = new FrameLayout(this);
     String backdrop = "";
-    for (Object[] pair : horror) if (!((Library.Item) pair[1]).backdrop.isEmpty()) { backdrop = ((Library.Item) pair[1]).backdrop; break; }
+    for (Object[] pair : entries) if (!((Library.Item) pair[1]).backdrop.isEmpty()) { backdrop = ((Library.Item) pair[1]).backdrop; break; }
     if (!backdrop.isEmpty()) {
       ImageView art = new ImageView(this);
       art.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -3641,13 +3746,18 @@ public class MainActivity extends Activity {
       image(art, backdrop);
     }
     View shade = new View(this);
-    shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x990b0d10, 0x330b0d10, 0xee0b0d10}));
+    shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, christmas
+        ? new int[] {0xe50a2b23, 0x600a2b23, 0xf009201a}
+        : new int[] {0x990b0d10, 0x330b0d10, 0xee0b0d10}));
     banner.addView(shade, new FrameLayout.LayoutParams(-1, -1));
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(16), dp(22), 0, dp(18));
-    box.addView(halloweenTitle(heading.toUpperCase(new Locale("es", "ES"))));
-    TextView kicker = label("COLECCIÓN DE TERROR", 12, 0xffe7dccb);
+    TextView collectionTitle = christmas ? label(heading, wide() ? 38 : 30, 0xffffe2a8)
+        : halloweenTitle(heading.toUpperCase(new Locale("es", "ES")));
+    collectionTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    box.addView(collectionTitle);
+    TextView kicker = label(christmas ? "ESPECIAL NAVIDEÑO" : "COLECCIÓN DE TERROR", 12, 0xffe7dccb);
     kicker.setLetterSpacing(0.2f);
     kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
     kicker.setPadding(0, dp(4), 0, dp(10));
@@ -3657,10 +3767,12 @@ public class MainActivity extends Activity {
     LinearLayout r = row();
     r.setGravity(Gravity.TOP);
     int width = wide() ? 140 : 108;
-    for (int i = 0; i < Math.min(horror.size(), Library.ROW_LIMIT); i++) r.addView(poster((Library.Item) horror.get(i)[1], width, true));
+    for (int i = 0; i < Math.min(entries.size(), christmas ? 12 : Library.ROW_LIMIT); i++)
+      r.addView(poster((Library.Item) entries.get(i)[1], width, true));
     h.addView(r);
     box.addView(h);
-    Button all = Ui.pill(this, "Descubrir todo", Ui.Kind.ACCENT, false);
+    Button all = Ui.pill(this, christmas ? "Ver todas" : "Descubrir todo", Ui.Kind.ACCENT, false);
+    if (christmas) all.setContentDescription("Ver todas las películas de Navidad de cine");
     all.setOnClickListener(v -> discover.run());
     LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
     ap.gravity = Gravity.CENTER_HORIZONTAL;
@@ -3670,7 +3782,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
     bp.setMargins(0, dp(22), 0, dp(6));
     banner.setClipToOutline(true);
-    banner.setBackground(Ui.shape(this, 0xff16090b, 14, 0, 0));
+    banner.setBackground(Ui.shape(this, christmas ? 0xff0a2b23 : 0xff16090b, 14, 0, 0));
     list.addView(banner, bp);
   }
 

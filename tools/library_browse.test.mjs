@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { browseRows, todaysPicks, dailyLuck, halloweenOn, horrorTitles, isSpanish, LIBRARY_SECTIONS, hasNewEpisode, posterLabel, freshTitles, heroTitles, platformsOf, platformRows, libraryTop } from '../web/library.js';
+import { browseRows, christmasMovies, christmasPage, filterLibrary, todaysPicks, dailyLuck, halloweenOn, horrorTitles, isSpanish, LIBRARY_SECTIONS, hasNewEpisode, posterLabel, freshTitles, heroTitles, platformsOf, platformRows, libraryTop } from '../web/library.js';
 import { countriesOf, providerLogosOf, stampAdded, lastEpisodeOf } from '../web/library-tmdb.js';
 
 const movies = LIBRARY_SECTIONS[0], docs = LIBRARY_SECTIONS[2];
@@ -22,6 +22,40 @@ test('a section page is a stack of Netflix-style rows in a fixed order', () => {
   assert.deepEqual(by.top.items.map((i) => i.id), ['weapons', 'torrente']);
   assert.equal(by.top.kind, 'top'); assert.equal(by.new.kind, 'big'); assert.equal(by.continue.kind, 'continue');
   assert.deepEqual(by.new.items.map((i) => i.id), ['weapons'], 'only the new arrivals, with the large posters');
+});
+
+test('Navidad de cine matches story metadata and classic titles without replacing the Terror filter', () => {
+  const holiday = [
+    item('noel', { title: 'El rescate de Papá-Noel', genres: ['Aventura'] }),
+    item('solo', { title: 'Solo en casa 2: Perdido en Nueva York' }),
+    item('original', { title: 'Historias de invierno', original_title: 'A Christmas Story' }),
+    item('plot', { title: 'El reencuentro', overview: 'Vuelve a su pueblo para la Nochebuena.' }),
+    item('tagged', { title: 'Sorpresa', keywords: { keywords: [{ name: 'película navideña' }] } }),
+    item('jack', { title: 'Pesadilla antes de Navidad', genres: ['Terror'] }),
+  ];
+  const horror = item('weapons', { title: 'Weapons', genres: ['Terror'] });
+  const unrelated = item('unrelated', { title: 'Elfos del bosque', overview: 'Una aventura en la nieve.' });
+  const tv = item('tv', { title: 'Navidad familiar' }, { kind: 'tv' });
+  const catalog = [...holiday, horror, unrelated, tv];
+  assert.deepEqual(new Set(christmasMovies(catalog)), new Set(holiday));
+  const rows = browseRows(movies, catalog, { now });
+  assert.equal(rows.find(({ key }) => key === 'christmas').title, 'Navidad de cine');
+  assert.equal(rows.some(({ kind }) => kind === 'horror'), false);
+  assert.deepEqual(filterLibrary(catalog, { genre: 'Terror' }), [holiday.at(-1), horror]);
+  assert.equal(browseRows(LIBRARY_SECTIONS[1], catalog, { now }).some(({ key }) => key === 'christmas'), false);
+});
+
+test('the Christmas collection shows every matching film, not just the preview', () => {
+  const moviesInCatalog = Array.from({ length: 60 }, (_, i) => item(`film-${i}`, { title: `Una Navidad ${i}` }));
+  const preview = browseRows(movies, moviesInCatalog, { now }).find(({ key }) => key === 'christmas');
+  assert.ok(preview.items.length < moviesInCatalog.length);
+  const el = (tag, attrs, ...children) => ({ tag, attrs, children: children.flat().filter(Boolean) });
+  const [header, grid] = christmasPage(el, { sections: { movies: moviesInCatalog,
+    series: [item('unlisted', { title: 'Una Navidad' }, { kind: 'tv' })] } });
+  assert.equal(header.children[2].children[0], 'Navidad de cine');
+  assert.equal(header.children[3].children[0], '60 películas');
+  assert.equal(grid.children.length, moviesInCatalog.length);
+  assert.ok(grid.children.every(({ attrs }) => attrs.href.startsWith('#/peliculas/')));
 });
 
 test('the documentary section and home show the same top, using votes until ranks are published', () => {

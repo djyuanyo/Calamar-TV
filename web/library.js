@@ -435,6 +435,41 @@ export function platformRows(library, name, now = Date.now()) {
   return { all, rows };
 }
 
+export const CHRISTMAS_PAGE = 'navidad-de-cine';
+export const CHRISTMAS_TITLE = 'Navidad de cine';
+const christmasWords = /\b(navidad(?:es)?|naviden[oa]s?|nochebuena|christmas|xmas|papa noel|santa claus|noche de reyes)\b/;
+const christmasClassics = /^(?:(?:solo en casa|mi pobre angelito|home alone)(?: [0-9]+(?: .*)?)?|(?:el |the )?grinch|(?:the )?polar express|love actually|klaus|elf)$/;
+const christmasText = (value) => norm(value || '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+
+function tagNames(value) {
+  if (typeof value === 'string') return [value];
+  if (Array.isArray(value)) return value.flatMap(tagNames);
+  if (!value || typeof value !== 'object') return [];
+  return [value.name, value.title, ...tagNames(value.keywords), ...tagNames(value.results)].filter(Boolean);
+}
+
+/** A local collection: only published movie records, recomputed as the catalogue changes. */
+export function christmasMovies(items) {
+  const matching = items.filter((item) => {
+    if (item.kind === 'tv' || item.tmdb?.kind === 'tv') return false;
+    const t = item.tmdb || {};
+    const titles = [item.title, item.originalTitle, item.original_title, t.title, t.originalTitle, t.original_title];
+    if (titles.some((title) => {
+      const value = christmasText(title);
+      return christmasWords.test(value) || christmasClassics.test(value);
+    })) return true;
+    return [item.overview, t.overview, ...tagNames(item.tags), ...tagNames(item.keywords),
+      ...tagNames(t.tags), ...tagNames(t.keywords), ...tagNames(item.genres), ...tagNames(t.genres)].some((value) => christmasWords.test(christmasText(value)));
+  });
+  const seen = new Set();
+  return matching.filter((item) => {
+    if (!item.id) return true;
+    if (seen.has(item.id)) return false;
+    seen.add(item.id);
+    return true;
+  });
+}
+
 /**
  * The rows of a section page, in order: [{ key, title, kind, items }]. kind is 'poster', 'top' (big
  * numbers), 'big' (large posters) or 'continue' (filled by the page with what this browser left half watched).
@@ -452,8 +487,10 @@ export function browseRows(section, items, { now = Date.now(), watchedIds = [], 
     : top.length > 1 ? `Las ${top.length} ${section.label.toLowerCase()} más populares de la semana` : `La ${section.one} más popular de la semana`;
   add('top', topTitle, top, 'top');
   // Movies offer horror through the category picker without a dedicated row.
-  if (section.key === 'movies') GENRE_ROWS.terror.genres.forEach(g => used.add(g));
-  else genre(GENRE_ROWS.terror, 'horror');
+  if (section.key === 'movies') {
+    GENRE_ROWS.terror.genres.forEach(g => used.add(g));
+    add('christmas', CHRISTMAS_TITLE, christmasMovies(items).sort(byInterest).slice(0, 12), 'christmas');
+  } else genre(GENRE_ROWS.terror, 'horror');
   // Large posters: what arrived lately («Recién llegada») and series with a new episode, the newest first.
   add('new', 'Novedades en Calamar TV', freshTitles(items, now), 'big');
   add('continue', name ? `Seguir viendo para ${name}` : 'Seguir viendo', [], 'continue');
@@ -577,6 +614,7 @@ export function libraryPage(el, section, library, { watching = [], name = '', op
       return mine.length ? continueRow(el, mine, { open, remove }, row.title) : [];
     }
     if (row.kind === 'top') return topRow(el, row.items.map((item) => ({ section, item })), '', row.title);
+    if (row.kind === 'christmas') return christmasBanner(el, section, row.items);
     if (row.kind === 'horror') return horrorBanner(el, row.title, row.items.map((item) => ({ section, item })), { onclick: (event) => {
       // «Descubrir todo»: every horror title of this section, as when «Terror» is chosen in the categories.
       event.preventDefault();
@@ -674,6 +712,27 @@ export function platformPage(el, library, name, random = Math.random, settings =
     el('div', { class: 'rail browse-rail' }, row.entries.map(({ section, item }) => browseCard(el, section, item))));
   if (!all.length) nodes.push(el('p', { class: 'status' }, `Todavía no hay títulos de ${name}.`));
   return nodes;
+}
+
+function christmasBanner(el, section, items) {
+  return [el('section', { class: 'christmas-banner', 'aria-label': CHRISTMAS_TITLE },
+    el('p', { class: 'christmas-kicker' }, 'Colección especial'),
+    el('h2', {}, CHRISTMAS_TITLE),
+    el('div', { class: 'rail browse-rail' }, items.map((item) => browseCard(el, section, item))),
+    el('a', { class: 'btn christmas-all', href: `#/${CHRISTMAS_PAGE}` }, 'Ver todas'))];
+}
+
+/** Unlike the preview rail, the collection page does not cap the number of matches. */
+export function christmasPage(el, library) {
+  const section = LIBRARY_SECTIONS[0];
+  const items = christmasMovies(library?.sections?.movies || []).sort((a, b) => itemTitle(a).localeCompare(itemTitle(b), 'es'));
+  return [el('section', { class: 'christmas-banner christmas-page' },
+    el('a', { class: 'ghost', href: `#/${section.page}` }, '‹ Películas'),
+    el('p', { class: 'christmas-kicker' }, 'Colección especial'),
+    el('h1', {}, CHRISTMAS_TITLE),
+    el('p', {}, items.length === 1 ? '1 película' : `${items.length} películas`)),
+    items.length ? el('div', { class: 'poster-grid' }, items.map((item) => browseCard(el, section, item)))
+      : el('p', { class: 'status' }, 'Todavía no hay películas navideñas en el catálogo.')];
 }
 
 /** «Especial Halloween»: every horror title of the library, by section. */
