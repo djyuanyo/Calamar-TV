@@ -34,7 +34,8 @@ final class UpdateNotices {
     NotificationManager manager = context.getSystemService(NotificationManager.class);
     if (!manager.areNotificationsEnabled() || (Build.VERSION.SDK_INT >= 33
         && context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED)) return false;
-    NotificationChannel channel = Build.VERSION.SDK_INT >= 26 ? manager.getNotificationChannel(CHANNEL) : null;
+    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return true;
+    NotificationChannel channel = manager.getNotificationChannel(CHANNEL);
     return channel == null || channel.getImportance() != NotificationManager.IMPORTANCE_NONE;
   }
 
