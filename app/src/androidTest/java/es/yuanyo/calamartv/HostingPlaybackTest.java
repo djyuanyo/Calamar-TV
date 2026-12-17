@@ -68,7 +68,8 @@ public class HostingPlaybackTest {
     String direct = "https://example.invalid/live.m3u8";
     Intent intent = new Intent(ApplicationProvider.getApplicationContext(), NativePlayerActivity.class)
         .putExtra("page_url", embed).putExtra("title", "Evento con dos señales")
-        .putStringArrayListExtra("channel_streams", new java.util.ArrayList<>(java.util.Arrays.asList(embed, direct)));
+        .putStringArrayListExtra("channel_streams", new java.util.ArrayList<>(java.util.Arrays.asList(embed, direct)))
+        .putStringArrayListExtra(AppSources.CONFIGURED_LINKS, new java.util.ArrayList<>(java.util.Arrays.asList(direct, embed)));
     Field browser = NativePlayerActivity.class.getDeclaredField("browser");
     Field player = NativePlayerActivity.class.getDeclaredField("player");
     Field button = NativePlayerActivity.class.getDeclaredField("sourceButton");
@@ -91,18 +92,22 @@ public class HostingPlaybackTest {
       assertTrue("The public iframe should open without a hosting lookup", opened.get());
       if (ApplicationProvider.getApplicationContext().getPackageManager()
           .hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
-        // Use the remote on Android TV. Synthetic touch can be rejected by the TV input stack.
         Field dialog = NativePlayerActivity.class.getDeclaredField("sourceDialog");
         dialog.setAccessible(true);
+        var instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+        instrumentation.waitForIdleSync();
+        onView(withText("Evento con dos señales · Señal 2")).inRoot(isDialog()).check(matches(isChecked()));
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_UP);
+        instrumentation.waitForIdleSync();
         scenario.onActivity(activity -> {
           try {
             android.widget.ListView list = ((android.app.AlertDialog) dialog.get(activity)).getListView();
-            assertTrue("The remote must focus the source list", list.requestFocus() || list.hasFocus());
-            list.setSelection(0);
+            assertTrue("The remote must focus the source list", list.hasFocus());
+            assertEquals("Up must move from the checked iframe to the direct source", 0, list.getSelectedItemPosition());
           } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
         });
-        onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog())
-            .perform(androidx.test.espresso.action.ViewActions.pressKey(android.view.KeyEvent.KEYCODE_DPAD_CENTER));
+        instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        instrumentation.waitForIdleSync();
       } else {
         onView(withText("Evento con dos señales · Señal 1")).inRoot(isDialog()).perform(click());
       }

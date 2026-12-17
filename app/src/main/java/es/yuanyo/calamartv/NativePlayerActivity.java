@@ -1817,8 +1817,14 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     });
     sourceDialog.show();
     if (isTelevision()) {
-      sourceDialog.getListView().requestFocus();
-      if (checked >= 0) sourceDialog.getListView().setSelection(checked);
+      AlertDialog shown = sourceDialog;
+      android.widget.ListView choices = shown.getListView();
+      choices.post(() -> {
+        if (sourceDialog != shown || !shown.isShowing() || choices.getCount() == 0) return;
+        // A previous tap can leave the window in touch mode. Restore a real D-pad selection.
+        choices.requestFocusFromTouch();
+        choices.setSelection(Math.max(0, checked));
+      });
     }
   }
 
