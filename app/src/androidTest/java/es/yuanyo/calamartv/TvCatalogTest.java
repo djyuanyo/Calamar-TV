@@ -58,7 +58,12 @@ public class TvCatalogTest {
           activity.home();
         } catch (org.json.JSONException failure) { throw new AssertionError(failure); }
 
-        View avatar = described(activity.root, "Menú de perfil");
+        View avatar = described(activity.root, "Mi Cuenta");
+        View brand = described(activity.root, "Calamar TV");
+        assertNotNull(brand);
+        assertFalse("The remote must skip the branding", brand.isFocusable());
+        assertFalse(brand.isClickable());
+        assertFalse(brand.requestFocus());
         View search = described(activity.root, "Buscar");
         assertNotNull(avatar);
         assertNotNull(search);
@@ -81,16 +86,16 @@ public class TvCatalogTest {
         assertTrue(active instanceof android.widget.TextView);
         assertEquals("TV", ((android.widget.TextView) active).getText().toString());
         assertTrue("The remote keeps focus on the active tab", active.isSelected());
-        assertTrue(described(activity.root, "Menú de perfil").requestFocusFromTouch());
+        assertTrue(described(activity.root, "Mi Cuenta").requestFocusFromTouch());
       });
-      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
-      remote.waitForIdleSync();
-      androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Favoritos"))
-          .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
-          .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
-      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
-      remote.waitForIdleSync();
-      scenario.onActivity(activity -> assertTrue(described(activity.root, "Menú de perfil").hasFocus()));
+      android.app.Instrumentation.ActivityMonitor accounts = remote.addMonitor(AccountActivity.class.getName(), null, false);
+      try {
+        remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        android.app.Activity account = remote.waitForMonitorWithTimeout(accounts, 5000);
+        assertTrue("The avatar opens the account Activity directly", account instanceof AccountActivity);
+        assertTrue(account.getIntent().getBooleanExtra(AccountActivity.TV_SHORTCUTS, false));
+        remote.runOnMainSync(account::finish);
+      } finally { remote.removeMonitor(accounts); }
     }
   }
 
@@ -104,6 +109,62 @@ public class TvCatalogTest {
       }
     }
     return null;
+  }
+
+  @Test public void guideKeyOpensNumberedChannelsFromTheTvCatalog() {
+    android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+    try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
+      scenario.onActivity(activity -> {
+        activity.television = true;
+        activity.mode = "TV";
+        activity.home();
+        assertEquals(1, TvChannelGuide.number("fixture-0"));
+      });
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_GUIDE);
+      remote.waitForIdleSync();
+      androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withText("Guía de TV"))
+          .inRoot(androidx.test.espresso.matcher.RootMatchers.isDialog())
+          .check(androidx.test.espresso.assertion.ViewAssertions.matches(androidx.test.espresso.matcher.ViewMatchers.isDisplayed()));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_BACK);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertEquals("TV", activity.mode));
+    }
+  }
+
+  @Test public void remoteDigitsTuneTheCorrespondingNativeChannel() throws Exception {
+    android.content.Context context = androidx.test.core.app.ApplicationProvider.getApplicationContext();
+    org.junit.Assume.assumeTrue(MultiEventPicker.television(context));
+    String media = "https://example.invalid/tv-guide-fixture.m3u8";
+    java.util.List<Catalog.Channel> catalog = new java.util.ArrayList<>();
+    for (int i = 1; i <= 2; i++) catalog.add(new Catalog.Channel(new org.json.JSONObject()
+        .put("id", "number-fixture-" + i).put("name", "Canal de prueba " + i)
+        .put("streams", new org.json.JSONArray().put(media)), false));
+    android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+    TvChannelGuide.remember(catalog, new org.json.JSONObject());
+    android.content.Intent original = TvChannelGuide.snapshot().find(1).intent(context);
+    try (ActivityScenario<NativePlayerActivity> scenario = ActivityScenario.launch(original)) {
+      java.util.concurrent.atomic.AtomicReference<android.content.Intent> tuned =
+          new java.util.concurrent.atomic.AtomicReference<>();
+      android.app.Instrumentation.ActivityMonitor monitor = new android.app.Instrumentation.ActivityMonitor() {
+        @Override public android.app.Instrumentation.ActivityResult onStartActivity(android.content.Intent intent) {
+          if (intent.getComponent() != null
+              && NativePlayerActivity.class.getName().equals(intent.getComponent().getClassName())) {
+            tuned.set(new android.content.Intent(intent));
+            return new android.app.Instrumentation.ActivityResult(android.app.Activity.RESULT_CANCELED, null);
+          }
+          return null;
+        }
+      };
+      remote.addMonitor(monitor);
+      try {
+        remote.waitForIdleSync();
+        remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_2);
+        remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+        remote.waitForIdleSync();
+        assertNotNull("Numeric entry must tune the channel", tuned.get());
+        assertEquals("c:number-fixture-2", tuned.get().getStringExtra("audience_target"));
+      } finally { remote.removeMonitor(monitor); }
+    }
   }
 
   @Test public void liveSportTabsFilterAndRetainRemoteFocus() throws Exception {

@@ -84,6 +84,136 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   private long guideNextLoad;
   private int guideSession;
   private final Runnable programmeTick = this::refreshProgramme;
+  private android.app.Dialog tvGuideDialog;
+  private TvChannelGuide.Snapshot tvCatalog;
+  private boolean tvCatalogLoading;
+  private int tvCatalogSession;
+  private Runnable tvCatalogReady;
+  private TextView channelNumberOverlay;
+  private final StringBuilder channelDigits = new StringBuilder();
+  private final Runnable tuneDigits = this::commitChannelDigits;
+
+  private String liveChannelId() {
+    String target = getIntent().getStringExtra("audience_target");
+    return isTelevision() && progressEntry == null && !getIntent().hasExtra("progress_entry")
+        && target != null && target.startsWith("c:") && target.length() > 2 ? target.substring(2) : null;
+  }
+
+  private TvChannelGuide.Snapshot availableTvCatalog() {
+    TvChannelGuide.Snapshot current = TvChannelGuide.snapshot();
+    return current == null ? tvCatalog : current;
+  }
+
+  private void warmTvCatalog(Runnable ready) {
+    if (availableTvCatalog() != null) { if (ready != null) ready.run(); return; }
+    if (ready != null) tvCatalogReady = ready;
+    if (tvCatalogLoading) return;
+    tvCatalogLoading = true;
+    final int session = ++tvCatalogSession;
+    sourceMenuWorker.execute(() -> {
+      TvChannelGuide.Snapshot result = TvChannelGuide.restore(getApplicationContext());
+      handler.post(() -> {
+        if (session != tvCatalogSession) return;
+        tvCatalogLoading = false;
+        Runnable deliver = tvCatalogReady;
+        tvCatalogReady = null;
+        if (!active || isFinishing() || isDestroyed()) return;
+        tvCatalog = result;
+        if (deliver != null) deliver.run();
+      });
+    });
+  }
+
+  private void openTvGuide() {
+    if (!active || liveChannelId() == null || tvGuideDialog != null || isFinishing()) return;
+    cancelChannelDigits();
+    final TvChannelGuide.Snapshot snapshot = availableTvCatalog();
+    if (snapshot == null) {
+      Toast.makeText(this, "Cargando los canales de la guía…", Toast.LENGTH_SHORT).show();
+      warmTvCatalog(this::openTvGuide);
+      return;
+    }
+    playerView.hideController();
+    tvGuideDialog = TvGuideDialog.show(this, snapshot, liveChannelId(), c -> tuneTv(snapshot.find(c.id)), () -> {
+      tvGuideDialog = null;
+      if (active && fullscreen) applySystemBars(true);
+    }, programmeUrl, programmeGuide);
+  }
+
+  private void tuneTv(TvChannelGuide.Entry entry) {
+    if (entry == null || !active || liveChannelId() == null || isFinishing()) return;
+    if (entry.channel.id.equals(liveChannelId())) {
+      playerView.showController();
+      return;
+    }
+    if (castPlayback) {
+      Toast.makeText(this, "Desconecta Chromecast para cambiar de canal con el mando.", Toast.LENGTH_SHORT).show();
+      return;
+    }
+    Intent next = entry.intent(this);
+    if (next == null) return;
+    if (sleepTimer != null) next.putExtra(SleepTimer.DEADLINE, sleepTimer.deadline());
+    startActivity(next);
+    finish(); // Do not stack every channel the viewer has zapped through.
+  }
+
+  private void addChannelNumberOverlay() {
+    if (liveChannelId() == null) return;
+    channelNumberOverlay = new TextView(this);
+    channelNumberOverlay.setTextColor(Ui.FG);
+    channelNumberOverlay.setTextSize(25);
+    channelNumberOverlay.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+    channelNumberOverlay.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    channelNumberOverlay.setBackground(Ui.shape(this, 0xee121923, 12, 1, 0x55ffffff));
+    channelNumberOverlay.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), Ui.dp(this, 8));
+    channelNumberOverlay.setVisibility(View.GONE);
+    FrameLayout.LayoutParams placement = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+    placement.topMargin = Ui.dp(this, 72);
+    placement.leftMargin = Ui.dp(this, 24);
+    stage.addView(channelNumberOverlay, placement);
+  }
+
+  private static int remoteDigit(int key) {
+    if (key >= KeyEvent.KEYCODE_0 && key <= KeyEvent.KEYCODE_9) return key - KeyEvent.KEYCODE_0;
+    if (key >= KeyEvent.KEYCODE_NUMPAD_0 && key <= KeyEvent.KEYCODE_NUMPAD_9)
+      return key - KeyEvent.KEYCODE_NUMPAD_0;
+    return -1;
+  }
+
+  private void appendChannelDigit(int digit) {
+    if (channelDigits.length() >= 5) channelDigits.setLength(0);
+    channelDigits.append(digit);
+    channelNumberOverlay.setText("Canal " + channelDigits);
+    channelNumberOverlay.setVisibility(View.VISIBLE);
+    handler.removeCallbacks(tuneDigits);
+    handler.postDelayed(tuneDigits, 1100L);
+  }
+
+  private void commitChannelDigits() {
+    if (channelDigits.length() == 0) return;
+    int number = Integer.parseInt(channelDigits.toString());
+    cancelChannelDigits();
+    TvChannelGuide.Snapshot snapshot = availableTvCatalog();
+    if (snapshot == null) {
+      warmTvCatalog(() -> tuneNumber(availableTvCatalog(), number));
+      return;
+    }
+    tuneNumber(snapshot, number);
+  }
+
+  private void tuneNumber(TvChannelGuide.Snapshot snapshot, int number) {
+    if (!active || isFinishing() || tvGuideDialog != null) return;
+    TvChannelGuide.Entry entry = snapshot == null ? null : snapshot.find(number);
+    if (entry == null) Toast.makeText(this, "El canal " + number + " no está disponible.", Toast.LENGTH_SHORT).show();
+    else tuneTv(entry);
+  }
+
+  private void cancelChannelDigits() {
+    handler.removeCallbacks(tuneDigits);
+    channelDigits.setLength(0);
+    if (channelNumberOverlay != null) channelNumberOverlay.setVisibility(View.GONE);
+  }
+
 
   private void refreshProgramme() {
     if (!active || programmeUrl == null || isFinishing()) return;
@@ -434,8 +564,9 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     multiButton.setContentDescription("Multipantalla"); multiButton.setFocusable(true);
     multiButton.setPadding(Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9), Ui.dp(this, 9));
     multiButton.setBackground(Ui.focusFill(this, Ui.SURFACE, 0xff30352a, Ui.ACC, 999, 0));
-    multiButton.setVisibility(getIntent().hasExtra("progress_entry") ? View.GONE : View.VISIBLE);
+    multiButton.setVisibility(canOpenMultiscreen() ? View.VISIBLE : View.GONE);
     multiButton.setOnClickListener(v -> chooseMultiEvent()); controls.addView(multiButton, new LinearLayout.LayoutParams(buttonSize));
+    if (liveChannelId() != null) button(controls, "Guía TV", this::openTvGuide);
     if (SleepTimer.supported(this)) {
       sleepTimer = new SleepTimer(this, state == null ? getIntent().getLongExtra(SleepTimer.DEADLINE, 0) : state.getLong(SleepTimer.DEADLINE),
           () -> {
@@ -518,6 +649,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         });
     stage.addView(playerView, new FrameLayout.LayoutParams(-1, -1));
     addProgrammeOverlay();
+    addChannelNumberOverlay();
     if (progressEntry != null && progressEntry.has("intro_start")) addSkipButtons();
     // On a phone or tablet an event with a Google match link opens in the page, with the match's
     // information, statistics and line-ups under the video; Android TV keeps the full-screen player.
@@ -565,8 +697,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   // ---- Full screen ----------------------------------------------------------------------------
 
   private boolean isTelevision() {
-    return (getResources().getConfiguration().uiMode & Configuration.UI_MODE_TYPE_MASK)
-        == Configuration.UI_MODE_TYPE_TELEVISION;
+    return MultiEventPicker.television(this);
   }
 
   /** The video fills the screen, or with the match under it a 16:9 box at the top. */
@@ -627,8 +758,13 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     }
   }
 
+  private boolean canOpenMultiscreen() {
+    return !getIntent().hasExtra("progress_entry") && progressEntry == null
+        && (!isTelevision() || liveChannelId() != null);
+  }
+
   private void chooseMultiEvent() {
-    if (getIntent().hasExtra("progress_entry") || progressEntry != null) return;
+    if (!canOpenMultiscreen()) return;
     if (browser != null && player == null) { Toast.makeText(this, "Esta fuente no admite multipantalla en la app.", Toast.LENGTH_LONG).show(); return; }
     String target = getIntent().getStringExtra("audience_target");
     java.util.List<String> selected = java.util.Collections.singletonList(target == null ? "current" : target);
@@ -641,7 +777,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       if (first.isEmpty()) return;
       java.util.ArrayList<String> titles = new java.util.ArrayList<>(java.util.Arrays.asList(title == null ? "Canal" : title, event.name));
       java.util.ArrayList<String> streams = new java.util.ArrayList<>(java.util.Arrays.asList(android.text.TextUtils.join("\n", first), android.text.TextUtils.join("\n", AppSources.forAndroid(event.streams))));
-      java.util.ArrayList<String> targets = new java.util.ArrayList<>(java.util.Arrays.asList(target == null ? "" : target, AudienceModel.target(true, event.id)));
+      java.util.ArrayList<String> targets = new java.util.ArrayList<>(java.util.Arrays.asList(target == null ? "" : target, MultiEventPicker.target(event)));
       java.util.ArrayList<String> channels = new java.util.ArrayList<>(java.util.Arrays.asList(getIntent().getStringExtra("audience_channel"), event.channelId));
       Intent intent = new Intent(this, MultiPlayerActivity.class).putStringArrayListExtra(MultiPlayerActivity.TITLES, titles)
           .putStringArrayListExtra(MultiPlayerActivity.STREAMS, streams).putStringArrayListExtra("audience_targets", targets).putStringArrayListExtra("audience_channels", channels)
@@ -776,6 +912,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
 
   private void startPlayback() {
     active = true;
+    if (liveChannelId() != null) warmTvCatalog(null);
     refreshProgramme();
     if (castPlayback && castControls != null && castControls.connected()) {
       status.setText("Reproduciendo en Chromecast. Pulsa Compartir pantalla para ver los controles de la TV.");
@@ -2066,6 +2203,24 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   public boolean dispatchKeyEvent(KeyEvent event) {
     if (isTelevision() && active
         && playerView != null && (sourceDialog == null || !sourceDialog.isShowing())) {
+      if (liveChannelId() != null && channelNumberOverlay != null && tvGuideDialog == null
+          && multiPicker == null && reportDialog == null) {
+        int key = event.getKeyCode(), digit = remoteDigit(key);
+        if (key == KeyEvent.KEYCODE_GUIDE || digit >= 0) {
+          if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) {
+            if (key == KeyEvent.KEYCODE_GUIDE) openTvGuide();
+            else appendChannelDigit(digit);
+          }
+          return true;
+        }
+        if (channelDigits.length() > 0) {
+          if (key == KeyEvent.KEYCODE_DPAD_CENTER || key == KeyEvent.KEYCODE_ENTER || key == KeyEvent.KEYCODE_NUMPAD_ENTER) {
+            if (event.getAction() == KeyEvent.ACTION_UP) commitChannelDigits();
+            return true;
+          }
+          if (event.getAction() == KeyEvent.ACTION_DOWN) cancelChannelDigits();
+        }
+      }
       if (sourceButton != null && event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_MENU) { chooseSource(); return true; }
       if (sourceButton != null && event.getAction() == KeyEvent.ACTION_DOWN && event.getKeyCode() == KeyEvent.KEYCODE_DPAD_UP) {
         playerView.showController(); panel.setVisibility(View.VISIBLE);
@@ -2088,6 +2243,11 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     if (stopAccess != null) { stopAccess.run(); stopAccess = null; }
     if (multiPicker != null) { multiPicker.dismiss(); multiPicker = null; }
     active = false;
+    cancelChannelDigits();
+    if (tvGuideDialog != null) { tvGuideDialog.dismiss(); tvGuideDialog = null; }
+    tvCatalogLoading = false;
+    tvCatalogSession++;
+    tvCatalogReady = null;
     if (sourceDialog != null) { sourceDialog.dismiss(); sourceDialog = null; }
     generation++;
     guideSession++;

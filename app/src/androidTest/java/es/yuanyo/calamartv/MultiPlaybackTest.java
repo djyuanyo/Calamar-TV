@@ -55,7 +55,7 @@ public class MultiPlaybackTest {
     while(!focused.get()&&SystemClock.elapsedRealtime()<deadline){main(()->{Dialog d=(Dialog)field(activity,activity instanceof MultiPlayerActivity?"picker":"multiPicker");value.set(d);focused.set(d!=null&&d.isShowing()&&d.getWindow().getDecorView().hasWindowFocus());detail.set("dialog="+(d==null?"null":("showing="+d.isShowing()+", flags="+d.getWindow().getAttributes().flags+", focus="+d.getCurrentFocus()))+", activityFocus="+activity.hasWindowFocus()+", active="+field(activity,"active")+", tiles="+(activity instanceof MultiPlayerActivity?tiles((MultiPlayerActivity)activity).size():1));});SystemClock.sleep(100);}
     assertTrue("The event selector must receive real input focus: "+detail.get()+(focused.get()?"":"; "+windowFocus()),focused.get());return value.get();
   }
-  static void search(Dialog dialog,String query)throws Exception{main(()->{EditText input=find(dialog.getWindow().getDecorView(),EditText.class,"Buscar evento para multipantalla");assertNotNull(input);assertTrue(input.isShown());input.setText(query);});}
+  static void search(Dialog dialog,String query)throws Exception{main(()->{EditText input=find(dialog.getWindow().getDecorView(),EditText.class,null);assertNotNull(input);assertTrue(input.isShown());input.setText(query);});}
   static void choose(Dialog dialog,String name)throws Exception{
     search(dialog,name);main(()->{GridView list=find(dialog.getWindow().getDecorView(),GridView.class,null);assertNotNull(list);assertEquals(1,list.getAdapter().getCount());assertTrue(list.getAdapter().isEnabled(0));
       assertEquals(name,((Catalog.Channel)list.getAdapter().getItem(0)).name);android.view.View row=list.getAdapter().getView(0,null,list);assertTrue(row instanceof LinearLayout);assertNotNull(find(row,ImageView.class,null));assertNotNull(find(row,TextView.class,null));list.performItemClick(row,0,list.getAdapter().getItemId(0));});
@@ -82,7 +82,10 @@ public class MultiPlaybackTest {
     String pixel="data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aC1sAAAAASUVORK5CYII=";
     catalog.put("leagues",new JSONArray().put(new JSONObject().put("id","league-fixture").put("name","Liga de prueba")));
     catalog.put("teams",new JSONArray().put(new JSONObject().put("id","home-fixture").put("name","Águilas").put("logo",pixel)).put(new JSONObject().put("id","away-fixture").put("name","Betis").put("logo",pixel)));
-    for(int i=0;i<names.length;i++)events.put(new JSONObject().put("id","multi-fixture-"+i).put("name",names[i]).put("cover",pixel).put("leagueId","league-fixture").put("homeTeamId","home-fixture").put("awayTeamId","away-fixture").put("streams",new JSONArray().put("https://zicotv.cc/api/player/"+(i+2))));
+    String kickoff=java.time.Instant.now().minusSeconds(10).truncatedTo(java.time.temporal.ChronoUnit.SECONDS).toString();
+    catalog.getJSONArray("channels").put(new JSONObject().put("id","multi-tv-channel").put("name","Canal fixture 99")
+        .put("streams",new JSONArray().put("https://example.org/canal-fixture.m3u8")));
+    for(int i=0;i<names.length;i++)events.put(new JSONObject().put("id","multi-fixture-"+i).put("name",names[i]).put("startAt",kickoff).put("cover",pixel).put("leagueId","league-fixture").put("homeTeamId","home-fixture").put("awayTeamId","away-fixture").put("streams",new JSONArray().put("https://zicotv.cc/api/player/"+(i+2))));
     catalog.put("events",events);SharedCatalog.validate(catalog);SharedCatalog.cache(context,catalog);
     HeldCertificate cert=new HeldCertificate.Builder().commonName("calamarmenciano.com").addSubjectAlternativeName("calamarmenciano.com").addSubjectAlternativeName("www.calamarmenciano.com").build();
     HandshakeCertificates serverTls=new HandshakeCertificates.Builder().heldCertificate(cert).build(),tls=new HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate()).build();
@@ -107,18 +110,52 @@ public class MultiPlaybackTest {
       try(ActivityScenario<NativePlayerActivity> movie=ActivityScenario.launch(new Intent(context,NativePlayerActivity.class).putExtra("page_url","https://zicotv.cc/api/player/1").putExtra("title","Película de prueba").putExtra("progress_entry","{\"key\":\"vod-fixture\",\"page\":\"peliculas\",\"item\":\"vod-fixture\"}"))){
         movie.onActivity(a->{try{android.view.View button=find(a.getWindow().getDecorView(),android.view.View.class,"Multipantalla");assertNotNull(button);assertEquals(android.view.View.GONE,button.getVisibility());Method choose=NativePlayerActivity.class.getDeclaredMethod("chooseMultiEvent");choose.setAccessible(true);choose.invoke(a);assertNull(field(a,"multiPicker"));}catch(Exception e){throw new AssertionError(e);}});assertNull("A film must never launch multi-screen",launch.get());
       }
-      try(ActivityScenario<NativePlayerActivity> single=ActivityScenario.launch(new Intent(context,NativePlayerActivity.class).putExtra("page_url","https://zicotv.cc/api/player/1").putExtra("title","Canal inicial"))){
+      try(ActivityScenario<NativePlayerActivity> single=ActivityScenario.launch(new Intent(context,NativePlayerActivity.class).putExtra("page_url","https://zicotv.cc/api/player/1").putExtra("title","Canal inicial").putExtra("audience_target","c:multi-current").putExtra("audience_channel","multi-current").putStringArrayListExtra("channel_streams",new java.util.ArrayList<>(java.util.Collections.singletonList("https://zicotv.cc/api/player/1"))))){
         long deadline=SystemClock.elapsedRealtime()+30000;AtomicBoolean playing=new AtomicBoolean();
         while(!playing.get()&&SystemClock.elapsedRealtime()<deadline){single.onActivity(a->{try{ExoPlayer p=(ExoPlayer)field(a,"player");playing.set(p!=null&&p.isPlaying()&&p.getVideoSize().width>0);}catch(Exception e){throw new AssertionError(e);}});SystemClock.sleep(100);}assertTrue(playing.get());
         AtomicReference<NativePlayerActivity> originalActivity=new AtomicReference<>();single.onActivity(originalActivity::set);
         main(()->{((androidx.media3.ui.PlayerView)field(originalActivity.get(),"playerView")).showController();android.view.View button=find(originalActivity.get().getWindow().getDecorView(),android.view.View.class,"Multipantalla");assertNotNull(button);assertTrue(button.isShown());button.requestFocus();button.performClick();});
-        Dialog selector=picker(originalActivity.get());main(()->{GridView grid=find(selector.getWindow().getDecorView(),GridView.class,null);assertNotNull(grid);if((context.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_TYPE_MASK)==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)assertTrue("TV selector must have multiple columns",grid.getNumColumns()>=2);});search(selector,"no existe");main(()->assertEquals(0,find(selector.getWindow().getDecorView(),GridView.class,null).getAdapter().getCount()));
+        Dialog selector=picker(originalActivity.get());main(()->{GridView grid=find(selector.getWindow().getDecorView(),GridView.class,null);assertNotNull(grid);if((context.getResources().getConfiguration().uiMode&android.content.res.Configuration.UI_MODE_TYPE_MASK)==android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)assertTrue("TV selector must have multiple columns",grid.getNumColumns()>=2);});if(MultiEventPicker.television(context)){
+          search(selector,"Canal fixture 99");main(()->{
+            GridView grid=find(selector.getWindow().getDecorView(),GridView.class,null);
+            assertEquals(1,grid.getAdapter().getCount());
+            assertEquals("c:multi-tv-channel",MultiEventPicker.target((Catalog.Channel)grid.getAdapter().getItem(0)));
+          });
+        }
+        search(selector,"no existe");main(()->assertEquals(0,find(selector.getWindow().getDecorView(),GridView.class,null).getAdapter().getCount()));
         search(selector,"aguilas");main(()->assertEquals(1,find(selector.getWindow().getDecorView(),GridView.class,null).getAdapter().getCount()));choose(selector,names[0]);
         assertNotNull(launch.get());assertEquals(Arrays.asList("Canal inicial",names[0]),launch.get().getStringArrayListExtra(MultiPlayerActivity.TITLES));
       }finally{instrumentation.removeMonitor(monitor);}
       assertNotNull(launch.get());Intent multiIntent=launch.get().setClass(context,MultiFixtureActivity.class);
       try(ActivityScenario<MultiFixtureActivity> multi=ActivityScenario.launch(multiIntent)){
         AtomicReference<MultiFixtureActivity> activity=new AtomicReference<>();multi.onActivity(activity::set);renders(activity.get(),2);foreground(activity.get());
+        if(MultiEventPicker.television(context)){
+          main(()->{
+            Object firstTile=tiles(activity.get()).get(0);
+            assertFalse(((TextView)field(firstTile,"name")).isShown());
+            assertFalse(((Button)field(firstTile,"sound")).isShown());
+            assertFalse(((Button)field(activity.get(),"addButton")).isShown());
+          });
+          instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+          main(()->{
+            Object firstTile=tiles(activity.get()).get(0);
+            assertTrue(((TextView)field(firstTile,"name")).isShown());
+            assertTrue(((Button)field(firstTile,"sound")).isShown());
+            Button add=(Button)field(activity.get(),"addButton");
+            assertTrue(add.isShown());
+            assertTrue(add.requestFocus());
+          });
+          // Even when a control owns D-pad focus the overlays must time out, not stay pinned.
+          SystemClock.sleep(4300);
+          main(()->{
+            assertFalse(((Button)field(activity.get(),"addButton")).isShown());
+            for(Object tile:tiles(activity.get())){
+              assertFalse(((TextView)field(tile,"name")).isShown());
+              assertFalse(((Button)field(tile,"remove")).isShown());
+            }
+          });
+          renders(activity.get(),2);
+        }
         AtomicReference<ExoPlayer> first=new AtomicReference<>();main(()->first.set(players(activity.get()).get(0)));
         int expected=3;for(String name:new String[]{names[1],names[2]}){
           main(()->{show(activity.get());((Button)field(activity.get(),"addButton")).performClick();});choose(picker(activity.get()),name);renders(activity.get(),expected++);foreground(activity.get());

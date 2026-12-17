@@ -43,6 +43,8 @@ public class AccountActivity extends Activity {
   private String editing; // null, "new" or the id of the profile being edited
   private final Profiles.Listener redraw = () -> runOnUiThread(this::draw);
   static final String REQUIRED = "required_sign_in";
+  static final String TV_SHORTCUTS = "tv_account_shortcuts", TV_ACTION = "tv_account_action";
+  static final String TV_FAVORITES = "favorites", TV_REFRESH = "refresh_catalog", TV_UPDATES = "check_updates";
   private FirebaseAuth.AuthStateListener authListener;
   private boolean required;
   private boolean emailWorking;
@@ -165,6 +167,11 @@ public class AccountActivity extends Activity {
     profile.addView(profiles);
     body.addView(profile);
     accountRows();
+    if (getIntent().getBooleanExtra(TV_SHORTCUTS, false)) {
+      menuItem("★", "Favoritos", () -> returnTvAction(TV_FAVORITES));
+      menuItem("↻", "Actualizar el catálogo", () -> returnTvAction(TV_REFRESH));
+      menuItem("↓", "Actualizaciones", () -> returnTvAction(TV_UPDATES));
+    }
     menuItem("✎", "Administrar perfiles", () -> { editing = "all"; draw(); });
     menuItem("👤", "Datos de la cuenta", () -> { editing = "cuenta"; draw(); });
     menuItem("？", "Ayuda", () -> { editing = "ayuda"; draw(); });
@@ -174,6 +181,11 @@ public class AccountActivity extends Activity {
     menuItem("⇥", "Cerrar sesión", () -> SharedCatalog.auth(this).signOut());
     body.addView(status);
     profiles.requestFocus();
+  }
+
+  private void returnTvAction(String action) {
+    setResult(RESULT_OK, new Intent().putExtra(TV_ACTION, action));
+    finish();
   }
 
   private void chooseProfile() {
