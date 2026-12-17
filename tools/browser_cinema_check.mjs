@@ -11,15 +11,18 @@ const root = resolve('web');
 const guide = 'https://guide.example.org/tv.xml.gz';
 const xml = '<tv><programme channel="local.tv" start="20261216190000 +0000" stop="20261216200000 +0000"><title>Actual de prueba</title></programme><programme channel="local.tv" start="20261216200000 +0000" stop="20261216210000 +0000"><title>Próximo de prueba</title></programme></tv>';
 const channel = { id: 'local', name: 'Canal de prueba', group: 'Generalistas', streams: ['https://video.example.org/live.m3u8'], epgId: 'local.tv', epgUrl: guide };
-const fixture = { channels: [channel], featured: ['local'], hidden: [], events: [], leagues: [], teams: [], libraryVisible: true };
-const movie = { id: 'm101', kind: 'movie', title: 'Película de prueba', url: 'https://example.test/film.mp4',
+const unplayable = { id: 'sin-senal', name: 'Canal sin señal', group: 'Generalistas', epgId: 'local.tv', epgUrl: guide, streams: [] };
+const matches = Array.from({ length: 42 }, (_, index) => ({ id: `match-${index}`, name: `Partido de prueba ${index + 1}`,
+  featured: true, leagueId: 'l-fixture', channelId: 'local', startAt: '2026-12-16T19:00:00Z' }));
+const fixture = { channels: [channel, unplayable], featured: ['local'], hidden: [], events: matches, leagues: [{ id: 'l-fixture', name: 'Liga de prueba' }], teams: [], libraryVisible: true };
+const movie = { id: 'm101', trend: 1, kind: 'movie', title: 'Película de prueba', url: 'https://example.test/film.mp4',
   tmdb: { id: 101, year: 2026, overview: 'Una aventura para comprobar la ficha.', backdrop: '/assets/calamar-menciano-tv.png', runtime: 96, genres: ['Aventura'] } };
-const series = { id: 's102', kind: 'tv', title: 'Serie de prueba',
+const series = { id: 's102', trend: 1, kind: 'tv', title: 'Serie de prueba',
   tmdb: { ...movie.tmdb, id: 102 }, episodes: [
     { id: 'e1', season: 1, episode: 1, name: 'Piloto', url: 'https://example.test/episode.mp4' },
     { id: 'e2', season: 2, episode: 1, name: 'Regreso', url: 'https://example.test/episode.mp4' },
   ] };
-const docs = [{ ...movie, id: 'doc-film', title: 'Documental de una parte' },
+const docs = [{ ...movie, id: 'doc-film', title: 'Documental de una parte', tmdb: { ...movie.tmdb, genres: ['Historia', 'Documental'] } },
   { ...series, id: 'doc-series', title: 'Documental por capítulos' }];
 const library = { index: { sections: { movies: 1, series: 1, documentaries: 1 } }, 'movies-0': { items: [movie] }, 'series-0': { items: [series] }, 'documentaries-0': { items: docs } };
 const firebase = fakeFirebase(fixture);
@@ -96,6 +99,13 @@ try {
   await tile.waitFor();
   assert.equal(await tile.getAttribute('href'), '#/documentales/doc-film');
   assert.equal(await page.getByRole('link', { name: /Documental por capítulos/ }).count(), 0);
+  const categories = page.getByLabel('Categoría', { exact: true });
+  assert.equal(await categories.locator('option[value="Documental"]').count(), 0);
+  await categories.selectOption('Historia');
+  await tile.waitFor();
+  assert.equal(await page.locator('.mobile-library-grid a').count(), 1);
+  await categories.selectOption('');
+  assert.equal(await page.locator('.mobile-library-ranking').isVisible(), true);
   await mobileNav.getByRole('link', { name: 'Series' }).click();
   await page.getByRole('link', { name: /Documental por capítulos/ }).waitFor();
   assert.equal(await page.getByRole('link', { name: /Documental de una parte/ }).count(), 0);
@@ -103,9 +113,40 @@ try {
   const row = page.getByRole('button', { name: /^Ver Canal de prueba/ });
   await row.getByText('Actual de prueba', { exact: true }).waitFor();
   assert.equal(await row.locator('progress').getAttribute('value'), '50');
-  await page.locator('.mobile-schedule').getByText('Próximo de prueba').waitFor();
+  const upcoming = page.locator('.mobile-schedule').getByRole('button', { name: /Canal de prueba.*Próximo de prueba/ });
+  await upcoming.waitFor();
+  assert.equal(await page.getByRole('button', { name: /Canal sin señal/ }).count(), 0);
+  assert.equal(await page.locator('.mobile-channel-card .card-viewers:visible').count(), 0);
+  await upcoming.click();
+  await page.waitForFunction(() => document.getElementById('player-title').textContent === 'Canal de prueba');
+  await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await mobileNav.getByRole('link', { name: 'Inicio' }).click();
   await page.getByRole('heading', { name: 'En emisión' }).waitFor();
+  const headlines = await page.locator('main h2').allTextContents();
+  assert.ok(headlines.indexOf('En emisión') < headlines.indexOf('Top 1 películas de la semana'));
+  assert.ok(headlines.indexOf('Liga de prueba') < headlines.indexOf('Recomendado para ti'));
+  assert.deepEqual((await page.locator('.mobile-title-kind').allTextContents()).slice(0, 3), ['Película', 'Serie', 'Documental']);
+  for (const width of [320, 360, 390]) {
+    await page.setViewportSize({ width, height: 844 });
+    const dimensions = await page.evaluate(() => ({
+      doc: document.documentElement.scrollWidth,
+      viewport: innerWidth,
+      header: document.querySelector('.top').getBoundingClientRect().width,
+      hero: document.querySelector('.highlight-slider').getBoundingClientRect().width,
+    }));
+    assert.deepEqual(dimensions, { doc: width, viewport: width, header: width, hero: width });
+    assert.equal(await page.locator('.slider-dots button').count(), 5);
+  }
+  const dot = page.locator('.slider-dots button').nth(1);
+  const title = await dot.getAttribute('aria-label');
+  await dot.click();
+  assert.equal(await page.locator('.highlight-slider h1').textContent(), title);
+  const { x, y, width, height } = await page.locator('.highlight-slider').boundingBox();
+  await page.mouse.move(x + width * .8, y + height * .32);
+  await page.mouse.down();
+  await page.mouse.move(x + width * .2, y + height * .32, { steps: 4 });
+  await page.mouse.up();
+  assert.notEqual(await page.locator('.highlight-slider h1').textContent(), title);
   await page.getByRole('button', { name: 'Buscar', exact: true }).click();
   assert.equal(await page.locator('#search').evaluate(node => node === document.activeElement), true);
   await page.locator('#search').press('Escape');
