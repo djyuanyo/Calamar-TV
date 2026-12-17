@@ -5,7 +5,7 @@ const register = `${base}/register`;
 const hlsLink = /^https:\/\/video\.calamarmenciano\.(?:com|es)\/iptv-hls\/([a-f0-9]{32})\/index\.m3u8(?:[?#][^\s]*)?$/;
 const legacyVideoOrigin = 'https://video.calamarmenciano.com';
 const videoOrigin = 'https://video.calamarmenciano.es';
-const management = 'https://calamarmenciano.com/calamar-iptv.php?iptv_admin=1';
+const management = 'https://calamarmenciano.es/calamar-iptv.php?iptv_admin=1';
 const overflowRelay = 'https://calamarmenciano.com/calamar-tv-relay.php';
 const overflowStream = `${overflowRelay}?stream=1&backup=`;
 

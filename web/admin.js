@@ -1,3 +1,4 @@
+import { foldSearchText } from './search-text.js';
 import { RIPPER_GUIDE, ripperMatches, assignRipper, channelGuideFields } from './epg-ripper.js';
 import { epgSource, loadGuide, onAir } from './epg.js';
 import { usersAdmin } from './users-admin.js';
@@ -535,8 +536,8 @@ function tdtTools(state, rerender) {
   const out = el('div', { class: 'list' });
   const all = merge(state.tdt || { channels: [] }, null);
   const draw = () => {
-    const q = query.value.trim().toLowerCase();
-    const found = q ? all.filter((c) => c.name.toLowerCase().includes(q)).slice(0, 30) : all.filter((c) => data.hidden.includes(c.id) || data.featured.includes(c.id));
+    const q = foldSearchText(query.value).trim();
+    const found = q ? all.filter((c) => foldSearchText(c.name).includes(q)).slice(0, 30) : all.filter((c) => data.hidden.includes(c.id) || data.featured.includes(c.id));
     out.replaceChildren(
       ...(found.length
         ? found.map((c) => {
@@ -859,8 +860,8 @@ function eventForm(existing, rerender, catalogState) {
   const draw = () => {
     const channel = choices.find((c) => c.id === selected) || data.channels.find((c) => c.id === selected);
     chosen.textContent = channel ? `Canal seleccionado: ${channel.name}${channel.tdt ? ' (TDT)' : ''}` : 'Añade enlaces manuales o selecciona un canal.';
-    const q = query.value.trim().toLocaleLowerCase('es');
-    const found = choices.filter((c) => c.name.toLocaleLowerCase('es').includes(q)).sort(byChannelName);
+    const q = foldSearchText(query.value).trim();
+    const found = choices.filter((c) => foldSearchText(c.name).includes(q)).sort(byChannelName);
     const button = (c) => el('button', { class: 'btn secondary', type: 'button', 'aria-pressed': String(c.id === selected), onclick: () => { selected = c.id; channelSelectedByAdmin = true; draw(); } }, `${c.id === selected ? '✓ ' : ''}${c.name}`);
     const mine = found.filter((c) => !c.tdt), public_ = found.filter((c) => c.tdt);
     options.replaceChildren(...([el('button', { class: 'btn secondary', type: 'button', 'aria-pressed': String(!selected), onclick: () => { selected = ''; channelSelectedByAdmin = true; draw(); } }, `${selected ? '' : '✓ '}Sin canal seleccionado`)]),
@@ -1175,8 +1176,8 @@ export async function eventChannelPanel(eventId, state) {
     } catch (error) { status.textContent = explain(error); status.className = 'error'; }
   };
   const draw = () => {
-    const q = query.value.trim().toLocaleLowerCase('es');
-    const found = choices.filter((c) => c.name.toLocaleLowerCase('es').includes(q)).sort(byChannelName);
+    const q = foldSearchText(query.value).trim();
+    const found = choices.filter((c) => foldSearchText(c.name).includes(q)).sort(byChannelName);
     const button = (c) => el('button', { class: 'btn secondary', type: 'button', 'aria-pressed': String(c.id === selected), onclick: () => save(c.id) }, `${c.id === selected ? '✓ ' : ''}${c.name}`);
     const mine = found.filter((c) => !c.tdt), public_ = found.filter((c) => c.tdt);
     options.replaceChildren(

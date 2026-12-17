@@ -142,6 +142,40 @@ echo json_encode([$inputs, $legacy, $modern, $legacyIds, $modernIds,
         self.assertEqual(relay, 'c' * 32)
         self.assertEqual(twice, modern[1])
 
+    def test_direct_trial_only_signs_vetted_public_sources_and_keeps_vps_backup(self):
+        php = r'''
+define('CALAMAR_IPTV_LIBRARY', true);
+require 'hosting/calamar-iptv.php';
+putenv('CALAMAR_IPTV_STATE=' . trim(stream_get_contents(STDIN)));
+$_SERVER['HTTP_HOST'] = 'calamarmenciano.es';
+$public = 'https://rtvelivestream.rtve.es/rtvesec/la1/la1_main_dvr.m3u8';
+$relay = 'https://video.calamarmenciano.es/iptv-hls/' . str_repeat('a', 32) . '/index.m3u8';
+$station = ['target'=>'c:la-1','type'=>'live','full'=>'La 1','id'=>'la-1','name'=>'La 1','image'=>'','url'=>$relay];
+$bad = ['target'=>'c:la-2','url'=>'https://rtvelivestream.rtve.es/rtvesec/la2/la2_main_dvr.m3u8?secret=bad'] + $station;
+$unrelated = ['target'=>'c:other','url'=>$public] + $station;
+$old = ['Original'=>['stations'=>[$station,$bad,$unrelated],'groups'=>[],'image'=>'']];
+$pilot = iptvPilotFolders($old, [str_repeat('a',32) => $public]);
+iptvTrackedFolders($pilot, 'trial-token');
+$address = $pilot['Prueba IPTV directa']['stations'][0]['url'];
+parse_str(parse_url($address, PHP_URL_QUERY), $arg);
+$play = iptvPlaybackPayload('trial-token', $arg['play']);
+$denied = iptvPlaybackPayload('different-token', $arg['play']);
+iptvRecordOpen('trial-account', $play['target'], $play['full'], time());
+iptvRecordOpen('trial-account', $play['target'], $play['full'], time()+1);
+$log = iptvStateRead(iptvHistoryFile('trial-account'))['entries'];
+echo json_encode([array_keys($pilot), count($pilot['Prueba IPTV directa']['stations']), $play, $denied, count($log), $old['Original']['stations'][0]['url']]);
+'''
+        with tempfile.TemporaryDirectory() as state:
+            proc = subprocess.run(['php','-r',php], cwd=ROOT, check=True, capture_output=True, text=True, input=state)
+        self.assertEqual(proc.stderr, '')
+        groups, count, played, denied, visits, base = json.loads(proc.stdout)
+        self.assertEqual(groups, ['Prueba IPTV directa', 'Respaldo VPS'])
+        self.assertEqual(count, 1)
+        self.assertEqual(played['url'], 'https://rtvelivestream.rtve.es/rtvesec/la1/la1_main_dvr.m3u8')
+        self.assertIsNone(denied)
+        self.assertEqual(visits, 1)
+        self.assertIn('video.calamarmenciano.es/iptv-hls/', base)
+
     def test_channels_sources_and_covers_in_both_formats(self):
         mplus = 'https://media.example/movistar.m3u8'
         tdt_url = 'https://media.example/tdt.m3u8'

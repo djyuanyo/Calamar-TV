@@ -514,8 +514,10 @@ if (isset($_GET['lista']) && is_string($_GET['lista'])) {
 }
 
 if ($subscription && isset($_GET['play'])) iptvSignedPlayback($token, $subscription['uid'], $_GET['play']);
+$pilot = $subscription && iptvPublicRoot() === IPTV_NEW_HOSTING && ($_GET['directo'] ?? '') === '1';
+if ($pilot && iptvSigningKey() === '') iptvFail(503, 'El registro privado de aperturas no está disponible.');
 try {
-    $withVideos = ($_GET['solo'] ?? '') !== 'canales';
+    $withVideos = !$pilot && ($_GET['solo'] ?? '') !== 'canales';
     list($folders, $info, $channelsIcon) = iptvCachedCatalog($withVideos);
 } catch (Throwable $error) {
     iptvFail(502, 'No se pudo leer el catálogo de Calamar TV. Vuelve a intentarlo en unos minutos.');
@@ -542,7 +544,13 @@ function iptvBuildCatalog($withVideos) {
     return array($folders, $info, $channelsIcon);
 }
 
-if ($subscription) iptvTrackedFolders($folders, $token);
+if ($pilot) {
+    $folders = iptvPilotFolders($folders, iptvStateRead('originals.json'));
+    if (!$folders) iptvFail(404, 'No hay señales públicas compatibles para esta prueba.');
+    $info = 'Prueba IPTV directa · canales públicos';
+}
+// Do not swap an installed .es list to redirects until player compatibility is confirmed.
+if ($pilot || ($subscription && iptvPublicRoot() !== IPTV_NEW_HOSTING)) iptvTrackedFolders($folders, $token);
 header('Cache-Control: no-store');
 header('X-Robots-Tag: noindex');
 if (($_GET['formato'] ?? '') === 'wiseplay') {

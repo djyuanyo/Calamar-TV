@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { iptvPassword, iptvLink, madridEndOfDay, madridDate, iptvState } from '../web/iptv-lists.js';
+import { iptvPassword, iptvLink, iptvPilotLink, madridEndOfDay, madridDate, iptvState } from '../web/iptv-lists.js';
 
 test('codes use exactly 32 easy letters and digits, as required in production', () => {
   const a = iptvPassword(), b = iptvPassword();
@@ -40,4 +40,16 @@ test('a list can expire at a chosen hour, in Spanish time', () => {
   assert.equal(madridMoment('2026-12-31', '').toISOString(), '2026-12-31T22:59:59.000Z');
   assert.equal(madridTime(madridMoment('2026-12-31', '18:30')), '18:30');
   assert.match(iptvState({ expires: madridMoment('2030-01-02', '09:15') }, Date.parse('2026-11-19T12:00:00Z')), /a las 09:15/);
+});
+
+test('the trial is a separate private address and does not change standard playlists', () => {
+  const credential = 'Test000123456';
+  const trial = new URL(iptvPilotLink(credential)), wise = new URL(iptvPilotLink(credential, true));
+  assert.equal(trial.origin, 'https://calamarmenciano.es');
+  assert.equal(trial.pathname, '/calamar-iptv.php');
+  assert.equal(trial.searchParams.get('lista'), credential);
+  assert.equal(trial.searchParams.get('directo'), '1');
+  assert.equal(trial.searchParams.has('formato'), false);
+  assert.equal(wise.searchParams.get('formato'), 'wiseplay');
+  assert.doesNotMatch(iptvLink(credential), /directo/);
 });

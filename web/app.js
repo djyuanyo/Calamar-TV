@@ -1,3 +1,4 @@
+import { matchChannelText } from './search-text.js';
 import { loadGuide, onAir } from './epg.js';
 import { uiIcon } from './ui-icons.js';
 import { currentRouteHash, syncLibraryAddress, followLibraryLink } from './library-links.js';
@@ -699,14 +700,12 @@ function multiPage() {
   const matches = events(state.channels, state.custom, Date.now(), { allWeeks: true }).filter(multiPlayable);
   const channels = state.channels.filter(multiPlayable).sort(byChannelName);
   const candidates = [...matches, ...channels];
-  const norm = (s) => s.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
   const draw = () => {
     multiPicks = multiPicks.filter((key) => candidates.some((c) => multiKey(c) === key));
     watch.textContent = multiPicks.length >= 2 ? `Ver ${multiPicks.length} a la vez` : 'Elige al menos 2';
     watch.disabled = multiPicks.length < 2;
     clear.hidden = !multiPicks.length;
-    const q = norm(query.value.trim());
-    grid.replaceChildren(...candidates.filter((c) => norm(`${c.name} ${c.group || ''}`).includes(q)).slice(0, 120).map((c) => {
+    grid.replaceChildren(...candidates.filter(matchChannelText(query.value, { includeRegion: false })).slice(0, 120).map((c) => {
       const position = multiPicks.indexOf(multiKey(c)) + 1;
       return card(c, { selected: position, toggle: () => {
         if (position) multiPicks = multiPicks.filter((key) => key !== multiKey(c));
@@ -749,9 +748,7 @@ function showMulti(arg) {
 }
 
 function results(query, homeSearch) {
-  const norm = (s) => s.toLocaleLowerCase('es').normalize('NFD').replace(/\p{M}/gu, '');
-  const q = norm(query);
-  const matches = (c) => norm(`${c.name} ${c.region} ${c.group}`).includes(q);
+  const matches = matchChannelText(query);
   const league = homeSearch ? todayLeagueEvents(state.channels, state.custom, query) : null;
   const found = [...(league ?? events(state.channels, state.custom).filter(matches)), ...state.channels.filter(matches).sort(byChannelName)];
   // Films, series and documentaries too, under the channels, once the library has loaded.

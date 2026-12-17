@@ -2,7 +2,7 @@ import { prepareIptvRelays, saveIptvOriginals } from './iptv-vps.js';
 
 // Private IPTV list of each account (hosting/calamar-iptv.php?lista=…), managed from its page in
 // Administración → Usuarios. The random id is the list's password; once its date passes it stops working.
-export const IPTV_ENDPOINT = 'https://calamarmenciano.com/calamar-iptv.php';
+export const IPTV_ENDPOINT = 'https://calamarmenciano.es/calamar-iptv.php';
 // Short address (hosting/i/index.php): WisePlay's format, or M3U for other apps with «&m3u».
 export const IPTV_SHORT = 'https://calamarmenciano.es/i/?';
 export const IPTV_XTREAM_SERVER = 'https://calamarmenciano.es';
@@ -20,6 +20,10 @@ export function iptvPassword(random = n => crypto.getRandomValues(new Uint8Array
 
 export const iptvLink = token => `${IPTV_SHORT}${token}`;
 export const iptvM3uLink = token => `${IPTV_SHORT}${token}&m3u`;
+export const iptvPilotLink = (token, wiseplay = false) => `${IPTV_ENDPOINT}?${new URLSearchParams({
+  lista: token, directo: '1', ...(wiseplay ? { formato: 'wiseplay' } : {}),
+})}`;
+
 
 /** The moment the list stops working: the chosen day and hour in Spain (without an hour, at the end of that day). */
 export function madridMoment(day, time = '') {
@@ -76,6 +80,13 @@ export function iptvSection(el, service, user) {
     try { await navigator.clipboard.writeText(address); note.textContent = 'Enlace M3U copiado: para TiviMate, IPTV Smarters, VLC…'; }
     catch { note.textContent = address; }
   });
+  const copyPilot = wiseplay => async () => {
+    const address = iptvPilotLink(list.token, wiseplay);
+    try { await navigator.clipboard.writeText(address); note.textContent = 'Lista de prueba copiada. Tu lista habitual no cambia.'; }
+    catch { note.textContent = address; }
+  };
+  const pilotM3u = button('Copiar prueba directa (M3U)', copyPilot(false));
+  const pilotWise = button('Copiar prueba directa (Wiseplay)', copyPilot(true));
   const xtream = button('Copiar acceso Xtream (IBO Player)', async () => {
     const values = `Servidor: ${IPTV_XTREAM_SERVER}\nUsuario: calamar\nContraseña: ${list.token}`;
     try { await navigator.clipboard.writeText(values); note.textContent = 'Datos de Xtream copiados.'; }
@@ -85,10 +96,10 @@ export function iptvSection(el, service, user) {
     if (!window.confirm('El enlace dejará de funcionar. ¿Borrar la lista IPTV?')) return;
     busy('Borrando…', async () => { await service.deleteIptvList(user.uid); list = null; date.value = ''; time.value = ''; });
   });
-  const buttons = [create, save, clear, copy, wiseplay, xtream, remove];
+  const buttons = [create, save, clear, copy, wiseplay, xtream, pilotM3u, pilotWise, remove];
   const draw = () => {
     link.value = list ? iptvLink(list.token) : '';
-    link.hidden = copy.hidden = wiseplay.hidden = xtream.hidden = save.hidden = remove.hidden = !list;
+    link.hidden = copy.hidden = wiseplay.hidden = xtream.hidden = pilotM3u.hidden = pilotWise.hidden = save.hidden = remove.hidden = !list;
     create.textContent = list ? 'Nueva contraseña' : 'Crear lista';
     note.textContent = iptvState(list);
   };
@@ -104,7 +115,7 @@ export function iptvSection(el, service, user) {
     el('p', { class: 'note' }, 'Enlace corto para WisePlay (carpetas, una por serie, con portada e iconos) con los canales, eventos en directo, películas, series y documentales. Se actualiza sola.'),
     link,
     el('label', { class: 'iptv-date' }, el('span', {}, 'Caduca el día y a la hora (de España); sin hora, al acabar el día. Vacío: sin caducidad'), el('span', {}, date, time, clear)),
-    el('div', { class: 'actions' }, create, save, copy, wiseplay, xtream, remove), note);
+    el('div', { class: 'actions' }, create, save, copy, wiseplay, xtream, pilotM3u, pilotWise, remove), note);
 }
 
 export const IPTV_LIVE_FOLDER = 'Eventos En Directo';

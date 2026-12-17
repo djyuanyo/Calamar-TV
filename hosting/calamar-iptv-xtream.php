@@ -43,12 +43,23 @@ function iptvStateDir() {
     $root = realpath(($_SERVER['DOCUMENT_ROOT'] ?? '') ?: __DIR__);
     if (!$root) return $dir = null;
     $public = preg_match('~^(.+?/(?:public_html|www))(?:/|$)~', $root, $match) ? $match[1] : $root;
-    $path = getenv('CALAMAR_IPTV_STATE') ?: dirname($public) . '/calamar-iptv-private';
-    if (is_link($path) || (!is_dir($path) && !@mkdir($path, 0700))) return $dir = null;
-    $resolved = realpath($path);
-    if (!$resolved || $resolved === $public || strpos($resolved, $public . DIRECTORY_SEPARATOR) === 0
-        || !is_writable($resolved)) return $dir = null;
-    return $dir = $resolved;
+    $configured = getenv('CALAMAR_IPTV_STATE');
+    $default = dirname($public) . '/calamar-iptv-private';
+    // Shared hosting reports a parent named "www", but the actual .es vhost only serves the app
+    // directory. The pre-created sibling remains outside the real vhost and the application.
+    $app = realpath(__DIR__);
+    $installedNextTo = $root === $app ? dirname($app) . '/calamar-iptv-private' : null;
+    $paths = $configured ? [$configured] : array_unique(array_filter([$default, $installedNextTo]));
+    foreach ($paths as $path) {
+        if (@is_link($path)) continue;
+        if (!@is_dir($path) && ($path !== $default || !@mkdir($path, 0700))) continue;
+        $resolved = @realpath($path);
+        if (!$resolved || $resolved === $root || strpos($resolved, $root . DIRECTORY_SEPARATOR) === 0
+            || ($app && ($resolved === $app || strpos($resolved, $app . DIRECTORY_SEPARATOR) === 0))
+            || !is_writable($resolved)) continue;
+        return $dir = $resolved;
+    }
+    return $dir = null;
 }
 
 function iptvStateRead($name) {
@@ -157,13 +168,46 @@ function iptvTrackedFolders(&$folders, $token) {
     unset($folder);
 }
 
-function iptvSignedPlayback($token, $uid, $play) {
+/** Limited opt-in trial: only exact, public RTVE streams from the published catalog. */
+function iptvPilotFolders($folders, $originals) {
+    $allowed = [
+        'c:la-1' => 'https://rtvelivestream.rtve.es/rtvesec/la1/la1_main_dvr.m3u8',
+        'c:la-2' => 'https://rtvelivestream.rtve.es/rtvesec/la2/la2_main_dvr.m3u8',
+        'c:clan' => 'https://ztnr.rtve.es/ztnr/5466990.m3u8',
+    ];
+    $stations = [];
+    $backup = [];
+    foreach ($folders as $folder) foreach ($folder['stations'] as $station) {
+        $target = $station['target'] ?? '';
+        if (($station['type'] ?? 'live') !== 'live' || !isset($allowed[$target]) || isset($stations[$target])) continue;
+        $url = $station['url'] ?? '';
+        $relay = iptvRelayId($url);
+        // Never redirect a player to a generic or credential-bearing original.
+        $original = $relay === null ? $url : ($originals[$relay] ?? '');
+        if ($original !== $allowed[$target]) continue;
+        if ($relay !== null) $backup[] = $station;
+        $station['url'] = $original;
+        $stations[$target] = $station;
+    }
+    if (!$stations) return [];
+    $result = ['Prueba IPTV directa' => ['stations' => array_values($stations), 'groups' => [], 'image' => '']];
+    if ($backup) $result['Respaldo VPS'] = ['stations' => $backup, 'groups' => [], 'image' => ''];
+    return $result;
+}
+
+function iptvPlaybackPayload($token, $play) {
     $key = iptvSigningKey();
     if ($key === '' || !is_string($play) || !preg_match('/^([A-Za-z0-9_-]{1,12000})\.([a-f0-9]{64})$/D', $play, $m)
-        || !hash_equals(hash_hmac('sha256', $token . '.' . $m[1], $key), $m[2])) iptvFail(403, 'Enlace de reproducción no válido.');
+        || !hash_equals(hash_hmac('sha256', $token . '.' . $m[1], $key), $m[2])) return null;
     $data = json_decode((string)base64_decode(strtr($m[1], '-_', '+/'), true), true);
-    if (!is_array($data) || count($data) !== 3) iptvFail(403, 'Enlace de reproducción no válido.');
-    iptvRedirect($uid, ['url' => $data[0], 'target' => $data[1], 'full' => $data[2]]);
+    if (!is_array($data) || count($data) !== 3 || !iptvMediaUrl($data[0] ?? null)) return null;
+    return ['url' => $data[0], 'target' => $data[1], 'full' => $data[2]];
+}
+
+function iptvSignedPlayback($token, $uid, $play) {
+    $station = iptvPlaybackPayload($token, $play);
+    if (!$station) iptvFail(403, 'Enlace de reproducción no válido.');
+    iptvRedirect($uid, $station);
 }
 
 function iptvXcId($key, $used) {
