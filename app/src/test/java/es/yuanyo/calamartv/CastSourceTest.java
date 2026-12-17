@@ -14,7 +14,7 @@ public class CastSourceTest {
   }
   @Test public void onlySignedDriveVideosHaveACompatiblePlaylist() {
     String original = "https://calamarmenciano.com/calamar-drive.php?id=clip&v=" + "a".repeat(80);
-    String compatible = original.replace("https://calamarmenciano.com/", "https://video.calamarmenciano.com/") + "&hls=1";
+    String compatible = original.replace("https://calamarmenciano.com/", "https://video.calamarmenciano.es/") + "&hls=1";
     assertEquals(compatible.replace("&hls=1", ""), LibraryRoutes.drive(original, false));
     assertEquals(compatible, CastSource.driveCompatibility(original));
     assertEquals(compatible, CastSource.driveCompatibility(compatible));

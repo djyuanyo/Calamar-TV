@@ -278,7 +278,7 @@ test('manual episode names survive a link change and clearing them restores the 
 test('ancient Calamar Drive links preserve their signed values and skip the WordPress redirect', () => {
   const token = 'AB_-'.repeat(20);
   const old = 'https://calamarmenciano.com/calamar-drive.php?id=movie_2&v=' + token;
-  const current = 'https://video.calamarmenciano.com/calamar-drive.php?id=movie_2&v=' + token;
+  const current = 'https://video.calamarmenciano.es/calamar-drive.php?id=movie_2&v=' + token;
   assert.deepEqual(webPlayback(old), { ok: true, kind: 'video', address: current, compatibility: current + '&hls=1' });
   assert.deepEqual(webPlayback(old + '&hls=1'), { ok: true, kind: 'hls', address: current + '&hls=1' });
   assert.equal(webPlayback(current).address, current);

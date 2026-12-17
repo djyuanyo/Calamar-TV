@@ -275,8 +275,11 @@ export function anonmp4Embed(url) {
 }
 
 /** `pages`: player pages play through the hosting (channels) or in a frame; otherwise they need the app. */
+export const DRIVE_PLAYBACK_ENDPOINT = 'https://video.calamarmenciano.es/calamar-drive.php';
+
 export function signedDriveLink(u) {
-  if (!['https://calamarmenciano.com', 'https://www.calamarmenciano.com', 'https://video.calamarmenciano.com'].includes(u.origin)
+  if (!['https://calamarmenciano.com', 'https://www.calamarmenciano.com', 'https://video.calamarmenciano.com',
+    'https://calamarmenciano.es', 'https://www.calamarmenciano.es', 'https://video.calamarmenciano.es'].includes(u.origin)
       || u.username || u.password || u.pathname !== '/calamar-drive.php') return null;
   const id = u.searchParams.get('id') || '';
   const v = u.searchParams.get('v') || '';
@@ -306,11 +309,10 @@ export function webPlayback(url, { pages = false } = {}) {
   // LuluStream only serves the video to whoever opened its player page, so the hosting reads the page and
   // passes the HLS list and its pieces on (calamar-lulu.php); the video plays in our own player.
   if (embed) return { ok: true, kind: 'hls', address: `${LULU_ENDPOINT}?code=${embed.split('/').pop()}&hls=1` };
-  // The retired .com hosting sends these signed links to WordPress. Keep their identifiers and
-  // encrypted tokens, but use the verified Drive bridge until the .es hosting supports playback.
+  // Preserve old signed catalogue links without needing to contact the former .com domain.
   const drive = signedDriveLink(u);
   if (drive) {
-    const endpoint = 'https://video.calamarmenciano.com/calamar-drive.php';
+    const endpoint = DRIVE_PLAYBACK_ENDPOINT;
     const raw = `${endpoint}?${new URLSearchParams(drive)}`;
     const address = `${raw}&hls=1`;
     return u.searchParams.get('hls') === '1' ? { ok: true, kind: 'hls', address }

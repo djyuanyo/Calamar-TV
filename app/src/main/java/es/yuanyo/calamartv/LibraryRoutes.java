@@ -8,7 +8,7 @@ import java.util.regex.Pattern;
 /** Playback addresses shared by the library, the player and Cast. Keep opaque Drive tokens intact. */
 final class LibraryRoutes {
   static final String LULU_ENDPOINT = "https://calamarmenciano.es/calamar-lulu.php";
-  private static final String DRIVE_ENDPOINT = "https://video.calamarmenciano.com/calamar-drive.php?";
+  private static final String DRIVE_ENDPOINT = "https://video.calamarmenciano.es/calamar-drive.php?";
   private static final Pattern LULU_HOST = Pattern.compile(
       "(?:www\\.)?(?:(?:lplaygo|luplaylu)\\.com|(?:lulustream|luluvdoo?|luluvido|luluvid|lulu)\\.(?:com|st|to|net|org|io|live|pw))");
   private static final Pattern LULU_PATH = Pattern.compile("^/(?:e/|d/|v/)?([A-Za-z0-9]{8,20})(?:\\.html)?/?$");
@@ -57,7 +57,8 @@ final class LibraryRoutes {
     if (u == null || !"/calamar-drive.php".equals(u.getRawPath()) || u.getRawQuery() == null) return null;
     String host = u.getHost().toLowerCase(Locale.ROOT);
     if (!host.equals("calamarmenciano.com") && !host.equals("www.calamarmenciano.com")
-        && !host.equals("video.calamarmenciano.com")) return null;
+        && !host.equals("video.calamarmenciano.com") && !host.equals("calamarmenciano.es")
+        && !host.equals("www.calamarmenciano.es") && !host.equals("video.calamarmenciano.es")) return null;
     String id = null, token = null;
     for (String part : u.getRawQuery().split("&")) {
       if (part.matches("id=[A-Za-z0-9_-]{1,200}")) {
