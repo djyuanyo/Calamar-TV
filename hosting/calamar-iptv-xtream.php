@@ -1,7 +1,7 @@
 <?php
 /** Xtream catalog and redirects. This module never requests media URLs. */
 function iptvRelayId($url) {
-    return is_string($url) && preg_match('~^https://video\.calamarmenciano\.com/iptv-hls/([a-f0-9]{32})/index\.m3u8$~D', $url, $match)
+    return is_string($url) && preg_match('~^https://video\.calamarmenciano\.(?:com|es)/iptv-hls/([a-f0-9]{32})/index\.m3u8$~D', $url, $match)
         ? $match[1] : null;
 }
 
@@ -27,7 +27,7 @@ function iptvDirectChannel($source, $originals = []) {
     if ($relay !== null) $source = $originals[$relay] ?? null;
     if (!iptvMediaUrl($source)) return null;
     $host = strtolower(parse_url($source, PHP_URL_HOST));
-    if ($host === 'calamarmenciano.com' || substr($host, -strlen('.calamarmenciano.com')) === '.calamarmenciano.com') return null;
+    if (preg_match('/(?:^|\.)calamarmenciano\.(?:com|es)$/D', $host)) return null;
     $address = iptvAddress($source, false);
     if ($address === $source) return $address;
     $parts = parse_url($source);
@@ -124,7 +124,7 @@ function iptvRedirect($uid, $station) {
     }
     header('Cache-Control: no-store');
     header('Referrer-Policy: no-referrer');
-    header('Location: ' . $url, true, 302);
+    header('Location: ' . iptvMediaForHost($url), true, 302);
     exit;
 }
 

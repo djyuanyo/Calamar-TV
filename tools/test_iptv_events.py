@@ -103,6 +103,45 @@ echo json_encode([$live, $movie, $unchanged, $pending, $wrong, iptvPresenceRows(
         self.assertNotIn('TV.xml.gz', header)
         self.assertTrue(any('tvg-id="tv1"' in line for line in m3u))
 
+    def test_es_media_rewrites_only_verified_first_party_routes(self):
+        php = r'''
+define('CALAMAR_IPTV_LIBRARY', true);
+require 'hosting/calamar-iptv.php';
+$hls = 'https://video.calamarmenciano.com/iptv-hls/' . str_repeat('c', 32) . '/index.m3u8';
+$drive = 'https://calamarmenciano.com/calamar-drive.php?id=x&v=signed%2B%2F&iptv_watch=proof';
+$lulu = 'https://calamarmenciano.com/calamar-lulu.php?code=sample123&hls=1';
+$vidara = 'https://www.calamarmenciano.com/calamar-vidara.php?code=sample123&hls=1';
+$external = 'https://source.example/a.m3u8?domain=calamarmenciano.com';
+$unproven = 'https://calamarmenciano.com/unmigrated.m3u8';
+$other = 'https://other.invalid/calamar-drive.php?id=x&v=signed';
+$station = ['id'=>'c1', 'full'=>'Canal 1', 'name'=>'Canal 1', 'image'=>'', 'url'=>$hls, 'target'=>'c:c1'];
+$folders = ['Canales'=>['stations'=>[$station], 'groups'=>[], 'image'=>'']];
+$inputs = [$hls, $drive, $lulu, $vidara, $external, $unproven, $other];
+$_SERVER['HTTP_HOST'] = 'calamarmenciano.com';
+$legacy = array_map('iptvMediaForHost', $inputs);
+$legacyIds = array_column(iptvXcRows(iptvXcCatalog($folders), 'live'), 'stream_id');
+$_SERVER['HTTP_HOST'] = 'calamarmenciano.es';
+$modern = array_map('iptvMediaForHost', $inputs);
+$modernIds = array_column(iptvXcRows(iptvXcCatalog($folders), 'live'), 'stream_id');
+echo json_encode([$inputs, $legacy, $modern, $legacyIds, $modernIds,
+    iptvM3u($folders)[1], iptvWisePlay($folders, '')['groups'][0]['stations'][0]['url'],
+    iptvRelayId($modern[0]), iptvMediaForHost(iptvMediaForHost($drive))]);
+'''
+        proc = subprocess.run(['php', '-r', php], cwd=ROOT, check=True, capture_output=True, text=True)
+        self.assertEqual(proc.stderr, '')
+        original, legacy, modern, old_ids, new_ids, m3u, wise, relay, twice = json.loads(proc.stdout)
+        self.assertEqual(original, legacy)
+        self.assertEqual(modern[0], original[0].replace('calamarmenciano.com', 'calamarmenciano.es'))
+        self.assertEqual(modern[1], 'https://video.calamarmenciano.es/calamar-drive.php?id=x&v=signed%2B%2F&iptv_watch=proof')
+        self.assertEqual(modern[2], 'https://calamarmenciano.es/calamar-lulu.php?code=sample123&hls=1')
+        self.assertEqual(modern[3], 'https://calamarmenciano.es/calamar-vidara.php?code=sample123&hls=1')
+        self.assertEqual(modern[4:], original[4:])
+        self.assertEqual(old_ids, new_ids)
+        self.assertEqual(m3u, modern[0])
+        self.assertEqual(wise, modern[0])
+        self.assertEqual(relay, 'c' * 32)
+        self.assertEqual(twice, modern[1])
+
     def test_channels_sources_and_covers_in_both_formats(self):
         mplus = 'https://media.example/movistar.m3u8'
         tdt_url = 'https://media.example/tdt.m3u8'
