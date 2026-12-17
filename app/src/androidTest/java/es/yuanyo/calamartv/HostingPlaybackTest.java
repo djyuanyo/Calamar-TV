@@ -94,7 +94,7 @@ public class HostingPlaybackTest {
           .hasSystemFeature(android.content.pm.PackageManager.FEATURE_LEANBACK)) {
         Field dialog = NativePlayerActivity.class.getDeclaredField("sourceDialog");
         dialog.setAccessible(true);
-        var instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+        android.app.Instrumentation instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
         instrumentation.waitForIdleSync();
         onView(withText("Evento con dos señales · Señal 2")).inRoot(isDialog()).check(matches(isChecked()));
         instrumentation.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_UP);
