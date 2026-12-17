@@ -661,13 +661,13 @@ function heroTagline(item) {
  * The slider at the top of a section, as on Disney+: big cards (the poster on a phone, the backdrop on a
  * wide screen) that move by themselves every six seconds and can be swiped.
  */
-export function heroSlider(el, section, items) {
+export function heroSlider(el, section, items, sectionFor = () => section) {
   if (!items.length) return [];
   const track = el('div', { class: 'browse-hero-track', role: 'list' }, items.map((item) => {
     const meta = [itemYear(item), (item.tmdb?.genres || [])[0]].filter(Boolean).join(' • ');
     const art = (src, cls) => (src ? el('img', { class: cls, src, alt: '', loading: 'lazy', referrerpolicy: 'no-referrer' }) : null);
-    return el('a', { class: 'browse-hero-slide', role: 'listitem', href: itemPath(section, item), 'aria-label': itemTitle(item) },
-      art(item.tmdb?.poster, 'hero-poster') || el('span', { class: 'hero-poster poster-fallback' }, itemTitle(item)),
+    return el('a', { class: 'browse-hero-slide', role: 'listitem', href: itemPath(sectionFor(item), item), 'aria-label': itemTitle(item) },
+      art(item.tmdb?.poster || item.tmdb?.backdrop, 'hero-poster') || el('span', { class: 'hero-poster poster-fallback' }, itemTitle(item)),
       art(item.tmdb?.backdrop || item.tmdb?.poster, 'hero-backdrop'),
       el('span', { class: 'browse-hero-text' }, el('b', {}, itemTitle(item)), heroTagline(item) ? el('span', { class: 'browse-hero-tag' }, heroTagline(item)) : null,
         meta ? el('span', { class: 'browse-hero-meta' }, meta) : null));

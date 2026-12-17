@@ -1816,7 +1816,7 @@ async function libraryRoute(page, [itemId, sub, episodeId], version) {
     : el('p', { class: 'note library-hidden-note' }, 'Oculto para los usuarios: solo lo ves tú, como administrador. Actívalo en Administración → Pelis y series.');
   if (!itemId) {
     const nodes = mobileLayout.matches && section.key !== 'documentaries'
-      ? mobileLibraryPage(el, section, library) : libraryPage(el, section, library, browseOptions());
+      ? mobileLibraryPage(el, section, library, browseOptions()) : libraryPage(el, section, library, browseOptions());
     view.replaceChildren(...[hiddenNote, ...nodes].filter(Boolean));
     return;
   }
