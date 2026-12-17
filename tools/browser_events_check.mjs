@@ -133,9 +133,15 @@ try {
   assert.equal(await heroTitle(), 'Local vs visitante');
   assert.equal(await page.locator('#player').isHidden(), true);
   await page.setViewportSize({ width: 390, height: 844 });
-  await page.locator('.slider-dots button').nth(1).click();
-  assert.equal(await heroTitle(), 'Sports Two');
+  // The hero title is the same in both layouts, so it alone cannot signal that
+  // matchMedia's asynchronous rerender has replaced the desktop carousel.
+  const mobileTabs = page.getByRole('navigation', { name: 'Destacados', exact: true });
+  await mobileTabs.waitFor({ state: 'visible' });
+  await page.waitForFunction(() => document.querySelector('.highlight-slider h1')?.textContent === 'Local vs visitante');
+  assert.equal(await page.locator('.slider-dots button').count(), 0, 'a highlighted TV channel is not a mobile carousel entry');
   await page.setViewportSize(fullCatalogViewport);
+  await mobileTabs.waitFor({ state: 'detached' });
+  assert.equal(await page.locator('.slider-dots button').count(), 2, 'the full layout still includes both configured highlights');
   await Promise.all([page.waitForRequest('https://example.com/one.mp4'), page.locator('.event-card:not(.live-rail *)').click()]);
   await page.locator('#player:not([hidden])').waitFor();
   // Event links use the slug of the event name, like channels.
