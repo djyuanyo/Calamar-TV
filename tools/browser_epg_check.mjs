@@ -101,6 +101,16 @@ try {
   const updated = await page.evaluate(() => window.__published);
   assert.deepEqual(updated.channels.map(({ streams }) => streams), fixture.channels.map(({ streams }) => streams));
   assert.equal(updated.tdtEpgUrl, source);
+  await page.goto(base + '/#/admin/editar/dazn');
+  const defaultGuide = page.getByLabel('Enlace EPG (opcional)', { exact: true });
+  await defaultGuide.waitFor();
+  assert.equal(await defaultGuide.inputValue(), '');
+  await page.getByLabel('ID de canal en la EPG', { exact: true }).fill('DAZN.LaLiga.es');
+  await page.getByRole('button', { name: 'Probar guía EPG' }).click();
+  await page.getByText('Ahora: Partido de prueba').waitFor();
+  await page.getByRole('button', { name: 'Guardar y publicar', exact: true }).click();
+  await page.getByText('Guardado. Los cambios ya están publicados para la web y la app.').first().waitFor();
+  assert.equal(await page.evaluate(() => window.__published.channels[1].epgUrl), ripperSource);
   assert.deepEqual(errors, []);
   console.log('EPG XMLTV comprimida, asociación TDT, barra, caché y edición verificados.');
 } finally {

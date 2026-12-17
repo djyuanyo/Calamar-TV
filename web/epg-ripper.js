@@ -1,5 +1,15 @@
-import { epgId } from './epg.js';
+import { epgId, epgSource } from './epg.js';
 export const RIPPER_GUIDE = 'https://djyuanyo.github.io/Calamar-TV/data/ripper-es.xml.gz';
+export function channelGuideFields(url, rawId) {
+  const override = url.trim(), value = rawId.trim();
+  if (!override && !value) return { source: '', id: '' };
+  const id = epgId(value);
+  if (!id) throw new Error('Introduce un ID válido para el canal en la EPG.');
+  const source = override ? epgSource(override) : RIPPER_GUIDE;
+  if (!source) throw new Error('La URL de la guía debe ser HTTPS y no puede incluir contraseñas ni tokens.');
+  return { source, id };
+}
+
 const normalized = value => String(value || '').normalize('NFD')
   .replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\+/g, ' plus ')
   .replace(/[^a-z0-9]+/g, ' ').trim().replace(/^(?:es|espana) /, '')

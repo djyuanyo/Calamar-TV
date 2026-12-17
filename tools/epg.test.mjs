@@ -62,3 +62,12 @@ test('Ripper matches conservatively and only changes channels without a guide', 
   assert.deepEqual(assignRipper(result, matches), result);
   assert.deepEqual(assignRipper([{ ...channels[0], name: 'Renamed' }], matches)[0].name, 'Renamed');
 });
+
+test('the channel editor fills Ripper by ID without overriding other guides', async () => {
+  const { RIPPER_GUIDE, channelGuideFields } = await import('../web/epg-ripper.js');
+  assert.deepEqual(channelGuideFields(' ', 'LaLiga.TV.es '), { source: RIPPER_GUIDE, id: 'LaLiga.TV.es' });
+  assert.deepEqual(channelGuideFields(source, 'custom.tv'), { source, id: 'custom.tv' });
+  assert.deepEqual(channelGuideFields('', ''), { source: '', id: '' });
+  assert.throws(() => channelGuideFields(source, ''));
+  assert.throws(() => channelGuideFields('http://guide.example.org/tv.xml', 'custom.tv'));
+});

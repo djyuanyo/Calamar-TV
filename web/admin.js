@@ -1,5 +1,5 @@
-import { RIPPER_GUIDE, ripperMatches, assignRipper } from './epg-ripper.js';
-import { epgSource, epgId, loadGuide, onAir } from './epg.js';
+import { RIPPER_GUIDE, ripperMatches, assignRipper, channelGuideFields } from './epg-ripper.js';
+import { epgSource, loadGuide, onAir } from './epg.js';
 import { usersAdmin } from './users-admin.js';
 import { iptvAdmin } from './iptv-lists.js';
 import { mergeUserDirectory } from './access-policy.js';
@@ -176,17 +176,19 @@ function channelForm(existing, rerender, state) {
   const updatePreview = () => { preview.hidden = !validCover(selectedLogo); if (!preview.hidden) preview.src = selectedLogo; else preview.removeAttribute('src'); };
   const submit = el('button', { class: 'btn', type: 'submit' }, 'Guardar y publicar');
   const streams = el('textarea', { required: true, placeholder: 'https://servidor/canal/index.m3u8', spellcheck: 'false' }, existing ? [...new Set((existing.streams || []).map(webIptvLink))].join('\n') : '');
-  const guideUrl = el('input', { type: 'url', maxlength: '700', value: existing?.epgUrl || '', placeholder: 'https://…/guia.xml.gz' });
+  const guideUrl = el('input', { type: 'url', maxlength: '700', value: existing?.epgUrl === RIPPER_GUIDE ? '' : existing?.epgUrl || '', placeholder: 'Por defecto: Ripper España' });
   const guideId = el('input', { maxlength: '120', value: existing?.epgId || '', placeholder: 'Ejemplo: Estrenos.por.M+.es', spellcheck: 'false' });
   const guideStatus = el('p', { class: 'note', role: 'status' });
   const tryGuide = el('button', { type: 'button', class: 'ghost', onclick: async () => {
-    const url = epgSource(guideUrl.value), id = epgId(guideId.value);
-    if (!url || !id) { guideStatus.textContent = 'Introduce una URL pública y el ID de la guía.'; return; }
+    let fields;
+    try { fields = channelGuideFields(guideUrl.value, guideId.value); }
+    catch (error) { guideStatus.textContent = error.message; return; }
+    if (!fields.id) { guideStatus.textContent = 'Introduce el ID del canal para probar la guía.'; return; }
     tryGuide.disabled = true;
     guideStatus.textContent = 'Comprobando la guía…';
     try {
-      const guide = await loadGuide(url), airing = onAir(guide, id);
-      guideStatus.textContent = airing ? `Ahora: ${airing.title}` : guide.has(id) ? 'Hay programación, pero no una emisión en curso.' : 'Ese ID no tiene programación vigente.';
+      const guide = await loadGuide(fields.source), airing = onAir(guide, fields.id);
+      guideStatus.textContent = airing ? `Ahora: ${airing.title}` : guide.has(fields.id) ? 'Hay programación, pero no una emisión en curso.' : 'Ese ID no tiene programación vigente.';
     } catch { guideStatus.textContent = 'La guía no se pudo abrir. Comprueba el enlace y que el servidor permita leerlo desde Calamar TV (CORS).'; }
     finally { tryGuide.disabled = false; }
   } }, 'Probar guía EPG');
@@ -264,9 +266,7 @@ function channelForm(existing, rerender, state) {
             logo: selectedLogo,
             streams: validStreams(streams.value).map(link => catalogIptvLink(registeredLinks.get(link) || link)),
           };
-          const source = epgSource(guideUrl.value), id = epgId(guideId.value);
-          if ((guideUrl.value.trim() || guideId.value.trim()) && (!source || !id))
-            throw new Error('La EPG necesita una URL HTTPS pública y un ID. No pegues enlaces con contraseñas ni tokens.');
+          const { source, id } = channelGuideFields(guideUrl.value, guideId.value);
           if (!channel.name) throw new Error('Escribe el nombre del canal.');
           if (!channel.group) throw new Error('Escribe el nombre de la nueva categoría.');
           const newGroup = groupSelect.value === NEW_GROUP;
@@ -313,7 +313,7 @@ function channelForm(existing, rerender, state) {
     preview, clearLogo,
     field('Enlaces', streams, 'Uno por línea. IONOS registra la señal IPTV original y devuelve un enlace HTTPS para el catálogo. También puedes pegar HLS, MP4, Ace Stream o enlaces de Google Drive. Si hay varios, se prueban en orden.'),
     originalLinks,
-    field('Enlace EPG (opcional)', guideUrl, 'Guía XMLTV (.xml o .xml.gz) autorizada para Calamar TV. No es el enlace de vídeo.'),
+    field('Enlace EPG (opcional)', guideUrl, 'Déjalo vacío para usar Ripper España. Solo escribe una URL si quieres usar otra guía XMLTV.'),
     field('ID de canal en la EPG', guideId, 'Cópialo tal como sale en la guía. Una misma guía puede servir para varios canales.'),
     tryGuide, guideStatus,
     el('label', { class: 'actions' }, star, 'Destacar en la portada'),
