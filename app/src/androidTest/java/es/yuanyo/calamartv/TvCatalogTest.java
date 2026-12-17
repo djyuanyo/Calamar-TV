@@ -77,7 +77,11 @@ public class TvCatalogTest {
         }
         assertTrue(routes.getChildAt(0).requestFocusFromTouch());
       });
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertFocusedText(activity, "Inicio"));
       remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertFocusedText(activity, "TV"));
       remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
       remote.waitForIdleSync();
       scenario.onActivity(activity -> {
@@ -88,6 +92,8 @@ public class TvCatalogTest {
         assertTrue("The remote keeps focus on the active tab", active.isSelected());
         assertTrue(described(activity.root, "Mi Cuenta").requestFocusFromTouch());
       });
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertSame(described(activity.root, "Mi Cuenta"), activity.getCurrentFocus()));
       android.app.Instrumentation.ActivityMonitor accounts = remote.addMonitor(AccountActivity.class.getName(), null, false);
       try {
         remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
@@ -185,15 +191,23 @@ public class TvCatalogTest {
           activity.home();
         } catch (org.json.JSONException failure) { throw new AssertionError(failure); }
       });
-      androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Baloncesto, 1 evento"))
+      android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
+      androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Todos, 2 eventos"))
           .perform(androidx.test.espresso.action.ViewActions.scrollTo());
       scenario.onActivity(activity -> {
-        View button = activity.root.findViewById(activity.sportTabIds.get("basketball"));
-        assertTrue(button.requestFocusFromTouch());
+        View all = activity.root.findViewById(activity.sportTabIds.get("all"));
+        assertTrue(all.requestFocusFromTouch());
       });
-      androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
-          .sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
-      androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync();
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertFocusedSport(activity, "all"));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertFocusedSport(activity, "soccer"));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_RIGHT);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertFocusedSport(activity, "basketball"));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+      remote.waitForIdleSync();
       scenario.onActivity(activity -> {
         assertEquals("basketball",activity.liveSport);
         View tab = activity.root.findViewById(activity.sportTabIds.get("basketball"));
@@ -201,13 +215,31 @@ public class TvCatalogTest {
         java.util.List<Catalog.Channel> matches = Catalog.liveEvents(Catalog.events(activity.channels,activity.custom),System.currentTimeMillis());
         assertEquals(2,activity.eventSports.tabs(matches,activity.custom).get(0).count);
       });
-      androidx.test.espresso.Espresso.onView(androidx.test.espresso.matcher.ViewMatchers.withContentDescription("Todos, 2 eventos"))
-          .perform(androidx.test.espresso.action.ViewActions.scrollTo());
-      scenario.onActivity(activity -> assertTrue(activity.root.findViewById(activity.sportTabIds.get("all")).requestFocusFromTouch()));
-      androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
-      androidx.test.platform.app.InstrumentationRegistry.getInstrumentation().waitForIdleSync();
-      scenario.onActivity(activity -> assertEquals("all",activity.liveSport));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_LEFT);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertFocusedSport(activity, "soccer"));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_LEFT);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> assertFocusedSport(activity, "all"));
+      remote.sendKeyDownUpSync(android.view.KeyEvent.KEYCODE_DPAD_CENTER);
+      remote.waitForIdleSync();
+      scenario.onActivity(activity -> {
+        assertEquals("all", activity.liveSport);
+        assertFocusedSport(activity, "all");
+      });
     }
+  }
+
+  private static void assertFocusedText(MainActivity activity, String expected) {
+    View focused = activity.getCurrentFocus();
+    assertTrue("Expected remote focus on " + expected, focused instanceof android.widget.TextView);
+    assertEquals(expected, ((android.widget.TextView) focused).getText().toString());
+  }
+
+  private static void assertFocusedSport(MainActivity activity, String expected) {
+    View tab = activity.root.findViewById(activity.sportTabIds.get(expected));
+    assertNotNull("Expected the sport tab " + expected, tab);
+    assertSame("Remote focus must be on " + expected + " before activation", tab, activity.getCurrentFocus());
   }
 
   @Test public void largeTvCatalogLoadsOnlyViewportAndReleasesOffscreenRows() {

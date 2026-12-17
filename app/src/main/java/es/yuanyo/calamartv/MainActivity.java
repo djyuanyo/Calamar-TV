@@ -1109,6 +1109,43 @@ public class MainActivity extends Activity {
 
   private final Map<String, Integer> tvNavigationIds = new HashMap<>();
 
+  /** A horizontal remote row must not let either parent scroll view guess the next tab. */
+  private void wireTvTabs(LinearLayout tabs) {
+    for (int i = 0; i < tabs.getChildCount(); i++) {
+      View item = tabs.getChildAt(i);
+      View previous = i > 0 ? tabs.getChildAt(i - 1) : null;
+      View next = i + 1 < tabs.getChildCount() ? tabs.getChildAt(i + 1) : null;
+      if (previous != null) item.setNextFocusLeftId(previous.getId());
+      if (next != null) item.setNextFocusRightId(next.getId());
+      item.setOnKeyListener((view, key, event) -> {
+        if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+          View destination = key == KeyEvent.KEYCODE_DPAD_LEFT ? previous : next;
+          if (destination == null) return false; // Let the remote reach controls beyond the row.
+          if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) focusTvTab(destination);
+          return true;
+        }
+        if (key != KeyEvent.KEYCODE_DPAD_CENTER || !view.hasFocus() || !view.isEnabled()) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) view.setPressed(true);
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+          boolean selected = view.isPressed() && !event.isCanceled();
+          view.setPressed(false);
+          if (selected) view.performClick();
+        }
+        return true;
+      });
+    }
+  }
+
+  private void focusTvTab(View view) {
+    if (!view.requestFocus()) return;
+    // Selected tabs may have just been rebuilt; scroll only after Android gives the new view bounds.
+    view.post(() -> {
+      if (view.isAttachedToWindow() && view.hasFocus()) {
+        view.requestRectangleOnScreen(new Rect(0, 0, view.getWidth(), view.getHeight()), true);
+      }
+    });
+  }
+
   private void openNavigation(Dialog detail, String target, boolean keepFocus) {
     if (detail != null) detail.dismiss();
     if ((Library.section(target) != null) != (Library.section(mode) != null)) query = "";
@@ -1117,7 +1154,7 @@ public class MainActivity extends Activity {
     if (television && keepFocus && root != null) {
       Integer id = tvNavigationIds.get(target);
       View tab = id == null ? null : root.findViewById(id);
-      if (tab != null) tab.requestFocus();
+      if (tab != null) focusTvTab(tab);
     }
   }
 
@@ -1145,6 +1182,7 @@ public class MainActivity extends Activity {
         nav.addView(item, itemSize);
       } else nav.addView(tab(destination, selected, action));
     }
+    if (television) wireTvTabs(nav);
     return nav;
   }
 
@@ -3787,6 +3825,10 @@ public class MainActivity extends Activity {
     sportsHero(Catalog.LIVE_ROW, "", "", filtered.size() == 1 ? "1 evento hoy, ordenado por competición" : filtered.size() + " eventos hoy, ordenados por competición", SportsCatalog.liveLink(), true);
     HorizontalScrollView tabScroll = new HorizontalScrollView(this);
     tabScroll.setHorizontalScrollBarEnabled(false);
+    if (television) {
+      tabScroll.setFocusable(false);
+      tabScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    }
     LinearLayout buttons = row();
     for (EventSports.Tab option : tabs) {
       String label = (option.icon.isEmpty() ? "" : option.icon + " ") + option.name + "  " + option.count;
@@ -3799,7 +3841,10 @@ public class MainActivity extends Activity {
       button.setOnClickListener(v -> {
         liveSport = option.id;
         render();
-        handler.post(() -> {
+        if (television) {
+          View selected = root.findViewById(id);
+          if (selected != null) focusTvTab(selected);
+        } else handler.post(() -> {
           View selected = root.findViewById(id);
           if (selected != null) {
             selected.requestFocus();
@@ -3809,6 +3854,7 @@ public class MainActivity extends Activity {
       });
       addButton(buttons, button);
     }
+    if (television) wireTvTabs(buttons);
     tabScroll.addView(buttons);
     LinearLayout.LayoutParams tabSize = new LinearLayout.LayoutParams(-1, -2);
     tabSize.setMargins(0, dp(10), 0, dp(16));
