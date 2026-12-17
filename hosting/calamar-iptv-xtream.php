@@ -186,7 +186,10 @@ function iptvPilotFolders($folders, $originals) {
         $original = $relay === null ? $url : ($originals[$relay] ?? '');
         if ($original !== $allowed[$target]) continue;
         if ($relay !== null) $backup[] = $station;
-        $station['url'] = $original;
+        // Clan lists two official public origins; use the other catalogued variant when the first
+        // origin does not serve IPTV clients reliably. Never carry parameters from the old URL.
+        $station['url'] = $target === 'c:clan'
+            ? 'https://rtvelivestream.rtve.es/rtvesec/clan/clan_main_dvr.m3u8' : $original;
         $stations[$target] = $station;
     }
     if (!$stations) return [];
