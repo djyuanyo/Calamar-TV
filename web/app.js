@@ -1,4 +1,4 @@
-import { documentaryChapters, mobileLibraryPage } from './mobile-catalog.js';
+import { documentaryChapters, mobileLibraryPage, mobileRecommendations, mobileRecommendationRow } from './mobile-catalog.js';
 import { matchChannelText } from './search-text.js';
 import { loadGuide, onAir } from './epg.js';
 import { uiIcon } from './ui-icons.js';
@@ -306,10 +306,12 @@ function showHighlight(index, user = false) {
   if (!highlightHost) return;
   const focused = highlightHost.contains(document.activeElement);
   highlightIndex = (index + highlightItems.length) % highlightItems.length;
+  const firstDot = mobileLayout.matches ? Math.max(0, Math.min(highlightIndex - 2, highlightItems.length - 5)) : 0;
+  const dotItems = mobileLayout.matches ? highlightItems.slice(firstDot, firstDot + 5) : highlightItems;
   const dots = highlightItems.length > 1 ? el('div', { class: 'slider-dots', role: 'group', 'aria-label': 'Elegir destacado' },
-    highlightItems.map((item, i) => el('button', { type: 'button', 'aria-label': item.name, 'aria-pressed': String(i === highlightIndex), onclick: () => showHighlight(i, true) }))) : null;
+    dotItems.map((item, offset) => el('button', { type: 'button', 'aria-label': item.name, 'aria-pressed': String(firstDot + offset === highlightIndex), onclick: () => showHighlight(firstDot + offset, true) }))) : null;
   highlightHost.replaceChildren(heroSection(highlightItems, highlightIndex), ...(dots ? [dots] : []));
-  if (focused || user) (highlightHost.querySelectorAll('.pick')[highlightIndex] || highlightHost.querySelector('button')).focus({ preventScroll: true });
+  if (focused || user) (mobileLayout.matches ? highlightHost.querySelector('.slider-dots [aria-pressed=true]') : highlightHost.querySelectorAll('.pick')[highlightIndex] || highlightHost.querySelector('button'))?.focus({ preventScroll: true });
   scheduleHighlight();
 }
 /** Moves on its own every 5 seconds; it can also be swiped (touch or mouse) or moved with the arrow keys. */
@@ -445,18 +447,27 @@ const libraryHero = ({ section, item }) => ({ name: itemTitle(item), libraryHero
 const mobileLayout = window.matchMedia('(max-width: 720px)');
 const scheduleTime = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
 
-function mobileHome(matches, featured) {
+const mobileTvPlayable = channel => channel.playable && sourceOptions(channel.streams || []).some(source => source.available);
+
+function mobileHome(matches, featured, library) {
   const live = liveEvents(matches).filter(item => eventLabel(item, Date.now(), EVENT_STATES).live);
   const hero = [...new Set([...live, ...featured])];
-  const channels = state.channels.filter(c => c.playable && c.epgUrl && c.epgId).slice(0, 3);
+  const channels = state.channels.filter(c => mobileTvPlayable(c) && c.epgUrl && c.epgId).slice(0, 3);
   const entries = libraryShown() ? progressList(loadProgress()) : [];
   if (libraryShown()) refreshProgress();
+  const personal = { seen: [...watchedEntries(profileData()), ...entries], rated: Object.values(profileData().ratings || {}) };
+  const tops = LIBRARY_SECTIONS.flatMap(section => {
+    const top = libraryTop(library, section.key);
+    return top.length ? topRow(el, top, section.label.toLowerCase()) : [];
+  });
   return [el('nav', { class: 'mobile-home-tabs', 'aria-label': 'Destacados' },
     el('a', { class: 'chip', href: '#/', 'aria-current': 'page' }, 'Para ti'),
     el('a', { class: 'chip', href: '#/directo' }, 'En directo')),
     hero.length ? highlightSlider(hero) : null,
     channels.length ? sectionHead('En emisión', el('a', { href: '#/canales' }, 'Ver TV')) : null,
     channels.length ? el('div', { class: 'mobile-channel-list' }, channels.map(c => channelWithGuide(c, { compact: true }))) : null,
+    ...tops, ...homeLeagueRows(matches),
+    ...mobileRecommendationRow(el, mobileRecommendations(library, personal)),
     ...(entries.length ? continueRow(el, entries, { open: resumeEntry,
       remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } }, 'Sigue viendo') : []),
     !hero.length && !channels.length ? el('p', { class: 'status' }, el('a', { href: '#/canales' }, 'Ver los canales')) : null].filter(Boolean);
@@ -468,7 +479,7 @@ function home() {
   // Films and series marked «En portada» join the featured events and channels.
   const list = [...homeHighlights(state.channels, state.custom), ...libraryFeatured(library).map(libraryHero)];
   scheduleStartRefresh(matches);
-  if (mobileLayout.matches) return mobileHome(matches, list);
+  if (mobileLayout.matches) return mobileHome(matches, list, library);
   const nodes = [];
   if (list.length) nodes.push(highlightSlider(list));
   // «Eventos En Directo»: today's events with something to play, the first row of all.
@@ -497,6 +508,13 @@ function home() {
   // The favourite channels of the profile watching.
   const favorites = state.channels.filter((c) => isFavorite(c.id)).sort(byChannelName);
   if (favorites.length) nodes.push(sectionHead('Tus canales favoritos', el('span', {}, favorites.length === 1 ? '1 canal' : `${favorites.length} canales`)), rail(favorites, { limit: favorites.length }));
+  nodes.push(...homeLeagueRows(matches));
+  if (!matches.length) nodes.push(el('p', { class: 'status' }, 'Todavía no hay eventos. ', el('a', { href: '#/canales' }, 'Ver los canales')));
+  return nodes;
+}
+
+function homeLeagueRows(matches) {
+  const nodes = [];
   // Only events on the home page: one row per league, each in date order (soonest first), with this
   // week's events only: a league whose next matches are in two weeks does not appear yet.
   for (const row of eventRows(thisWeekEvents(matches), state.custom)) {
@@ -506,7 +524,6 @@ function home() {
       : el('span', { class: 'league-head' }, ...head),
       el('span', {}, row.events.length === 1 ? '1 evento' : `${row.events.length} eventos`)), rail(row.events, { wide: true, limit: row.events.length }));
   }
-  if (!matches.length) nodes.push(el('p', { class: 'status' }, 'Todavía no hay eventos. ', el('a', { href: '#/canales' }, 'Ver los canales')));
   return nodes;
 }
 
@@ -727,16 +744,20 @@ function channelsPage(selected) {
       else next.delete(channel.id);
       const shown = [...next.values()].filter(item => item.programme.start > Math.max(now, Date.now())).sort((a, b) =>
         a.programme.start - b.programme.start || a.channel.name.localeCompare(b.channel.name, 'es')).slice(0, 6);
+      const fingerprint = JSON.stringify(shown.map(({ programme, channel }) => [channel.id, programme.start, programme.title, channel.name]));
+      if (guideList.dataset.shown === fingerprint) return;
+      guideList.dataset.shown = fingerprint;
       guideList.replaceChildren(...shown.map(({ programme, channel }) => el('li', {},
-        el('time', { datetime: new Date(programme.start).toISOString() }, scheduleTime.format(programme.start)),
-        el('span', {}, programme.title, el('small', {}, channel.name)))));
+        el('button', { type: 'button', onclick: () => open(channel), 'aria-label': `Ver ${channel.name} · Próximo: ${programme.title}` },
+          el('time', { datetime: new Date(programme.start).toISOString() }, scheduleTime.format(programme.start)),
+          el('span', {}, programme.title, el('small', {}, channel.name))))));
       schedule.hidden = !shown.length;
     };
     const seen = new Set();
     const lineup = [];
     for (const [group, channels] of map) {
       if (selected && selected !== group) continue;
-      for (const channel of channels) if (!seen.has(channel.id)) { seen.add(channel.id); lineup.push(channel); }
+      for (const channel of channels) if (!seen.has(channel.id) && mobileTvPlayable(channel)) { seen.add(channel.id); lineup.push(channel); }
     }
     const cards = lineup.map(c => channelWithGuide(c, { compact: true, upcoming: update }));
     return [el('h1', { class: 'mobile-page-title' }, 'TV en directo'), chips,
