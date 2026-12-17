@@ -7,6 +7,16 @@ final class MobileLibrary {
   static String documentaryBadge(int episodes) {
     return episodes > 1 ? "Documental · " + episodes + " capítulos" : "Documental · 1 capítulo";
   }
+  static boolean isDocumentaryGenre(String name) {
+    String key = SearchText.key(name);
+    return "documental".equals(key) || "documentales".equals(key) || "documentary".equals(key)
+        || "documentaries".equals(key);
+  }
+
+  static boolean isDocumentaryGenreRow(String key) {
+    return key.startsWith("genre:") && isDocumentaryGenre(key.substring("genre:".length()));
+  }
+
   static String typeLabel(String originalSection) {
     if ("documentaries".equals(originalSection)) return "Documental";
     return "series".equals(originalSection) ? "Serie" : "Película";

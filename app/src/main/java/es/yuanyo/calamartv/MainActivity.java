@@ -907,62 +907,6 @@ public class MainActivity extends Activity {
     MobileProgramme(Catalog.Channel c, Epg.Programme p) { channel = c; programme = p; }
   }
 
-  private void mobileLibraryPage(final String section) {
-    mobileHeading("series".equals(section) ? "Series" : "Películas");
-    loadLibrary();
-    if (library == null) {
-      list.addView(label(libraryError.isEmpty() || libraryBusy ? "Cargando…" : libraryError, 15, MUTED));
-      return;
-    }
-    List<Library.Item> visible = new ArrayList<>(library.items(section));
-    for (Library.Item item : library.items("documentaries"))
-      if (section.equals(MobileLibrary.documentaryShelf(item.episodes.size()))) visible.add(item);
-    if (!section.equals(genreSection)) { genreSection = section; genre = ""; }
-    java.text.Collator collator = java.text.Collator.getInstance(Locale.forLanguageTag("es-ES"));
-    Set<String> categories = new TreeSet<>(collator);
-    for (Library.Item item : visible) for (String category : item.genres)
-      if (!"documental".equals(SearchText.key(category)) && !"documentales".equals(SearchText.key(category)))
-        categories.add(category);
-    if (!categories.contains(genre)) genre = "";
-    if (!categories.isEmpty()) {
-      List<String> options = new ArrayList<>(categories);
-      Button category = dropdown(genrePickerId, "Categorías", genre, "Todas las categorías", options, options,
-          chosen -> genre = chosen);
-      LinearLayout.LayoutParams picker = new LinearLayout.LayoutParams(-1, dp(44));
-      picker.bottomMargin = dp(8);
-      list.addView(category, picker);
-    }
-    visible.removeIf(item -> !matchesTitle(item) || (!genre.isEmpty() && !item.genres.contains(genre)));
-    if (visible.isEmpty()) {
-      list.addView(label(SearchText.key(query).isEmpty() && genre.isEmpty()
-          ? "Todavía no hay vídeos en esta sección." : "Sin resultados", 15, MUTED));
-      return;
-    }
-    if (genre.isEmpty() && SearchText.key(query).isEmpty()) {
-      List<Library.Item> trending = mobileTop(section);
-      topRow(trending, "Top " + trending.size() + " de la semana");
-    }
-    final int width = Math.max(70, gridWidth(2));
-    for (int i = 0; i < visible.size(); i += 2) {
-      final List<Library.Item> batch = new ArrayList<>(visible.subList(i, Math.min(i + 2, visible.size())));
-      lazyRow(width * 3 / 2 + 74, () -> {
-        LinearLayout line = row();
-        line.setGravity(Gravity.TOP);
-        for (Library.Item item : batch) {
-          View card = poster(item, width);
-          if ("documentaries".equals(library.sectionOf(item))) {
-            TextView distinction = Ui.tag(this, MobileLibrary.documentaryBadge(item.episodes.size()), 10);
-            distinction.setMaxLines(1);
-            distinction.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            ((ViewGroup) card).addView(distinction);
-          }
-          line.addView(card);
-        }
-        return line;
-      });
-    }
-  }
-
   private List<Library.Item> mobileTop(String section) {
     List<Library.Item> trending = new ArrayList<>(library.top(section));
     for (Library.Item item : library.top("documentaries"))
@@ -1373,8 +1317,7 @@ public class MainActivity extends Activity {
     message.setText(status());
     if (Library.section(mode) != null) {
       String section = Library.section(mode);
-      if (television) libraryPage(section);
-      else mobileLibraryPage("documentaries".equals(section) ? "movies" : section);
+      libraryPage(!television && "documentaries".equals(section) ? "movies" : section);
       return;
     }
     if (mode.equals(HALLOWEEN)) {
@@ -2727,14 +2670,16 @@ public class MainActivity extends Activity {
     java.text.Collator collator = java.text.Collator.getInstance(Locale.forLanguageTag("es-ES"));
     TreeSet<String> genres = new TreeSet<>(collator), platforms = new TreeSet<>(collator);
     TreeSet<Integer> years = new TreeSet<>(Collections.reverseOrder());
-    for (Library.Item item : library.items(section)) { genres.addAll(item.genres); platforms.addAll(item.providers); if (item.year > 0) years.add(item.year); }
-    if (section.equals("movies") && !Library.christmasMovies(library.items(section)).isEmpty())
+    List<Library.Item> catalogue = library.displayItems(section, !television);
+    for (Library.Item item : catalogue) { genres.addAll(item.genres); platforms.addAll(item.providers); if (item.year > 0) years.add(item.year); }
+    if (!television) genres.removeIf(MobileLibrary::isDocumentaryGenre);
+    if (section.equals("movies") && !Library.christmasMovies(catalogue).isEmpty())
       genres.add(Library.CHRISTMAS_TITLE);
     if (!genres.contains(genre)) genre = "";
     if (!platforms.contains(libPlatform)) libPlatform = "";
     if (!years.contains(libYear)) libYear = 0;
     List<Library.Item> named = new ArrayList<>();
-    for (Library.Item item : library.items(section)) if (matchesTitle(item)) named.add(item);
+    for (Library.Item item : catalogue) if (matchesTitle(item)) named.add(item);
     if (Library.CHRISTMAS_TITLE.equals(genre)) named = Library.christmasMovies(named);
     List<Library.Item> items = Library.filter(named, genre, libYear, libPlatform, libOnly, libOrder, System.currentTimeMillis());
     heading(Library.CHRISTMAS_TITLE.equals(genre) ? Library.CHRISTMAS_TITLE : name,
@@ -2844,6 +2789,16 @@ public class MainActivity extends Activity {
       FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(-2, -2, Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
       rp.setMargins(dp(4), 0, dp(4), dp(7));
       art.addView(ribbon, rp);
+    }
+    if (!television && library != null && (Library.section(mode) != null || mode.startsWith(PLATFORM))
+        && "documentaries".equals(library.sectionOf(item))) {
+      TextView type = Ui.tag(this, MobileLibrary.documentaryBadge(item.episodes.size()), 10);
+      type.setMaxLines(1);
+      type.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      FrameLayout.LayoutParams typeSize = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
+      // The weekly Top 10 flag remains in the left corner; put the documentary label below it.
+      typeSize.setMargins(dp(4), dp(item.trend > 0 ? 31 : 5), dp(4), 0);
+      art.addView(type, typeSize);
     }
     card.addView(art, new LinearLayout.LayoutParams(-1, Math.round(dp(width) * 1.5f)));
     if (bare) {
@@ -3837,14 +3792,15 @@ public class MainActivity extends Activity {
   void browseRows(String section, List<Library.Item> items) {
     java.util.Set<String> watched = new HashSet<>();
     for (JSONObject entry : Library.Progress.list(Library.Progress.load(this)))
-      if (section.equals(entry.optString("section"))) watched.add(entry.optString("item"));
+      if (progressBelongsToSection(entry, section)) watched.add(entry.optString("item"));
     heroSlider(section, Library.heroTitles(items, System.currentTimeMillis(), 8));
     platformButtons(section, Library.platforms(items, custom == null ? null : custom.optJSONArray("platforms")));
     for (Library.Row row : Library.browseRows(section, items, watched, userName(), System.currentTimeMillis())) {
+      if (!television && MobileLibrary.isDocumentaryGenreRow(row.key)) continue;
       if (row.kind.equals("continue")) continueRow(section, row.title);
       else if (row.kind.equals("christmas")) {
         List<Object[]> entries = new ArrayList<>();
-        for (Library.Item item : row.items) entries.add(new Object[] {section, item});
+        for (Library.Item item : row.items) entries.add(new Object[] {vodDetailSection(section, item), item});
         collectionBanner(row.title, entries, () -> {
           genre = Library.CHRISTMAS_TITLE;
           render();
@@ -4053,6 +4009,12 @@ public class MainActivity extends Activity {
   }
 
   /** The slider at the top of a section, as on Disney+: big cards that move by themselves every six seconds. */
+  private String vodDetailSection(String displayed, Library.Item item) {
+    if (television || library == null) return displayed;
+    String original = library.sectionOf(item);
+    return original == null ? displayed : original;
+  }
+
   void heroSlider(final String section, List<Library.Item> items) {
     if (items.isEmpty()) return;
     HorizontalScrollView h = new HorizontalScrollView(this);
@@ -4090,6 +4052,8 @@ public class MainActivity extends Activity {
       name.setGravity(Gravity.CENTER);
       name.setShadowLayer(dp(6), 0, dp(2), 0x99000000);
       text.addView(name);
+      if (!television && "documentaries".equals(vodDetailSection(section, item)))
+        text.addView(Ui.tag(this, MobileLibrary.documentaryBadge(item.episodes.size()), 11));
       String tagline = heroTagline(item, now);
       if (!tagline.isEmpty()) {
         TextView tag = label(tagline, 15, 0xffffffff);
@@ -4105,7 +4069,7 @@ public class MainActivity extends Activity {
       }
       card.addView(text, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
       card.setContentDescription(item.title + (tagline.isEmpty() ? "" : ", " + tagline));
-      card.setOnClickListener(v -> libraryDetail(section, item));
+      card.setOnClickListener(v -> libraryDetail(vodDetailSection(section, item), item));
       LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(dp(width), dp(height));
       p.setMargins(0, dp(4), dp(12), dp(6));
       r.addView(card, p);
@@ -4168,7 +4132,7 @@ public class MainActivity extends Activity {
     list.addView(back, bp);
     if (library == null) { heading(name, null); list.addView(label(libraryError.isEmpty() ? "Cargando…" : libraryError, 15, MUTED)); return; }
     List<Library.Item> all = new ArrayList<>();
-    List<Library.Row> rows = Library.platformRows(library, name, System.currentTimeMillis(), all);
+    List<Library.Row> rows = Library.platformRows(library, name, System.currentTimeMillis(), all, !television);
     FrameLayout hero = new FrameLayout(this);
     hero.setBackground(Ui.shape(this, 0xff1b1e25, 14, 0, 0));
     hero.setClipToOutline(true);
@@ -4392,11 +4356,20 @@ public class MainActivity extends Activity {
     continueRow(null, "Continuar viendo");
   }
 
+  private boolean progressBelongsToSection(JSONObject entry, String section) {
+    if (section == null) return true;
+    String original = entry.optString("section");
+    if (section.equals(original)) return true;
+    if (television || library == null || !"documentaries".equals(original)) return false;
+    Library.Item item = library.find(original, entry.optString("item"));
+    return item != null && section.equals(MobileLibrary.documentaryShelf(item.episodes.size()));
+  }
+
   /** What this device left half watched; only the titles of one section when `section` is not null. */
   void continueRow(String section, String title) {
     List<JSONObject> entries = new ArrayList<>();
     for (JSONObject entry : Library.Progress.list(Library.Progress.load(this)))
-      if (section == null || section.equals(entry.optString("section"))) entries.add(entry);
+      if (progressBelongsToSection(entry, section)) entries.add(entry);
     if (entries.isEmpty()) return;
     if (section != null) loadLibrary();
     heading(title, null);

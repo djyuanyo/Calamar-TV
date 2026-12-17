@@ -729,21 +729,26 @@ final class Library {
 
   /** Every title of a platform (every section together) and its rows: «En primer plano», by section and by genre. */
   static List<Row> platformRows(Data data, String name, long now, List<Item> all) {
+    return platformRows(data, name, now, all, false);
+  }
+
+  static List<Row> platformRows(Data data, String name, long now, List<Item> all, boolean mixDocumentaries) {
     for (String[] section : SECTIONS) for (Item item : data.items(section[0])) if (item.providers.contains(name)) all.add(item);
     List<Row> rows = new ArrayList<>();
     List<Item> spotlight = heroTitles(all, now, 15);
     if (spotlight.isEmpty()) { spotlight = new ArrayList<>(all); Collections.sort(spotlight, INTEREST); }
     add(rows, "spotlight", "En primer plano", spotlight, "poster");
     for (String[] section : SECTIONS) {
+      if (mixDocumentaries && "documentaries".equals(section[0])) continue;
       List<Item> mine = new ArrayList<>();
-      for (Item item : data.items(section[0])) if (item.providers.contains(name)) mine.add(item);
+      for (Item item : data.displayItems(section[0], mixDocumentaries)) if (item.providers.contains(name)) mine.add(item);
       Collections.sort(mine, INTEREST);
       add(rows, section[0], section[1], mine, "poster");
     }
     java.util.Set<String> used = new java.util.HashSet<>();
     for (String[] row : GENRE_ROWS) genre(rows, row, row[0].equals("terror") ? "Terror" : row[1], all, used);
     java.util.TreeSet<String> rest = new java.util.TreeSet<>(java.text.Collator.getInstance(Locale.forLanguageTag("es-ES")));
-    for (Item item : all) for (String g : item.genres) if (!used.contains(g)) rest.add(g);
+    for (Item item : all) for (String g : item.genres) if (!used.contains(g) && (!mixDocumentaries || !MobileLibrary.isDocumentaryGenre(g))) rest.add(g);
     for (String g : rest) {
       List<Item> list = new ArrayList<>();
       for (Item item : all) if (item.genres.contains(g)) list.add(item);
@@ -885,6 +890,15 @@ final class Library {
           }
         sections.put(section[0], items);
       }
+    }
+
+    /** Mobile shelves may include documentaries; their original section and progress keys never change. */
+    List<Item> displayItems(String section, boolean mixDocumentaries) {
+      if (!mixDocumentaries || !("movies".equals(section) || "series".equals(section))) return items(section);
+      List<Item> visible = new ArrayList<>(items(section));
+      for (Item item : items("documentaries"))
+        if (section.equals(MobileLibrary.documentaryShelf(item.episodes.size()))) visible.add(item);
+      return visible;
     }
 
     /** The section key of a title. */
