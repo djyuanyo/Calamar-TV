@@ -42,6 +42,8 @@ public class AccountActivity extends Activity {
   private TextView status;
   private String editing; // null, "new" or the id of the profile being edited
   private final Profiles.Listener redraw = () -> runOnUiThread(this::draw);
+  static final String OFFER_UPDATE_NOTICES = "offer_update_notices";
+  private boolean enablingUpdateNotices;
   static final String REQUIRED = "required_sign_in";
   static final String TV_SHORTCUTS = "tv_account_shortcuts", TV_ACTION = "tv_account_action";
   static final String TV_FAVORITES = "favorites", TV_REFRESH = "refresh_catalog", TV_UPDATES = "check_updates";
@@ -60,6 +62,11 @@ public class AccountActivity extends Activity {
     required = getIntent().getBooleanExtra(REQUIRED, false);
     editing = getIntent().getStringExtra("editing");
     draw();
+    if (getIntent().getBooleanExtra(OFFER_UPDATE_NOTICES, false)) {
+      getIntent().removeExtra(OFFER_UPDATE_NOTICES);
+      if (!UpdateNotices.enabled(this) && Profiles.user(this) != null)
+        getWindow().getDecorView().post(() -> startUpdateNotices());
+    }
   }
 
   @Override
@@ -129,19 +136,32 @@ public class AccountActivity extends Activity {
 
   private void say(String text) { if (status != null) status.setText(text); }
 
-  /** A profile's square: its colour and initial (as on the web). */
-  static TextView avatar(Activity a, JSONObject profile, int sizeDp) {
+  // Web profile-avatar: current profile's own colour and uppercase initial, never a generic emoji.
+  static TextView avatar(android.content.Context a, JSONObject profile, int sizeDp) {
     TextView v = new TextView(a);
-    String name = profile.optString("name", "?").trim();
-    v.setText(name.isEmpty() ? "?" : name.substring(0, 1).toUpperCase(new java.util.Locale("es")));
+    v.setText(profileInitial(profile.optString("name", "")));
     v.setTextColor(Color.WHITE);
-    v.setTextSize(sizeDp * 0.42f);
-    v.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    v.setTextSize(sizeDp == 34 ? 17 : sizeDp * (sizeDp >= 88 ? 44f / 96f : 34f / 76f));
+    v.setTypeface(android.os.Build.VERSION.SDK_INT >= 28
+        ? Typeface.create(Typeface.DEFAULT, 800, false) : Typeface.DEFAULT_BOLD);
     v.setGravity(Gravity.CENTER);
+    v.setIncludeFontPadding(false);
+    v.setSingleLine(true);
     int color;
-    try { color = Color.parseColor(profile.optString("color", ProfileData.COLORS[0])); } catch (IllegalArgumentException bad) { color = 0xffe50914; }
-    v.setBackground(Ui.shape(a, color, sizeDp <= 34 ? 8 : 12, 0, 0));
+    try { color = Color.parseColor(profile.optString("color", ProfileData.COLORS[0])); }
+    catch (IllegalArgumentException bad) { color = 0xffe50914; }
+    v.setBackground(Ui.shape(a, color, avatarRadius(sizeDp), 0, 0));
+    v.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     return v;
+  }
+
+  static int avatarRadius(int sizeDp) { return sizeDp <= 34 ? 8 : sizeDp < 88 ? 12 : 14; }
+
+  static String profileInitial(String raw) {
+    String name = raw == null ? "" : raw.trim();
+    if (name.isEmpty()) return "?";
+    // Keep a complete Unicode character for profiles whose name starts with an emoji.
+    return new String(Character.toChars(name.codePointAt(0))).toUpperCase(new java.util.Locale("es"));
   }
 
   private static final int SHEET = 0xff232323, CARD = 0xff2e2e2e;
@@ -160,7 +180,7 @@ public class AccountActivity extends Activity {
     body.setBackgroundColor(Ui.BG);
     LinearLayout profile = new LinearLayout(this);
     profile.setGravity(Gravity.CENTER_VERTICAL);
-    profile.addView(avatar(this, current, 44), new LinearLayout.LayoutParams(dp(44), dp(44)));
+    profile.addView(avatar(this, current, 76), new LinearLayout.LayoutParams(dp(76), dp(76)));
     Button profiles = Ui.pill(this, current.optString("name") + "   ▾", Ui.Kind.GHOST, true);
     profiles.setContentDescription("Cambiar de perfil · " + current.optString("name"));
     profiles.setOnClickListener(v -> { editing = "elegir"; draw(); });
@@ -175,15 +195,15 @@ public class AccountActivity extends Activity {
     if (!getPackageManager().hasSystemFeature("android.software.leanback")
         && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
             != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
-      menuItem("♧", UpdateNotices.enabled(this) ? "Desactivar avisos de actualizaciones"
+      menuItem(R.drawable.ic_profile_bell, UpdateNotices.enabled(this) ? "Desactivar avisos de actualizaciones"
           : "Activar avisos de actualizaciones", this::toggleUpdateNotices);
-    menuItem("✎", "Administrar perfiles", () -> { editing = "all"; draw(); });
-    menuItem("👤", "Datos de la cuenta", () -> { editing = "cuenta"; draw(); });
-    menuItem("？", "Ayuda", () -> { editing = "ayuda"; draw(); });
+    menuItem(R.drawable.ic_profile_pencil, "Administrar perfiles", () -> { editing = "all"; draw(); });
+    menuItem(R.drawable.ic_profile_account, "Datos de la cuenta", () -> { editing = "cuenta"; draw(); });
+    menuItem(R.drawable.ic_profile_help, "Ayuda", () -> { editing = "ayuda"; draw(); });
     if (SharedCatalog.administrator(Profiles.user(this))) {
-      menuItem("⚙", "Administración", () -> startActivity(new Intent(this, AdminActivity.class)));
+      menuItem(R.drawable.ic_profile_admin, "Administración", () -> startActivity(new Intent(this, AdminActivity.class)));
     }
-    menuItem("⇥", "Cerrar sesión", () -> SharedCatalog.auth(this).signOut());
+    menuItem(R.drawable.ic_profile_out, "Cerrar sesión", () -> SharedCatalog.auth(this).signOut());
     body.addView(status);
     profiles.requestFocus();
   }
@@ -195,25 +215,74 @@ public class AccountActivity extends Activity {
       });
       return;
     }
-    if (android.os.Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
-        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-      requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, UpdateNotices.REQUEST_PERMISSION);
-    } else registerUpdateNotices();
+    startUpdateNotices();
+  }
+
+  private void startUpdateNotices() {
+    if (isFinishing() || enablingUpdateNotices) return;
+    boolean needsRuntimePermission = android.os.Build.VERSION.SDK_INT >= 33
+        && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED;
+    switch (UpdateNoticePolicy.permissionAction(UpdateNotices.permission(this), needsRuntimePermission,
+        UpdateNotices.permissionAsked(this), needsRuntimePermission
+            && shouldShowRequestPermissionRationale(android.Manifest.permission.POST_NOTIFICATIONS))) {
+      case REGISTER: registerUpdateNotices(); break;
+      case REQUEST:
+        UpdateNotices.markPermissionAsked(this);
+        requestPermissions(new String[] {android.Manifest.permission.POST_NOTIFICATIONS}, UpdateNotices.REQUEST_PERMISSION);
+        break;
+      case SETTINGS: showNotificationSettings(); break;
+    }
+  }
+
+  private void showNotificationSettings() {
+    new AlertDialog.Builder(this).setTitle("Permiso de notificaciones")
+        .setMessage("Android tiene desactivados los avisos de Calamar TV. Permítelos en Ajustes y luego vuelve a pulsar «Activar avisos».")
+        .setNegativeButton("Ahora no", null)
+        .setPositiveButton("Abrir Ajustes", (dialog, button) -> {
+          Intent settings = android.os.Build.VERSION.SDK_INT >= 26
+              ? new Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                  .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
+              : new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                  android.net.Uri.parse("package:" + getPackageName()));
+          try { startActivity(settings); }
+          catch (android.content.ActivityNotFoundException unavailable) {
+            say("Abre Ajustes → Aplicaciones → Calamar TV → Notificaciones.");
+          }
+        })
+        .show();
   }
 
   @Override public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
     super.onRequestPermissionsResult(code, permissions, results);
     if (code != UpdateNotices.REQUEST_PERMISSION) return;
     if (results.length == 1 && results[0] == android.content.pm.PackageManager.PERMISSION_GRANTED)
-      registerUpdateNotices();
-    else say("No se activaron los avisos. Puedes permitirlos desde Ajustes.");
+      startUpdateNotices();
+    else say("No se activaron los avisos: Android no concedió el permiso. Puedes cambiarlo en Ajustes.");
   }
 
   private void registerUpdateNotices() {
-    UpdateNotices.enable(this).addOnCompleteListener(this, task -> {
+    if (enablingUpdateNotices) return;
+    enablingUpdateNotices = true;
+    say("Registrando los avisos en este móvil…");
+    UpdateNotices.enable(this).addOnCompleteListener(task -> {
+      enablingUpdateNotices = false;
+      if (isFinishing() || isDestroyed()) return;
       draw();
-      say(task.isSuccessful() ? "Avisos de actualizaciones activados en este móvil."
-          : "No se pudieron activar. Comprueba el permiso de notificaciones y vuelve a intentarlo.");
+      if (task.isSuccessful() && UpdateNotices.enabled(this)) {
+        say("Avisos de actualizaciones activados en este móvil.");
+        return;
+      }
+      Exception error = task.getException();
+      UpdateNotices.Problem problem = error instanceof UpdateNotices.EnableFailure
+          ? ((UpdateNotices.EnableFailure) error).problem : UpdateNotices.Problem.REGISTRATION;
+      switch (problem) {
+        case PERMISSION: showNotificationSettings(); break;
+        case ACCOUNT: say("No se activaron los avisos. Comprueba que has iniciado sesión con una cuenta verificada."); break;
+        case FCM: say("No se pudo conectar con Firebase Cloud Messaging. Comprueba Internet y los servicios de Google Play."); break;
+        case REGISTRATION_DENIED: say("El servidor rechazó el registro de este móvil. Los avisos siguen desactivados."); break;
+        default: say("El servidor no confirmó el registro. Comprueba Internet y vuelve a intentarlo."); break;
+      }
     });
   }
 
@@ -227,7 +296,7 @@ public class AccountActivity extends Activity {
     for (JSONObject profile : Profiles.profiles()) {
       String id = profile.optString("id");
       String name = profile.optString("name", "Perfil");
-      menuItem("●", name, () -> {
+      menuItem(avatar(this, profile, 34), name, () -> {
         Profiles.choose(this, id, true);
         editing = null;
         draw();
@@ -378,22 +447,34 @@ public class AccountActivity extends Activity {
     v.setTextColor(Color.WHITE);
     v.setTextSize(size * 0.4f);
     v.setGravity(Gravity.CENTER);
-    v.setBackground(Ui.shape(this, 0xff3a3a3a, 12, 0, 0));
+    v.setBackground(Ui.shape(this, 0xff3a3a3a, avatarRadius(size), 0, 0));
     return v;
   }
 
-  /** A row of the sheet: icon, name and «›». */
-  private void menuItem(String icon, String text, Runnable action) {
+  private void menuItem(String symbol, String text, Runnable action) {
+    TextView icon = label(symbol, 22, Ui.FG);
+    icon.setPadding(0, 0, 0, 0);
+    icon.setGravity(Gravity.CENTER);
+    menuItem(icon, text, action);
+  }
+
+  private void menuItem(int resource, String text, Runnable action) {
+    ImageView icon = new ImageView(this);
+    icon.setImageResource(resource);
+    icon.setScaleType(ImageView.ScaleType.CENTER);
+    menuItem(icon, text, action);
+  }
+
+  /** A row of the sheet uses the same SVG paths as the web; focus stays on the native row. */
+  private void menuItem(View icon, String text, Runnable action) {
     LinearLayout row = new LinearLayout(this);
     row.setGravity(Gravity.CENTER_VERTICAL);
     row.setPadding(dp(20), dp(18), dp(18), dp(18));
     row.setFocusable(true);
     row.setClickable(true);
     row.setBackground(Ui.focusFill(this, CARD, 0xff383838, Ui.ACC, 14, 0));
-    TextView i = label(icon, 22, Ui.FG);
-    i.setPadding(0, 0, 0, 0);
-    i.setGravity(Gravity.CENTER);
-    row.addView(i, new LinearLayout.LayoutParams(dp(34), -2));
+    icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    row.addView(icon, new LinearLayout.LayoutParams(dp(34), dp(34)));
     TextView t = label(text, 18, Ui.FG);
     t.setPadding(dp(14), 0, 0, 0);
     row.addView(t, new LinearLayout.LayoutParams(0, -2, 1));

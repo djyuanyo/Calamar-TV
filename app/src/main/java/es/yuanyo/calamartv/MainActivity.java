@@ -446,7 +446,7 @@ public class MainActivity extends Activity {
     v.setTextColor(0xffffffff);
     v.setTextSize(size * 0.38f);
     v.setGravity(Gravity.CENTER);
-    v.setBackground(Ui.shape(this, 0x55ffffff, 12, 0, 0));
+    v.setBackground(Ui.shape(this, 0x47ffffff, AccountActivity.avatarRadius(size), 0, 0));
     return v;
   }
 
@@ -580,23 +580,56 @@ public class MainActivity extends Activity {
     return wide() ? 28 : 14;
   }
 
+  private boolean presentingUpdateNoticeOffer, dismissedUpdateNoticeOffer;
+
+  private void addUpdateNoticeOffer() {
+    if (television || !"Inicio".equals(mode) || pendingAppLink != null || Profiles.user(this) == null
+        || UpdateNotices.enabled(this) || dismissedUpdateNoticeOffer) return;
+    if (!presentingUpdateNoticeOffer && !UpdateNotices.takeUpgradeOffer(this)) return;
+    presentingUpdateNoticeOffer = true;
+    LinearLayout offer = new LinearLayout(this);
+    offer.setOrientation(LinearLayout.VERTICAL);
+    offer.setPadding(dp(12), dp(6), dp(12), dp(4));
+    offer.setBackground(Ui.shape(this, Ui.SURFACE, 12, 0, 0));
+    offer.addView(label("¿Quieres recibir avisos de nuevas versiones?", 15, FG));
+    LinearLayout actions = row();
+    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
+    size.setMargins(0, dp(4), 0, dp(6));
+    root.addView(offer, size);
+    offer.addView(actions);
+    Button enable = Ui.pill(this, "Activar avisos", Ui.Kind.ACCENT, false);
+    enable.setOnClickListener(v -> {
+      dismissedUpdateNoticeOffer = true;
+      offer.setVisibility(View.GONE);
+      startActivity(new Intent(this, AccountActivity.class).putExtra(AccountActivity.OFFER_UPDATE_NOTICES, true));
+    });
+    Button later = Ui.pill(this, "Ahora no", Ui.Kind.SURFACE, false);
+    later.setOnClickListener(v -> {
+      dismissedUpdateNoticeOffer = true;
+      offer.setVisibility(View.GONE);
+    });
+    actions.addView(enable, new LinearLayout.LayoutParams(0, -2, 1));
+    actions.addView(later, new LinearLayout.LayoutParams(0, -2, 1));
+  }
+
   void home() {
     if (!contentAdmitted) return;
     if (!LIVE.equals(mode)) liveSport = "all";
     root = new LinearLayout(this);
     root.setOrientation(LinearLayout.VERTICAL);
     root.setPadding(dp(gutter()), 0, dp(gutter()), 0);
-    root.setBackgroundColor(Ui.BG);
+    root.setBackgroundColor(television ? Ui.BG : MOBILE_BG);
     root.setFitsSystemWindows(true);
     setContentView(root);
-    getWindow().setStatusBarColor(Ui.BG);
-    getWindow().setNavigationBarColor(Ui.BG);
+    getWindow().setStatusBarColor(television ? Ui.BG : MOBILE_BG);
+    getWindow().setNavigationBarColor(television ? Ui.BG : MOBILE_BG);
 
     if (Library.section(mode) != null && !libraryShown(custom)) mode = "Inicio";
     root.addView(header(null, mode));
+    addUpdateNoticeOffer();
     EditText search = new EditText(this);
     catalogSearch = search;
-    if (television) {
+    {
       search.setVisibility(query.isEmpty() ? View.GONE : View.VISIBLE);
       search.setOnFocusChangeListener((v, focused) -> {
         if (!focused && query.isEmpty()) search.setVisibility(View.GONE);
@@ -625,12 +658,6 @@ public class MainActivity extends Activity {
       public void afterTextChanged(android.text.Editable s) {}
     });
 
-    if (!television) {
-      HorizontalScrollView n = new HorizontalScrollView(this);
-      n.setHorizontalScrollBarEnabled(false);
-      n.addView(navigation(null, mode));
-      root.addView(n);
-    }
     filters = row();
     HorizontalScrollView h = new HorizontalScrollView(this);
     h.setHorizontalScrollBarEnabled(false);
@@ -648,8 +675,347 @@ public class MainActivity extends Activity {
     list.setPadding(0, 0, 0, dp(28));
     scroll.addView(list);
     root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    if (!television) {
+      LinearLayout.LayoutParams barSize = new LinearLayout.LayoutParams(-1, -2);
+      barSize.setMargins(0, dp(3), 0, dp(6));
+      root.addView(mobileNavigation(), barSize);
+      // The focused four tabs are the primary navigation. Extras remain in the overflow menu.
+      h.setVisibility(View.GONE);
+      message.setVisibility(View.GONE);
+    }
     renderFilters();
     render();
+  }
+
+  private static final int MOBILE_BG = 0xff111214, MOBILE_CARD = 0xff1e2022, MOBILE_LIME = 0xffc7ec5b;
+  private String mobileTvFilter = "Todos";
+  private LinearLayout mobileGuide;
+  private String mobileGuideKey = "";
+  private final List<Catalog.Channel> mobileGuideChannels = new ArrayList<>();
+
+  private LinearLayout mobileNavigation() {
+    LinearLayout bar = row();
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setPadding(dp(4), dp(3), dp(4), dp(3));
+    bar.setBackground(Ui.shape(this, MOBILE_CARD, 16, 1, 0xff303237));
+    String[] nav = {"Inicio", "TV", "Películas", "Series"};
+    if (!libraryShown(custom)) nav = new String[] {"Inicio", "TV"};
+    int[] icons = {R.drawable.ic_mobile_home, R.drawable.ic_mobile_tv, R.drawable.ic_mobile_film, R.drawable.ic_mobile_series};
+    for (int i = 0; i < nav.length; i++) {
+      final String target = nav[i];
+      boolean selected = mode.equals(target);
+      int tint = selected ? MOBILE_LIME : 0xffe6e8ed;
+      LinearLayout tab = new LinearLayout(this);
+      tab.setOrientation(LinearLayout.VERTICAL);
+      tab.setGravity(Gravity.CENTER);
+      tab.setMinimumHeight(dp(53));
+      tab.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0xff343637, MOBILE_LIME, 12, 0));
+      tab.setFocusable(true);
+      tab.setSelected(selected);
+      tab.setContentDescription(target + (selected ? ", seleccionada" : ""));
+      tab.setOnClickListener(v -> {
+        if (mode.equals(target) && query.isEmpty() && catalogScroll != null) { catalogScroll.smoothScrollTo(0, 0); return; }
+        query = "";
+        openNavigation(null, target, false);
+      });
+      ImageView icon = new ImageView(this);
+      icon.setImageResource(icons[i]);
+      icon.setColorFilter(tint);
+      icon.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      tab.addView(icon, new LinearLayout.LayoutParams(dp(23), dp(23)));
+      TextView title = label(target, 11, tint);
+      title.setGravity(Gravity.CENTER);
+      title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+      title.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      tab.addView(title);
+      bar.addView(tab, new LinearLayout.LayoutParams(0, -2, 1));
+    }
+    return bar;
+  }
+
+  private void mobileHeading(String text) {
+    TextView title = label(text, 28, Color.WHITE);
+    title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    title.setPadding(0, dp(9), 0, dp(9));
+    list.addView(title);
+  }
+
+  private View mobileChannel(final Catalog.Channel channel) {
+    LinearLayout tile = row();
+    tile.setGravity(Gravity.CENTER_VERTICAL);
+    tile.setPadding(dp(9), dp(7), dp(8), dp(7));
+    tile.setMinimumHeight(dp(69));
+    tile.setFocusable(true);
+    tile.setBackground(Ui.focusFill(this, MOBILE_CARD, 0xff2d3034, MOBILE_LIME, 12, 0));
+    tile.setOnClickListener(v -> open(channel));
+    favoriteAction(tile, channel);
+    tile.setContentDescription(channel.name + ". Reproducir. Mantén pulsado para cambiar favoritos");
+    if (channel.event) {
+      View image = eventArt(channel, 0);
+      image.setBackground(Ui.artBackground(this, Palette.hue(channel.name), 9));
+      image.setClipToOutline(true);
+      tile.addView(image, new LinearLayout.LayoutParams(dp(43), dp(38)));
+    } else {
+      Ui.LogoView logo = new Ui.LogoView(this, channel.name, 5);
+      logo.setBackground(Ui.categoryBackground(this, channel.color, 9));
+      tile.addView(logo, new LinearLayout.LayoutParams(dp(43), dp(38)));
+      visibleImage(logo, channel.logo, true);
+    }
+    TextView name = label((favorites.contains(channel.channelId) ? "★ " : "") + channel.name, 13, Color.WHITE);
+    name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    name.setMaxLines(2);
+    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+    name.setPadding(dp(8), 0, dp(5), 0);
+    tile.addView(name, new LinearLayout.LayoutParams(dp(84), -2));
+    View divider = new View(this);
+    divider.setBackgroundColor(0xff505258);
+    tile.addView(divider, new LinearLayout.LayoutParams(dp(1), dp(34)));
+    LinearLayout programme = new LinearLayout(this);
+    programme.setOrientation(LinearLayout.VERTICAL);
+    programme.setPadding(dp(9), 0, dp(4), 0);
+    tile.addView(programme, new LinearLayout.LayoutParams(0, -2, 1));
+    TextView fallback = label(channel.event ? (channel.meta.isEmpty() ? "Evento en directo" : channel.meta)
+        : channel.group, 12, MUTED);
+    fallback.setMaxLines(2);
+    programme.addView(fallback);
+    addGuide(tile, programme, channel, fallback);
+    ImageView play = new ImageView(this);
+    play.setImageDrawable(Ui.icon(Ui.Icon.PLAY, Color.WHITE, dp(17)));
+    play.setScaleType(ImageView.ScaleType.CENTER);
+    play.setBackground(Ui.shape(this, Color.TRANSPARENT, 20, 1, 0xffe6e8ec));
+    tile.addView(play, new LinearLayout.LayoutParams(dp(28), dp(28)));
+    LinearLayout.LayoutParams slot = new LinearLayout.LayoutParams(-1, -2);
+    slot.bottomMargin = dp(6);
+    tile.setLayoutParams(slot);
+    return tile;
+  }
+
+  private void mobileTvPage() {
+    mobileHeading("TV en directo");
+    LinearLayout chips = row();
+    for (String filter : new String[] {"Todos", "TDT", "Deportes"}) {
+      boolean selected = mobileTvFilter.equals(filter);
+      Button button = Ui.pill(this, filter, Ui.Kind.SURFACE, false);
+      button.setAllCaps(false);
+      button.setSelected(selected);
+      button.setTextColor(selected ? MOBILE_BG : Color.WHITE);
+      button.setBackground(Ui.focusFill(this, selected ? MOBILE_LIME : MOBILE_CARD,
+          selected ? MOBILE_LIME : 0xff36383c, MOBILE_LIME, 19, selected ? 0 : 0xff565a62));
+      button.setOnClickListener(v -> { mobileTvFilter = filter; render(); });
+      LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(0, dp(39), 1);
+      size.rightMargin = dp(6);
+      chips.addView(button, size);
+    }
+    LinearLayout.LayoutParams chipRow = new LinearLayout.LayoutParams(-1, -2);
+    chipRow.bottomMargin = dp(13);
+    list.addView(chips, chipRow);
+
+    List<Catalog.Channel> visible = new ArrayList<>();
+    for (Catalog.Channel c : Catalog.channelsByName(channels)) {
+      if (c.event) continue;
+      if ("TDT".equals(mobileTvFilter) && c.own) continue;
+      if ("Deportes".equals(mobileTvFilter) && c.sport.isEmpty() && !SearchText.contains(c.group, "deport")) continue;
+      visible.add(c);
+    }
+    if (visible.isEmpty()) { list.addView(label("No hay canales en esta selección.", 14, MUTED)); return; }
+    for (Catalog.Channel c : visible) if (mobileGuideEligible(c)) mobileGuideChannels.add(c);
+    // Keep the guide near the channel preview instead of hiding it below hundreds of channels.
+    int first = Math.min(3, visible.size());
+    for (int i = 0; i < first; i++) list.addView(mobileChannel(visible.get(i)));
+    mobileGuide = new LinearLayout(this);
+    mobileGuide.setOrientation(LinearLayout.VERTICAL);
+    mobileGuide.setVisibility(View.GONE);
+    list.addView(mobileGuide);
+    for (int i = first; i < visible.size(); i += 4) {
+      final List<Catalog.Channel> batch = new ArrayList<>(visible.subList(i, Math.min(i + 4, visible.size())));
+      lazyRow(batch.size() * 75, () -> {
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        for (Catalog.Channel c : batch) rows.addView(mobileChannel(c));
+        return rows;
+      });
+    }
+    updateMobileGuide(System.currentTimeMillis());
+  }
+
+  private boolean mobileGuideEligible(Catalog.Channel c) {
+    return MobileLibrary.guideEligible(c.event, c.pending, directMedia(c));
+  }
+
+  private void openMobileGuideChannel(String channelId) {
+    // A guide can outlive a shared catalogue refresh: resolve against the latest visible channels.
+    if (!contentAdmitted || television || !"TV".equals(mode)) return;
+    for (Catalog.Channel c : mobileGuideChannels)
+      if (c.id.equals(channelId) && mobileGuideEligible(c)) { open(c); return; }
+  }
+
+  private void updateMobileGuide(long now) {
+    if (television || mobileGuide == null || !"TV".equals(mode)) return;
+    List<MobileProgramme> next = new ArrayList<>();
+    for (Catalog.Channel channel : mobileGuideChannels) {
+      okhttp3.HttpUrl url = guideUrl(channel);
+      if (url == null) continue;
+      GuideEntry guide = guides.get(url.toString());
+      if (guide == null) continue;
+      for (Epg.Programme p : Epg.upcoming(guide.listings, channel.epgId, now)) {
+        if (p.start <= now) continue;
+        next.add(new MobileProgramme(channel, p));
+        break;
+      }
+    }
+    next.sort(Comparator.comparingLong(p -> p.programme.start));
+    if (next.size() > 5) next = next.subList(0, 5);
+    StringBuilder key = new StringBuilder();
+    for (MobileProgramme p : next) key.append(p.channel.id).append(p.programme.start).append(p.programme.title).append('\n');
+    if (mobileGuideKey.contentEquals(key)) return;
+    mobileGuideKey = key.toString();
+    mobileGuide.removeAllViews();
+    mobileGuide.setVisibility(next.isEmpty() ? View.GONE : View.VISIBLE);
+    if (next.isEmpty()) return;
+    TextView title = label("Guía TV · Próximas emisiones", 19, Color.WHITE);
+    title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    title.setPadding(0, dp(12), 0, dp(8));
+    mobileGuide.addView(title);
+    LinearLayout panel = new LinearLayout(this);
+    panel.setOrientation(LinearLayout.VERTICAL);
+    panel.setPadding(dp(10), dp(3), dp(10), dp(3));
+    panel.setBackground(Ui.shape(this, MOBILE_CARD, 13, 1, 0xff303237));
+    mobileGuide.addView(panel);
+    java.text.SimpleDateFormat clock = SportsCatalog.dateFormat("HH:mm");
+    java.text.SimpleDateFormat day = SportsCatalog.dateFormat("yyyy-MM-dd");
+    String today = day.format(new Date(now));
+    java.text.SimpleDateFormat later = SportsCatalog.dateFormat("EEE HH:mm");
+    for (MobileProgramme p : next) {
+      Date start = new Date(p.programme.start);
+      String time = (today.equals(day.format(start)) ? clock : later).format(start);
+      TextView entry = label(time + "   " + p.programme.title + " (" + p.channel.name + ")", 13, FG);
+      entry.setPadding(0, dp(9), 0, dp(9));
+      entry.setMinHeight(dp(44));
+      entry.setMaxLines(2);
+      entry.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      entry.setFocusable(true);
+      entry.setContentDescription(time + ", " + p.programme.title + ", ver " + p.channel.name);
+      entry.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0xff303237, MOBILE_LIME, 7, 0));
+      entry.setOnClickListener(v -> openMobileGuideChannel(p.channel.id));
+      panel.addView(entry);
+    }
+  }
+
+  private static final class MobileProgramme {
+    final Catalog.Channel channel;
+    final Epg.Programme programme;
+    MobileProgramme(Catalog.Channel c, Epg.Programme p) { channel = c; programme = p; }
+  }
+
+  private void mobileLibraryPage(final String section) {
+    mobileHeading("series".equals(section) ? "Series" : "Películas");
+    loadLibrary();
+    if (library == null) {
+      list.addView(label(libraryError.isEmpty() || libraryBusy ? "Cargando…" : libraryError, 15, MUTED));
+      return;
+    }
+    List<Library.Item> visible = new ArrayList<>(library.items(section));
+    for (Library.Item item : library.items("documentaries"))
+      if (section.equals(MobileLibrary.documentaryShelf(item.episodes.size()))) visible.add(item);
+    if (!section.equals(genreSection)) { genreSection = section; genre = ""; }
+    java.text.Collator collator = java.text.Collator.getInstance(Locale.forLanguageTag("es-ES"));
+    Set<String> categories = new TreeSet<>(collator);
+    for (Library.Item item : visible) for (String category : item.genres)
+      if (!"documental".equals(SearchText.key(category)) && !"documentales".equals(SearchText.key(category)))
+        categories.add(category);
+    if (!categories.contains(genre)) genre = "";
+    if (!categories.isEmpty()) {
+      List<String> options = new ArrayList<>(categories);
+      Button category = dropdown(genrePickerId, "Categorías", genre, "Todas las categorías", options, options,
+          chosen -> genre = chosen);
+      LinearLayout.LayoutParams picker = new LinearLayout.LayoutParams(-1, dp(44));
+      picker.bottomMargin = dp(8);
+      list.addView(category, picker);
+    }
+    visible.removeIf(item -> !matchesTitle(item) || (!genre.isEmpty() && !item.genres.contains(genre)));
+    if (visible.isEmpty()) {
+      list.addView(label(SearchText.key(query).isEmpty() && genre.isEmpty()
+          ? "Todavía no hay vídeos en esta sección." : "Sin resultados", 15, MUTED));
+      return;
+    }
+    if (genre.isEmpty() && SearchText.key(query).isEmpty()) {
+      List<Library.Item> trending = mobileTop(section);
+      topRow(trending, "Top " + trending.size() + " de la semana");
+    }
+    final int width = Math.max(70, gridWidth(2));
+    for (int i = 0; i < visible.size(); i += 2) {
+      final List<Library.Item> batch = new ArrayList<>(visible.subList(i, Math.min(i + 2, visible.size())));
+      lazyRow(width * 3 / 2 + 74, () -> {
+        LinearLayout line = row();
+        line.setGravity(Gravity.TOP);
+        for (Library.Item item : batch) {
+          View card = poster(item, width);
+          if ("documentaries".equals(library.sectionOf(item))) {
+            TextView distinction = Ui.tag(this, MobileLibrary.documentaryBadge(item.episodes.size()), 10);
+            distinction.setMaxLines(1);
+            distinction.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            ((ViewGroup) card).addView(distinction);
+          }
+          line.addView(card);
+        }
+        return line;
+      });
+    }
+  }
+
+  private List<Library.Item> mobileTop(String section) {
+    List<Library.Item> trending = new ArrayList<>(library.top(section));
+    for (Library.Item item : library.top("documentaries"))
+      if (section.equals(MobileLibrary.documentaryShelf(item.episodes.size()))) trending.add(item);
+    trending.sort(Comparator.comparingInt(item -> item.trend));
+    return trending.size() > 10 ? new ArrayList<>(trending.subList(0, 10)) : trending;
+  }
+
+  private void mobileRecommendations() {
+    JSONObject profile = Profiles.data();
+    List<JSONObject> watched = new ArrayList<>(ProfileData.entries(profile, "watched"));
+    watched.addAll(Library.Progress.list(Library.Progress.load(this)));
+    List<Library.Item> personal = Library.recommended(library, watched, ProfileData.entries(profile, "ratings"), 60);
+    Set<Library.Item> excluded = new HashSet<>();
+    for (JSONObject entry : watched) {
+      String[] at = library.locate(entry);
+      if (at != null) excluded.add(library.find(at[0], at[1]));
+    }
+    List<List<Library.Item>> groups = new ArrayList<>();
+    for (String section : new String[] {"movies", "series", "documentaries"}) {
+      LinkedHashSet<Library.Item> ordered = new LinkedHashSet<>();
+      for (Library.Item item : personal) if (section.equals(library.sectionOf(item))) ordered.add(item);
+      ordered.addAll(library.top(section));
+      for (Library.Item item : library.featured()) if (section.equals(library.sectionOf(item))) ordered.add(item);
+      ordered.addAll(library.items(section));
+      ordered.removeIf(item -> ProfileData.rating(profile, Library.page(section), item.id) < 0);
+      List<Library.Item> fresh = new ArrayList<>();
+      for (Library.Item item : ordered) if (!excluded.contains(item)) fresh.add(item);
+      // A small library whose titles have all been watched can still offer editorial picks.
+      groups.add(fresh.isEmpty() ? new ArrayList<>(ordered) : fresh);
+    }
+    List<Library.Item> picks = MobileLibrary.mix(groups, 15);
+    if (picks.isEmpty()) return;
+    heading("Recomendado para ti", null);
+    final int width = Math.min(140, Math.max(90, gridWidth(2) - 8));
+    lazyRow(width * 3 / 2 + 24, () -> {
+      HorizontalScrollView scroll = new HorizontalScrollView(this);
+      scroll.setHorizontalScrollBarEnabled(false);
+      LinearLayout row = row();
+      for (Library.Item item : picks) {
+        View card = poster(item, width, true);
+        View art = ((ViewGroup) card).getChildAt(0);
+        String kind = MobileLibrary.typeLabel(library.sectionOf(item));
+        TextView tag = Ui.tag(this, kind, 11);
+        FrameLayout.LayoutParams labelSize = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        labelSize.setMargins(dp(3), dp(6), dp(6), 0);
+        ((FrameLayout) art).addView(tag, labelSize);
+        card.setContentDescription(item.title + ". " + kind);
+        row.addView(card);
+      }
+      scroll.addView(row);
+      return scroll;
+    });
   }
 
   private EditText catalogSearch;
@@ -663,25 +1029,32 @@ public class MainActivity extends Activity {
     brand.setScaleType(ImageView.ScaleType.FIT_START);
     brand.setContentDescription("Calamar Menciano TV");
     mast.addView(brand, new LinearLayout.LayoutParams(0, dp(wide() ? 86 : 68), 1));
-    Button multiButton = Ui.pill(this, "Multipantalla", Ui.Kind.SURFACE, true);
-    multiButton.setContentDescription("Multipantalla: ver varios canales a la vez");
-    multiButton.setOnClickListener(v -> pickMulti());
-    addButton(mast, multiButton);
-    Button refreshButton =
-        Ui.pill(this, "↻", Ui.Kind.SURFACE, true);
-    refreshButton.setContentDescription("Actualizar el catálogo");
-    refreshButton.setOnClickListener(
-        new View.OnClickListener() {
-          public void onClick(View v) {
-            if (detail != null) detail.dismiss();
-            load();
-          }
-        });
-    addButton(mast, refreshButton);
-    Button updates = Ui.pill(this, "↓", Ui.Kind.SURFACE, true);
-    updates.setContentDescription("Actualizaciones");
-    updates.setOnClickListener(v -> ((CalamarApp) getApplication()).updates.check(true));
-    addButton(mast, updates);
+    mast.setGravity(Gravity.CENTER_VERTICAL);
+    mast.addView(tvHeaderIcon(Ui.Icon.SEARCH, "Buscar", v -> {
+      if (catalogSearch == null) return;
+      catalogSearch.setVisibility(View.VISIBLE);
+      catalogSearch.requestFocus();
+      ((android.view.inputmethod.InputMethodManager) getSystemService(INPUT_METHOD_SERVICE))
+          .showSoftInput(catalogSearch, android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);
+    }), new LinearLayout.LayoutParams(dp(44), dp(44)));
+    TextView more = label("⋮", 22, Color.WHITE);
+    more.setGravity(Gravity.CENTER);
+    more.setContentDescription("Más opciones");
+    more.setFocusable(true);
+    more.setOnClickListener(v -> {
+      PopupMenu menu = new PopupMenu(this, more);
+      for (String option : new String[] {"Favoritos", "Multipantalla", "Actualizar catálogo", "Actualizaciones"}) menu.getMenu().add(option);
+      menu.setOnMenuItemClickListener(option -> {
+        String selected = option.getTitle().toString();
+        if ("Favoritos".equals(selected)) { query = ""; openNavigation(detail, "Favoritos", false); }
+        else if ("Multipantalla".equals(selected)) pickMulti();
+        else if ("Actualizar catálogo".equals(selected)) load();
+        else ((CalamarApp) getApplication()).updates.check(true);
+        return true;
+      });
+      menu.show();
+    });
+    mast.addView(more, new LinearLayout.LayoutParams(dp(32), dp(44)));
     if (Profiles.user(this) == null) {
       Button signIn = Ui.pill(this, "Entrar", Ui.Kind.SURFACE, true);
       signIn.setOnClickListener(v -> startActivity(new Intent(this, AccountActivity.class)));
@@ -760,16 +1133,9 @@ public class MainActivity extends Activity {
 
     FrameLayout profile = new FrameLayout(this);
     JSONObject active = Profiles.active();
-    TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 36);
-    avatar.setClipToOutline(true);
-    avatar.setOutlineProvider(new ViewOutlineProvider() {
-      @Override public void getOutline(View view, Outline outline) {
-        outline.setOval(0, 0, view.getWidth(), view.getHeight());
-      }
-    });
-    avatar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
-    profile.addView(avatar, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
-    profile.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 25, 0x55ffffff));
+    TextView avatar = AccountActivity.avatar(this, active == null ? new JSONObject() : active, 34);
+    profile.addView(avatar, new FrameLayout.LayoutParams(dp(34), dp(34), Gravity.CENTER));
+    profile.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 12, 0));
     profile.setFocusable(true);
     profile.setContentDescription("Mi Cuenta");
     profile.setOnClickListener(v -> startActivityForResult(new Intent(this, AccountActivity.class)
@@ -810,6 +1176,43 @@ public class MainActivity extends Activity {
 
   private final Map<String, Integer> tvNavigationIds = new HashMap<>();
 
+  /** A horizontal remote row must not let either parent scroll view guess the next tab. */
+  private void wireTvTabs(LinearLayout tabs) {
+    for (int i = 0; i < tabs.getChildCount(); i++) {
+      View item = tabs.getChildAt(i);
+      View previous = i > 0 ? tabs.getChildAt(i - 1) : null;
+      View next = i + 1 < tabs.getChildCount() ? tabs.getChildAt(i + 1) : null;
+      if (previous != null) item.setNextFocusLeftId(previous.getId());
+      if (next != null) item.setNextFocusRightId(next.getId());
+      item.setOnKeyListener((view, key, event) -> {
+        if (key == KeyEvent.KEYCODE_DPAD_LEFT || key == KeyEvent.KEYCODE_DPAD_RIGHT) {
+          View destination = key == KeyEvent.KEYCODE_DPAD_LEFT ? previous : next;
+          if (destination == null) return false; // Let the remote reach controls beyond the row.
+          if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) focusTvTab(destination);
+          return true;
+        }
+        if (key != KeyEvent.KEYCODE_DPAD_CENTER || !view.hasFocus() || !view.isEnabled()) return false;
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0) view.setPressed(true);
+        if (event.getAction() == KeyEvent.ACTION_UP) {
+          boolean selected = view.isPressed() && !event.isCanceled();
+          view.setPressed(false);
+          if (selected) view.performClick();
+        }
+        return true;
+      });
+    }
+  }
+
+  private void focusTvTab(View view) {
+    if (!view.requestFocus()) return;
+    // Selected tabs may have just been rebuilt; scroll only after Android gives the new view bounds.
+    view.post(() -> {
+      if (view.isAttachedToWindow() && view.hasFocus()) {
+        view.requestRectangleOnScreen(new Rect(0, 0, view.getWidth(), view.getHeight()), true);
+      }
+    });
+  }
+
   private void openNavigation(Dialog detail, String target, boolean keepFocus) {
     if (detail != null) detail.dismiss();
     if ((Library.section(target) != null) != (Library.section(mode) != null)) query = "";
@@ -818,7 +1221,7 @@ public class MainActivity extends Activity {
     if (television && keepFocus && root != null) {
       Integer id = tvNavigationIds.get(target);
       View tab = id == null ? null : root.findViewById(id);
-      if (tab != null) tab.requestFocus();
+      if (tab != null) focusTvTab(tab);
     }
   }
 
@@ -846,6 +1249,7 @@ public class MainActivity extends Activity {
         nav.addView(item, itemSize);
       } else nav.addView(tab(destination, selected, action));
     }
+    if (television) wireTvTabs(nav);
     return nav;
   }
 
@@ -909,7 +1313,7 @@ public class MainActivity extends Activity {
   void renderFilters() {
     if (filters == null) return;
     filters.removeAllViews();
-    if (!mode.equals("TV")) return;
+    if (!television || !mode.equals("TV")) return;
     List<String> names = new ArrayList<>();
     names.add("Todos");
     names.addAll(Catalog.groups(channels, custom).keySet());
@@ -965,9 +1369,12 @@ public class MainActivity extends Activity {
     handler.removeCallbacks(browseAdvance); browseTrack = null;
     lazySections.clear();
     list.removeAllViews();
+    if (!television) { mobileGuide = null; mobileGuideKey = ""; mobileGuideChannels.clear(); }
     message.setText(status());
     if (Library.section(mode) != null) {
-      libraryPage(Library.section(mode));
+      String section = Library.section(mode);
+      if (television) libraryPage(section);
+      else mobileLibraryPage("documentaries".equals(section) ? "movies" : section);
       return;
     }
     if (mode.equals(HALLOWEEN)) {
@@ -994,7 +1401,7 @@ public class MainActivity extends Activity {
       if (saved.isEmpty()) list.addView(label("Mantén pulsado un canal para añadirlo a favoritos.", 15, Ui.MUTED));
       return;
     }
-    if (!query.trim().isEmpty()) {
+    if (!SearchText.key(query).isEmpty()) {
       heading("Resultados", null);
       List<Catalog.Channel> league = "Inicio".equals(mode)
           ? Catalog.todayLeagueEvents(channels, custom, query, System.currentTimeMillis()) : null;
@@ -1006,15 +1413,17 @@ public class MainActivity extends Activity {
         for (Catalog.Channel c : Catalog.events(channels, custom)) if (matches(c.name)) found.add(c);
       }
       for (Catalog.Channel c : Catalog.channelsByName(channels)) if (matches(c.name + " " + c.group + " " + c.region)) found.add(c);
-      channelGrid(found);
+      if (!television && "TV".equals(mode)) {
+        for (Catalog.Channel c : found) list.addView(mobileChannel(c));
+      } else channelGrid(found);
       // Films, series and documentaries too, as on the web.
       List<Library.Item> titles = new ArrayList<>();
-      if (libraryShown(custom)) {
+      if (libraryShown(custom) && (television || !"TV".equals(mode))) {
         if (library == null) loadLibrary();
         else for (String[] section : Library.SECTIONS) for (Library.Item item : library.items(section[0]))
-          if (titles.size() < 30 && matches(item.title + " " + android.text.TextUtils.join(" ", item.genres))) titles.add(item);
+          if (titles.size() < 30 && matchesTitle(item)) titles.add(item);
       }
-      if (!titles.isEmpty()) posterRail("Películas, series y documentales", titles, wide() ? 140 : 108);
+      if (!titles.isEmpty()) posterRail(television ? "Películas, series y documentales" : "Películas y series", titles, wide() ? 140 : 108);
       if (league == null && found.isEmpty() && titles.isEmpty()) list.addView(label("Sin resultados", 15, Ui.MUTED));
       return;
     }
@@ -1024,19 +1433,24 @@ public class MainActivity extends Activity {
       return;
     }
     if (mode.equals("TV")) {
-      grid();
+      if (television) grid(); else mobileTvPage();
     } else {
-      List<Catalog.Channel> featured = new ArrayList<>(Catalog.highlights(channels, custom));
-      // Films and series marked «En portada» in the admin page join the featured events and channels.
-      if (libraryShown(custom)) {
-        handler.postDelayed(loadHomeLibrary, 300);
-        if (library != null) for (Library.Item item : library.featured()) featured.add(libraryHero(item));
-      }
+      if (libraryShown(custom)) handler.postDelayed(loadHomeLibrary, 300);
+      List<Catalog.Channel> featured = homeHighlights();
       List<Catalog.Channel> events = Catalog.events(channels, custom);
+      List<Catalog.Channel> live = Catalog.liveEvents(events, System.currentTimeMillis());
+      List<Catalog.Channel> airing = new ArrayList<>();
+      if (!television) {
+        long now = System.currentTimeMillis();
+        for (Catalog.Channel e : live) {
+          MatchScores.Result score = matchResults.get(e.matchId);
+          if (score != null ? score.live : SportsCatalog.LIVE.equals(SportsCatalog.label(e.status, e.startAt, now)))
+            airing.add(e);
+        }
+      }
       if (!featured.isEmpty()) hero(featured);
       // «Eventos En Directo»: today's events with something to play, the first row of all.
-      List<Catalog.Channel> live = Catalog.liveEvents(events, System.currentTimeMillis());
-      if (!live.isEmpty()) {
+      if (!live.isEmpty() && television) {
         heading(Catalog.LIVE_ROW + "  ›", live.size() == 1 ? "1 evento" : live.size() + " eventos");
         // Its heading opens every one of today's events, by competition.
         View liveHeading = list.getChildAt(list.getChildCount() - 1);
@@ -1047,19 +1461,31 @@ public class MainActivity extends Activity {
         liveHeading.setOnClickListener(v -> { mode = LIVE; query = ""; home(); });
         carousel(live, live.size());
       }
+      if (!television) {
+        List<Catalog.Channel> onAir = new ArrayList<>(airing);
+        for (Catalog.Channel c : Catalog.channelsByName(channels))
+          if (onAir.size() < 3 && mobileGuideEligible(c) && guideUrl(c) != null) onAir.add(c);
+        if (!onAir.isEmpty()) {
+          heading("En emisión", null);
+          for (int i = 0; i < Math.min(3, onAir.size()); i++) list.addView(mobileChannel(onAir.get(i)));
+        }
+      }
       // Films and episodes left half watched come right under the featured slider, then the weekly top.
       if (libraryShown(custom)) {
-        continueRow();
-        if (library != null) profileRows();
+        if (television) {
+          continueRow();
+          if (library != null) profileRows();
+        }
         if (library != null) {
           for (String[] section : Library.SECTIONS) {
-            List<Library.Item> top = library.top(section[0]);
+            if (!television && "documentaries".equals(section[0])) continue;
+            List<Library.Item> top = television ? library.top(section[0]) : mobileTop(section[0]);
             String title = section[0].equals("documentaries") ? Library.documentaryTopTitle(top.size())
                 : "Top " + top.size() + " " + section[1].toLowerCase(java.util.Locale.ROOT) + " de la semana";
             topRow(top, title);
           }
           // «Especial Halloween» until 2 November: every horror title, with «Descubrir todo».
-          if (Library.halloweenOn(System.currentTimeMillis())) halloweenRow();
+          if (television && Library.halloweenOn(System.currentTimeMillis())) halloweenRow();
         }
       }
       // Only events on the home page: one row per league, each in date order.
@@ -1070,6 +1496,13 @@ public class MainActivity extends Activity {
         if (!row.logo.isEmpty()) leagueLogo(row.logo);
         if (!row.id.isEmpty()) leagueHeadingOpens(row.id, row.name);
         carousel(row.events, row.events.size());
+      }
+      if (!television && libraryShown(custom)) {
+        if (library != null) {
+          mobileRecommendations();
+          myListRow(Profiles.data());
+        }
+        continueRow(null, "Sigue viendo");
       }
       if (events.isEmpty()) list.addView(label("Todavía no hay eventos. Abre TV para ver todos los canales.", 15, MUTED));
     }
@@ -1082,8 +1515,22 @@ public class MainActivity extends Activity {
     list.addView(note);
   }
 
+  /** Mobile's main carousel is editorial only; everyday events still appear in their own rows. */
+  List<Catalog.Channel> homeHighlights() {
+    List<Catalog.Channel> picks = new ArrayList<>(Catalog.highlights(channels, custom));
+    if (!television) picks.removeIf(item -> !item.event || !item.highlighted);
+    if (libraryShown(custom) && library != null) {
+      // Preserve catalogue event order and the latest-admin-marked order of library titles.
+      for (Library.Item item : library.featured()) {
+        String section = library.sectionOf(item);
+        if (television || "movies".equals(section) || "series".equals(section)) picks.add(libraryHero(item));
+      }
+    }
+    return picks;
+  }
+
   LinearLayout.LayoutParams heroParams() {
-    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(wide() ? 340 : 300));
+    LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-1, dp(wide() ? 340 : television ? 300 : 248));
     p.setMargins(0, dp(12), 0, dp(4));
     return p;
   }
@@ -1223,6 +1670,10 @@ public class MainActivity extends Activity {
     content.addView(meta);
     LinearLayout actions = row();
     Button watch = Ui.pill(this, "Ver ahora", Ui.Kind.ACCENT, false);
+    if (!television) {
+      watch.setTextColor(MOBILE_BG);
+      watch.setBackground(Ui.focusFill(this, MOBILE_LIME, 0xffd9fb81, Color.WHITE, 23, 0));
+    }
     watch.setCompoundDrawablesWithIntrinsicBounds(Ui.icon(Ui.Icon.PLAY, Ui.BG, dp(18)), null, null, null);
     watch.setCompoundDrawablePadding(dp(8));
     watch.setTag("hero-watch");
@@ -1461,10 +1912,10 @@ public class MainActivity extends Activity {
   private static final class GuideCard {
     final String id;
     final okhttp3.HttpUrl url;
-    final TextView label, subtitle;
+    final TextView label, subtitle, fallback;
     final ProgressBar progress;
-    GuideCard(String id, okhttp3.HttpUrl url, TextView label, TextView subtitle, ProgressBar progress) {
-      this.id = id; this.url = url; this.label = label; this.subtitle = subtitle; this.progress = progress;
+    GuideCard(String id, okhttp3.HttpUrl url, TextView label, TextView subtitle, ProgressBar progress, TextView fallback) {
+      this.id = id; this.url = url; this.label = label; this.subtitle = subtitle; this.progress = progress; this.fallback = fallback;
     }
   }
 
@@ -1473,7 +1924,11 @@ public class MainActivity extends Activity {
   }
 
   private void addGuide(View card, LinearLayout layout, Catalog.Channel channel) {
-    if (!"TV".equals(mode)) return;
+    addGuide(card, layout, channel, null);
+  }
+
+  private void addGuide(View card, LinearLayout layout, Catalog.Channel channel, TextView fallback) {
+    if (!"TV".equals(mode) && (television || fallback == null || !"Inicio".equals(mode))) return;
     okhttp3.HttpUrl url = guideUrl(channel);
     if (url == null) return;
     TextView title = label("", 12, Ui.FG);
@@ -1490,12 +1945,12 @@ public class MainActivity extends Activity {
     layout.addView(subtitle);
     ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
     bar.setMax(100);
-    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.ACC));
+    bar.setProgressTintList(android.content.res.ColorStateList.valueOf(fallback == null ? Ui.ACC : MOBILE_LIME));
     bar.setVisibility(View.GONE);
     LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, dp(4));
     size.setMargins(dp(2), dp(2), dp(2), 0);
     layout.addView(bar, size);
-    GuideCard guide = new GuideCard(channel.epgId, url, title, subtitle, bar);
+    GuideCard guide = new GuideCard(channel.epgId, url, title, subtitle, bar, fallback);
     card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
       @Override public void onViewAttachedToWindow(View view) {
         guideCards.put(view, guide);
@@ -1539,22 +1994,29 @@ public class MainActivity extends Activity {
     Epg.Programme p = Epg.now(entry.listings, bind.id, now);
     bind.label.setVisibility(p == null ? View.GONE : View.VISIBLE);
     bind.progress.setVisibility(p == null ? View.GONE : View.VISIBLE);
-    bind.subtitle.setVisibility(p == null || p.subtitle.isEmpty() ? View.GONE : View.VISIBLE);
+    if (bind.fallback != null) bind.fallback.setVisibility(p == null ? View.VISIBLE : View.GONE);
+    String line = p == null ? "" : p.subtitle;
+    if (p != null && bind.fallback != null) {
+      java.text.SimpleDateFormat clock = SportsCatalog.dateFormat("HH:mm");
+      line = clock.format(new Date(p.start)) + " – " + clock.format(new Date(p.end));
+    }
+    bind.subtitle.setVisibility(line.isEmpty() ? View.GONE : View.VISIBLE);
     if (p != null) {
       if (!p.title.contentEquals(bind.label.getText())) bind.label.setText(p.title);
-      if (!p.subtitle.contentEquals(bind.subtitle.getText())) bind.subtitle.setText(p.subtitle);
+      if (!line.contentEquals(bind.subtitle.getText())) bind.subtitle.setText(line);
       bind.progress.setProgress(p.progress(now));
     }
   }
 
   private void refreshGuideCards() {
     handler.removeCallbacks(guideTick);
-    if (!resumed || !"TV".equals(mode) || guideCards.isEmpty()) return;
+    if (!resumed || (!"TV".equals(mode) && (television || !"Inicio".equals(mode))) || guideCards.isEmpty()) return;
     long now = System.currentTimeMillis();
     for (Map.Entry<View, GuideCard> entry : new ArrayList<>(guideCards.entrySet())) {
       View card = entry.getKey();
       if (card != null) paintGuide(card, entry.getValue(), now);
     }
+    if (!television) updateMobileGuide(now);
     handler.postDelayed(guideTick, 15_000);
   }
 
@@ -1597,8 +2059,10 @@ public class MainActivity extends Activity {
       badge.setBackground(Ui.shape(this, 0xe5090d13, 6, 1, 0x4dffffff));
       art.addView(badge, bp);
     }
+    if (television) {
     TextView viewers=Ui.audienceBadge(this,10);viewers.setTag(new AudienceTag(AudienceModel.target(c.event,c.id)));paintCardViewers(viewers);
     FrameLayout.LayoutParams vp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);vp.setMargins(0,dp(8),dp(8),0);art.addView(viewers,vp);
+    }
     card.addView(art, new LinearLayout.LayoutParams(-1, artHeight));
 
     TextView name = text((favorites.contains(c.channelId) ? "★ " : "") + c.name, 15);
@@ -1737,10 +2201,10 @@ public class MainActivity extends Activity {
     };
     Runnable draw=() -> {
       selected.removeIf(c -> c.event && MatchScores.expired(c.matchId,System.currentTimeMillis()));
-      grid.removeAllViews();marks.clear();String q=search.getText().toString().trim().toLowerCase(Locale.ROOT);
+      grid.removeAllViews();marks.clear();String q=SearchText.key(search.getText().toString());
       int available=(int)(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density)-64;
       int columns=available>=800?4:available>=540?3:2,width=Math.max(100,available/columns-8),column=0;LinearLayout row=null;
-      for(Catalog.Channel c:options){if(c.event&&MatchScores.expired(c.matchId,System.currentTimeMillis()))continue;if(!(c.name+" "+c.meta+" "+c.group).toLowerCase(Locale.ROOT).contains(q))continue;
+      for(Catalog.Channel c:options){if(c.event&&MatchScores.expired(c.matchId,System.currentTimeMillis()))continue;if(!SearchText.containsKey(c.name+" "+c.meta+" "+c.group,q))continue;
         if(column++%columns==0){row=new LinearLayout(this);grid.addView(row,new LinearLayout.LayoutParams(-1,-2));}
         FrameLayout tile=new FrameLayout(this);View content=card(c,width);content.setOnClickListener(null);content.setOnLongClickListener(null);content.setFocusable(false);content.setClickable(false);content.setLongClickable(false);tile.addView(content,new FrameLayout.LayoutParams(-1,-2));
         TextView mark=Ui.tag(this,"+",16);FrameLayout.LayoutParams mp=new FrameLayout.LayoutParams(-2,-2,Gravity.BOTTOM|Gravity.END);mp.setMargins(0,0,dp(8),dp(8));tile.addView(mark,mp);marks.put(c,mark);
@@ -1873,7 +2337,7 @@ public class MainActivity extends Activity {
     handler.post(refresh);
     observeSharedCatalog();
     handler.post(this::openPendingAppLink);
-    if ("Inicio".equals(mode) && library == null && query.trim().isEmpty()) {
+    if ("Inicio".equals(mode) && library == null && SearchText.key(query).isEmpty()) {
       handler.removeCallbacks(loadHomeLibrary);
       handler.postDelayed(loadHomeLibrary, 300);
     }
@@ -2160,11 +2624,11 @@ public class MainActivity extends Activity {
 
 
   boolean matches(String name) {
-    return normalizeSearch(name).contains(normalizeSearch(query.trim()));
+    return SearchText.contains(name, query);
   }
 
-  String normalizeSearch(String text) {
-    return java.text.Normalizer.normalize(text, java.text.Normalizer.Form.NFD).replaceAll("\\p{M}", "").toLowerCase(Locale.ROOT);
+  private boolean matchesTitle(Library.Item item) {
+    return matches(item.title + " " + android.text.TextUtils.join(" ", item.genres));
   }
 
   void channelGrid(List<Catalog.Channel> items) {
@@ -2244,7 +2708,7 @@ public class MainActivity extends Activity {
         if (result != null) { library = result; libraryAt = System.currentTimeMillis(); handler.post(this::openPendingAppLink); }
         libraryError = failure;
         // The home page also draws again the first time, for the titles «En portada» and the top.
-        if (!isFinishing() && (Library.section(mode) != null || (result != null && "Inicio".equals(mode) && (first || !query.trim().isEmpty())))) render();
+        if (!isFinishing() && (Library.section(mode) != null || (result != null && "Inicio".equals(mode) && (first || !SearchText.key(query).isEmpty())))) render();
       });
     }).start();
   }
@@ -2270,7 +2734,7 @@ public class MainActivity extends Activity {
     if (!platforms.contains(libPlatform)) libPlatform = "";
     if (!years.contains(libYear)) libYear = 0;
     List<Library.Item> named = new ArrayList<>();
-    for (Library.Item item : library.items(section)) if (matches(item.title)) named.add(item);
+    for (Library.Item item : library.items(section)) if (matchesTitle(item)) named.add(item);
     if (Library.CHRISTMAS_TITLE.equals(genre)) named = Library.christmasMovies(named);
     List<Library.Item> items = Library.filter(named, genre, libYear, libPlatform, libOnly, libOrder, System.currentTimeMillis());
     heading(Library.CHRISTMAS_TITLE.equals(genre) ? Library.CHRISTMAS_TITLE : name,
@@ -2302,12 +2766,12 @@ public class MainActivity extends Activity {
     cp.setMargins(0, dp(6), 0, dp(16));
     list.addView(scroller, cp);
     boolean filtered = !genre.isEmpty() || libYear > 0 || !libPlatform.isEmpty() || !libOnly.isEmpty();
-    if (!filtered && libOrder.isEmpty() && query.trim().isEmpty() && !items.isEmpty()) {
+    if (!filtered && libOrder.isEmpty() && SearchText.key(query).isEmpty() && !items.isEmpty()) {
       browseRows(section, items);
       return;
     }
     if (items.isEmpty())
-      list.addView(label(!query.trim().isEmpty() ? "Sin resultados" : filtered ? "No hay títulos con esos filtros." : "Todavía no hay vídeos en esta sección.", 15, MUTED));
+      list.addView(label(!SearchText.key(query).isEmpty() ? "Sin resultados" : filtered ? "No hay títulos con esos filtros." : "Todavía no hay vídeos en esta sección.", 15, MUTED));
     int columns = wide() ? 6 : 3;
     int width = gridWidth(columns);
     if (television) {
@@ -3444,6 +3908,10 @@ public class MainActivity extends Activity {
     sportsHero(Catalog.LIVE_ROW, "", "", filtered.size() == 1 ? "1 evento hoy, ordenado por competición" : filtered.size() + " eventos hoy, ordenados por competición", SportsCatalog.liveLink(), true);
     HorizontalScrollView tabScroll = new HorizontalScrollView(this);
     tabScroll.setHorizontalScrollBarEnabled(false);
+    if (television) {
+      tabScroll.setFocusable(false);
+      tabScroll.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    }
     LinearLayout buttons = row();
     for (EventSports.Tab option : tabs) {
       String label = (option.icon.isEmpty() ? "" : option.icon + " ") + option.name + "  " + option.count;
@@ -3456,7 +3924,10 @@ public class MainActivity extends Activity {
       button.setOnClickListener(v -> {
         liveSport = option.id;
         render();
-        handler.post(() -> {
+        if (television) {
+          View selected = root.findViewById(id);
+          if (selected != null) focusTvTab(selected);
+        } else handler.post(() -> {
           View selected = root.findViewById(id);
           if (selected != null) {
             selected.requestFocus();
@@ -3466,6 +3937,7 @@ public class MainActivity extends Activity {
       });
       addButton(buttons, button);
     }
+    if (television) wireTvTabs(buttons);
     tabScroll.addView(buttons);
     LinearLayout.LayoutParams tabSize = new LinearLayout.LayoutParams(-1, -2);
     tabSize.setMargins(0, dp(10), 0, dp(16));
@@ -3889,14 +4361,18 @@ public class MainActivity extends Activity {
 
   /** The first row of the home page: what this device left half watched, most recent first. */
   /** «Mi lista», «Recomendado para ti» and «Porque te gustó…» of the profile watching (as on the web). */
-  void profileRows() {
-    JSONObject data = Profiles.data();
+  private void myListRow(JSONObject data) {
     List<Library.Item> mine = new ArrayList<>();
     for (JSONObject entry : ProfileData.entries(data, "list")) {
       String[] at = library.locate(entry);
       if (at != null) mine.add(library.find(at[0], at[1]));
     }
     if (!mine.isEmpty()) posterRail("Mi lista", mine, wide() ? 140 : 108);
+  }
+
+  void profileRows() {
+    JSONObject data = Profiles.data();
+    myListRow(data);
     List<JSONObject> seen = new ArrayList<>(ProfileData.entries(data, "watched"));
     seen.addAll(Library.Progress.list(Library.Progress.load(this)));
     List<Library.Item> picks = Library.recommended(library, seen, ProfileData.entries(data, "ratings"), 20);

@@ -44,18 +44,56 @@ final class UpdateNotices {
         .document(uid + "_" + ReportMessagingService.installation(context));
   }
 
+  static boolean permissionAsked(Context context) { return prefs(context).getBoolean("permissionAsked", false); }
+  static void markPermissionAsked(Context context) { prefs(context).edit().putBoolean("permissionAsked", true).apply(); }
+
+  static boolean takeUpgradeOffer(Context context) {
+    SharedPreferences state = prefs(context);
+    try {
+      android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
+      if (!UpdateNoticePolicy.offer(info.firstInstallTime, info.lastUpdateTime, BuildConfig.VERSION_CODE,
+          state.getInt("offerVersion", 0), enabled(context))) return false;
+      state.edit().putInt("offerVersion", BuildConfig.VERSION_CODE).apply();
+      return true;
+    } catch (PackageManager.NameNotFoundException unavailable) { return false; }
+  }
+
+  enum Problem { PERMISSION, ACCOUNT, FCM, REGISTRATION_DENIED, REGISTRATION }
+  static final class EnableFailure extends Exception {
+    final Problem problem;
+    EnableFailure(Problem problem, Throwable cause) { super(problem.name(), cause); this.problem = problem; }
+  }
+
   static Task<Void> enable(Context context) {
-    String user = uid(context);
-    if (user.isEmpty() || AppAccess.current() != AppAccess.State.ALLOWED || !permission(context))
-      return Tasks.forException(new IllegalStateException("Debes iniciar sesión y permitir las notificaciones."));
-    return FirebaseMessaging.getInstance().getToken().onSuccessTask(token -> {
-      if (!user.equals(uid(context)) || !permission(context))
-        return Tasks.forException(new IllegalStateException("La sesión o el permiso cambiaron."));
-      return register(context, user, token);
-    }).onSuccessTask(ignored -> {
-      if (user.equals(uid(context))) prefs(context).edit().putString("uid", user).apply();
-      return Tasks.forResult(null);
-    });
+    final String user = uid(context);
+    if (!permission(context))
+      return Tasks.forException(new EnableFailure(Problem.PERMISSION, null));
+    if (user.isEmpty() || AppAccess.current() != AppAccess.State.ALLOWED)
+      return Tasks.forException(new EnableFailure(Problem.ACCOUNT, null));
+    return Tasks.withTimeout(FirebaseMessaging.getInstance().getToken(), 12, java.util.concurrent.TimeUnit.SECONDS)
+        .continueWithTask(token -> {
+          if (!token.isSuccessful() || token.getResult() == null || token.getResult().isEmpty())
+            return Tasks.forException(new EnableFailure(Problem.FCM, token.getException()));
+          if (!user.equals(uid(context)) || AppAccess.current() != AppAccess.State.ALLOWED)
+            return Tasks.forException(new EnableFailure(Problem.ACCOUNT, null));
+          if (!permission(context))
+            return Tasks.forException(new EnableFailure(Problem.PERMISSION, null));
+          return Tasks.withTimeout(register(context, user, token.getResult()), 12, java.util.concurrent.TimeUnit.SECONDS)
+              .continueWithTask(write -> {
+                if (!write.isSuccessful()) {
+                  Exception cause = write.getException();
+                  boolean denied = cause instanceof FirebaseFirestoreException
+                      && ((FirebaseFirestoreException) cause).getCode() == FirebaseFirestoreException.Code.PERMISSION_DENIED;
+                  return Tasks.forException(new EnableFailure(denied ? Problem.REGISTRATION_DENIED : Problem.REGISTRATION, cause));
+                }
+                if (!user.equals(uid(context)))
+                  return Tasks.forException(new EnableFailure(Problem.ACCOUNT, null));
+                if (!permission(context))
+                  return Tasks.forException(new EnableFailure(Problem.PERMISSION, null));
+                prefs(context).edit().putString("uid", user).apply();
+                return Tasks.forResult(null);
+              });
+        });
   }
 
   static Task<Void> disable(Context context) {

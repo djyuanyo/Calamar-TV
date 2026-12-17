@@ -1,0 +1,36 @@
+package es.yuanyo.calamartv;
+
+/** Presentation grouping only: never replace an item's original catalogue section. */
+final class MobileLibrary {
+  private MobileLibrary() {}
+  static String documentaryShelf(int episodes) { return episodes > 1 ? "series" : "movies"; }
+  static String documentaryBadge(int episodes) {
+    return episodes > 1 ? "Documental · " + episodes + " capítulos" : "Documental · 1 capítulo";
+  }
+  static String typeLabel(String originalSection) {
+    if ("documentaries".equals(originalSection)) return "Documental";
+    return "series".equals(originalSection) ? "Serie" : "Película";
+  }
+
+  static boolean guideEligible(boolean event, boolean pending, boolean hasAndroidSignal) {
+    return !event && !pending && hasAndroidSignal;
+  }
+
+  /** Preferred per-type order supplied by caller; alternate types while they have candidates. */
+  static <T> java.util.List<T> mix(java.util.List<java.util.List<T>> groups, int limit) {
+    java.util.List<T> out = new java.util.ArrayList<>();
+    java.util.Set<T> seen = new java.util.HashSet<>();
+    for (int i = 0; out.size() < limit; i++) {
+      boolean any = false;
+      for (java.util.List<T> group : groups) {
+        if (i >= group.size()) continue;
+        any = true;
+        T item = group.get(i);
+        if (seen.add(item)) out.add(item);
+        if (out.size() >= limit) break;
+      }
+      if (!any) break;
+    }
+    return out;
+  }
+}

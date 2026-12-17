@@ -27,6 +27,7 @@ public class AppAdmissionTest {
         assertNull(activity.catalogScroll);
         assertTrue(activity.channels.isEmpty());
         assertFalse(hasText(content, "Comprobando acceso…"));
+        assertCatalogControlsHidden(content, activity);
         AppAccess.useTestState(AppAccess.State.ALLOWED);
         assertTrue(hasDescription(content, navigationDescription(activity)));
         assertFalse(activity.channels.isEmpty());
@@ -39,6 +40,11 @@ public class AppAdmissionTest {
     try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
       onView(withText("Continuar con Google")).check(matches(isDisplayed()));
       onView(withText("Crear cuenta")).check(matches(isDisplayed()));
+      scenario.onActivity(activity -> {
+        assertNull(activity.catalogScroll);
+        assertTrue(activity.channels.isEmpty());
+        assertCatalogControlsHidden(activity.findViewById(android.R.id.content), activity);
+      });
       policy(AppAccess.State.ALLOWED);
       scenario.onActivity(activity -> {
         // The sign-in activity can still have window focus while its finish animation runs.
@@ -46,7 +52,7 @@ public class AppAdmissionTest {
         assertTrue(hasDescription(content, navigationDescription(activity)));
         AppAccess.useTestState(AppAccess.State.BLOCKED);
         assertTrue(hasText(content, "Acceso suspendido"));
-        assertFalse(hasDescription(content, navigationDescription(activity)));
+        assertCatalogControlsHidden(content, activity);
       });
     } finally { policy(AppAccess.State.ALLOWED); }
   }
@@ -56,7 +62,16 @@ public class AppAdmissionTest {
   }
 
   private static String navigationDescription(MainActivity activity) {
-    return activity.television ? "Mi Cuenta" : "Multipantalla: ver varios canales a la vez";
+    // Primary catalogue controls, unlike account actions that may also appear on the access wall.
+    return activity.television ? "Buscar" : "Inicio, seleccionada";
+  }
+
+  private static void assertCatalogControlsHidden(View content, MainActivity activity) {
+    assertFalse(hasDescription(content, navigationDescription(activity)));
+    assertFalse(hasDescription(content, "TV"));
+    assertFalse(hasDescription(content, "TV, seleccionada"));
+    assertFalse(hasText(content, "TV en directo"));
+    assertFalse(hasText(content, "Guía TV · Próximas emisiones"));
   }
 
   private static boolean hasDescription(View view, String description) {
