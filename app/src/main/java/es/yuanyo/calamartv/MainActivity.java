@@ -818,7 +818,7 @@ public class MainActivity extends Activity {
       visible.add(c);
     }
     if (visible.isEmpty()) { list.addView(label("No hay canales en esta selección.", 14, MUTED)); return; }
-    mobileGuideChannels.addAll(visible);
+    for (Catalog.Channel c : visible) if (mobileGuideEligible(c)) mobileGuideChannels.add(c);
     // Keep the guide near the channel preview instead of hiding it below hundreds of channels.
     int first = Math.min(3, visible.size());
     for (int i = 0; i < first; i++) list.addView(mobileChannel(visible.get(i)));
@@ -836,6 +836,17 @@ public class MainActivity extends Activity {
       });
     }
     updateMobileGuide(System.currentTimeMillis());
+  }
+
+  private boolean mobileGuideEligible(Catalog.Channel c) {
+    return MobileLibrary.guideEligible(c.event, c.pending, directMedia(c));
+  }
+
+  private void openMobileGuideChannel(String channelId) {
+    // A guide can outlive a shared catalogue refresh: resolve against the latest visible channels.
+    if (!contentAdmitted || television || !"TV".equals(mode)) return;
+    for (Catalog.Channel c : mobileGuideChannels)
+      if (c.id.equals(channelId) && mobileGuideEligible(c)) { open(c); return; }
   }
 
   private void updateMobileGuide(long now) {
@@ -878,7 +889,14 @@ public class MainActivity extends Activity {
       Date start = new Date(p.programme.start);
       String time = (today.equals(day.format(start)) ? clock : later).format(start);
       TextView entry = label(time + "   " + p.programme.title + " (" + p.channel.name + ")", 13, FG);
-      entry.setPadding(0, dp(7), 0, dp(7));
+      entry.setPadding(0, dp(9), 0, dp(9));
+      entry.setMinHeight(dp(44));
+      entry.setMaxLines(2);
+      entry.setEllipsize(android.text.TextUtils.TruncateAt.END);
+      entry.setFocusable(true);
+      entry.setContentDescription(time + ", " + p.programme.title + ", ver " + p.channel.name);
+      entry.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0xff303237, MOBILE_LIME, 7, 0));
+      entry.setOnClickListener(v -> openMobileGuideChannel(p.channel.id));
       panel.addView(entry);
     }
   }
@@ -899,56 +917,105 @@ public class MainActivity extends Activity {
     List<Library.Item> visible = new ArrayList<>(library.items(section));
     for (Library.Item item : library.items("documentaries"))
       if (section.equals(MobileLibrary.documentaryShelf(item.episodes.size()))) visible.add(item);
-    visible.removeIf(item -> !matchesTitle(item));
+    if (!section.equals(genreSection)) { genreSection = section; genre = ""; }
+    java.text.Collator collator = java.text.Collator.getInstance(Locale.forLanguageTag("es-ES"));
+    Set<String> categories = new TreeSet<>(collator);
+    for (Library.Item item : visible) for (String category : item.genres)
+      if (!"documental".equals(SearchText.key(category)) && !"documentales".equals(SearchText.key(category)))
+        categories.add(category);
+    if (!categories.contains(genre)) genre = "";
+    if (!categories.isEmpty()) {
+      List<String> options = new ArrayList<>(categories);
+      Button category = dropdown(genrePickerId, "Categorías", genre, "Todas las categorías", options, options,
+          chosen -> genre = chosen);
+      LinearLayout.LayoutParams picker = new LinearLayout.LayoutParams(-1, dp(44));
+      picker.bottomMargin = dp(8);
+      list.addView(category, picker);
+    }
+    visible.removeIf(item -> !matchesTitle(item) || (!genre.isEmpty() && !item.genres.contains(genre)));
     if (visible.isEmpty()) {
-      list.addView(label(SearchText.key(query).isEmpty() ? "Todavía no hay vídeos en esta sección." : "Sin resultados", 15, MUTED));
+      list.addView(label(SearchText.key(query).isEmpty() && genre.isEmpty()
+          ? "Todavía no hay vídeos en esta sección." : "Sin resultados", 15, MUTED));
       return;
     }
-    final int width = Math.max(100, gridWidth(2));
+    if (genre.isEmpty() && SearchText.key(query).isEmpty()) {
+      List<Library.Item> trending = mobileTop(section);
+      topRow(trending, "Top " + trending.size() + " de la semana");
+    }
+    final int width = Math.max(70, gridWidth(2));
     for (int i = 0; i < visible.size(); i += 2) {
       final List<Library.Item> batch = new ArrayList<>(visible.subList(i, Math.min(i + 2, visible.size())));
-      lazyRow(Math.max(112, width * 3 / 4) + 10, () -> {
+      lazyRow(width * 3 / 2 + 74, () -> {
         LinearLayout line = row();
-        for (Library.Item item : batch) line.addView(mobilePoster(item, width));
+        line.setGravity(Gravity.TOP);
+        for (Library.Item item : batch) {
+          View card = poster(item, width);
+          if ("documentaries".equals(library.sectionOf(item))) {
+            TextView distinction = Ui.tag(this, MobileLibrary.documentaryBadge(item.episodes.size()), 10);
+            distinction.setMaxLines(1);
+            distinction.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            ((ViewGroup) card).addView(distinction);
+          }
+          line.addView(card);
+        }
         return line;
       });
     }
   }
 
-  private View mobilePoster(final Library.Item item, int width) {
-    final String section = library.sectionOf(item);
-    FrameLayout tile = new FrameLayout(this);
-    tile.setBackground(Ui.artBackground(this, Palette.hue(item.title), 12));
-    tile.setClipToOutline(true);
-    tile.setFocusable(true);
-    tile.setOnClickListener(v -> { if (section != null) libraryDetail(section, item); });
-    String badge = "documentaries".equals(section) ? MobileLibrary.documentaryBadge(item.episodes.size()) : "";
-    tile.setContentDescription(item.title + (badge.isEmpty() ? "" : ". " + badge));
-    String art = item.backdrop.isEmpty() ? item.poster : item.backdrop;
-    if (!art.isEmpty()) {
-      ImageView image = new ImageView(this);
-      image.setScaleType(ImageView.ScaleType.CENTER_CROP);
-      tile.addView(image, new FrameLayout.LayoutParams(-1, -1));
-      visibleImage(image, art, false);
+  private List<Library.Item> mobileTop(String section) {
+    List<Library.Item> trending = new ArrayList<>(library.top(section));
+    for (Library.Item item : library.top("documentaries"))
+      if (section.equals(MobileLibrary.documentaryShelf(item.episodes.size()))) trending.add(item);
+    trending.sort(Comparator.comparingInt(item -> item.trend));
+    return trending.size() > 10 ? new ArrayList<>(trending.subList(0, 10)) : trending;
+  }
+
+  private void mobileRecommendations() {
+    JSONObject profile = Profiles.data();
+    List<JSONObject> watched = new ArrayList<>(ProfileData.entries(profile, "watched"));
+    watched.addAll(Library.Progress.list(Library.Progress.load(this)));
+    List<Library.Item> personal = Library.recommended(library, watched, ProfileData.entries(profile, "ratings"), 60);
+    Set<Library.Item> excluded = new HashSet<>();
+    for (JSONObject entry : watched) {
+      String[] at = library.locate(entry);
+      if (at != null) excluded.add(library.find(at[0], at[1]));
     }
-    View shade = new View(this);
-    shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.BOTTOM_TOP,
-        new int[] {0xff111214, 0x44111214, 0x00111214}));
-    tile.addView(shade, new FrameLayout.LayoutParams(-1, -1));
-    LinearLayout caption = new LinearLayout(this);
-    caption.setOrientation(LinearLayout.VERTICAL);
-    caption.setPadding(dp(9), 0, dp(9), dp(9));
-    TextView name = label(item.title, 15, Color.WHITE);
-    name.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-    name.setMaxLines(2);
-    name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-    caption.addView(name);
-    if (!badge.isEmpty()) caption.addView(Ui.tag(this, badge, 10), new LinearLayout.LayoutParams(-2, -2));
-    tile.addView(caption, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-    LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(dp(width), dp(Math.max(112, width * 3 / 4)));
-    size.setMargins(dp(4), 0, dp(4), dp(10));
-    tile.setLayoutParams(size);
-    return tile;
+    List<List<Library.Item>> groups = new ArrayList<>();
+    for (String section : new String[] {"movies", "series", "documentaries"}) {
+      LinkedHashSet<Library.Item> ordered = new LinkedHashSet<>();
+      for (Library.Item item : personal) if (section.equals(library.sectionOf(item))) ordered.add(item);
+      ordered.addAll(library.top(section));
+      for (Library.Item item : library.featured()) if (section.equals(library.sectionOf(item))) ordered.add(item);
+      ordered.addAll(library.items(section));
+      ordered.removeIf(item -> ProfileData.rating(profile, Library.page(section), item.id) < 0);
+      List<Library.Item> fresh = new ArrayList<>();
+      for (Library.Item item : ordered) if (!excluded.contains(item)) fresh.add(item);
+      // A small library whose titles have all been watched can still offer editorial picks.
+      groups.add(fresh.isEmpty() ? new ArrayList<>(ordered) : fresh);
+    }
+    List<Library.Item> picks = MobileLibrary.mix(groups, 15);
+    if (picks.isEmpty()) return;
+    heading("Recomendado para ti", null);
+    final int width = Math.min(140, Math.max(90, gridWidth(2) - 8));
+    lazyRow(width * 3 / 2 + 24, () -> {
+      HorizontalScrollView scroll = new HorizontalScrollView(this);
+      scroll.setHorizontalScrollBarEnabled(false);
+      LinearLayout row = row();
+      for (Library.Item item : picks) {
+        View card = poster(item, width, true);
+        View art = ((ViewGroup) card).getChildAt(0);
+        String kind = MobileLibrary.typeLabel(library.sectionOf(item));
+        TextView tag = Ui.tag(this, kind, 11);
+        FrameLayout.LayoutParams labelSize = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.END);
+        labelSize.setMargins(dp(3), dp(6), dp(6), 0);
+        ((FrameLayout) art).addView(tag, labelSize);
+        card.setContentDescription(item.title + ". " + kind);
+        row.addView(card);
+      }
+      scroll.addView(row);
+      return scroll;
+    });
   }
 
   private EditText catalogSearch;
@@ -1406,7 +1473,7 @@ public class MainActivity extends Activity {
       if (!television) {
         List<Catalog.Channel> onAir = new ArrayList<>(airing);
         for (Catalog.Channel c : Catalog.channelsByName(channels))
-          if (onAir.size() < 3 && !c.event && guideUrl(c) != null) onAir.add(c);
+          if (onAir.size() < 3 && mobileGuideEligible(c) && guideUrl(c) != null) onAir.add(c);
         if (!onAir.isEmpty()) {
           heading("En emisión", null);
           for (int i = 0; i < Math.min(3, onAir.size()); i++) list.addView(mobileChannel(onAir.get(i)));
@@ -1414,18 +1481,20 @@ public class MainActivity extends Activity {
       }
       // Films and episodes left half watched come right under the featured slider, then the weekly top.
       if (libraryShown(custom)) {
-        if (television) continueRow(); else continueRow(null, "Sigue viendo");
-        if (library != null) profileRows();
+        if (television) {
+          continueRow();
+          if (library != null) profileRows();
+        }
         if (library != null) {
           for (String[] section : Library.SECTIONS) {
             if (!television && "documentaries".equals(section[0])) continue;
-            List<Library.Item> top = library.top(section[0]);
+            List<Library.Item> top = television ? library.top(section[0]) : mobileTop(section[0]);
             String title = section[0].equals("documentaries") ? Library.documentaryTopTitle(top.size())
                 : "Top " + top.size() + " " + section[1].toLowerCase(java.util.Locale.ROOT) + " de la semana";
             topRow(top, title);
           }
           // «Especial Halloween» until 2 November: every horror title, with «Descubrir todo».
-          if (Library.halloweenOn(System.currentTimeMillis())) halloweenRow();
+          if (television && Library.halloweenOn(System.currentTimeMillis())) halloweenRow();
         }
       }
       // Only events on the home page: one row per league, each in date order.
@@ -1436,6 +1505,13 @@ public class MainActivity extends Activity {
         if (!row.logo.isEmpty()) leagueLogo(row.logo);
         if (!row.id.isEmpty()) leagueHeadingOpens(row.id, row.name);
         carousel(row.events, row.events.size());
+      }
+      if (!television && libraryShown(custom)) {
+        if (library != null) {
+          mobileRecommendations();
+          myListRow(Profiles.data());
+        }
+        continueRow(null, "Sigue viendo");
       }
       if (events.isEmpty()) list.addView(label("Todavía no hay eventos. Abre TV para ver todos los canales.", 15, MUTED));
     }
@@ -1978,8 +2054,10 @@ public class MainActivity extends Activity {
       badge.setBackground(Ui.shape(this, 0xe5090d13, 6, 1, 0x4dffffff));
       art.addView(badge, bp);
     }
+    if (television) {
     TextView viewers=Ui.audienceBadge(this,10);viewers.setTag(new AudienceTag(AudienceModel.target(c.event,c.id)));paintCardViewers(viewers);
     FrameLayout.LayoutParams vp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);vp.setMargins(0,dp(8),dp(8),0);art.addView(viewers,vp);
+    }
     card.addView(art, new LinearLayout.LayoutParams(-1, artHeight));
 
     TextView name = text((favorites.contains(c.channelId) ? "★ " : "") + c.name, 15);
@@ -4278,14 +4356,18 @@ public class MainActivity extends Activity {
 
   /** The first row of the home page: what this device left half watched, most recent first. */
   /** «Mi lista», «Recomendado para ti» and «Porque te gustó…» of the profile watching (as on the web). */
-  void profileRows() {
-    JSONObject data = Profiles.data();
+  private void myListRow(JSONObject data) {
     List<Library.Item> mine = new ArrayList<>();
     for (JSONObject entry : ProfileData.entries(data, "list")) {
       String[] at = library.locate(entry);
       if (at != null) mine.add(library.find(at[0], at[1]));
     }
     if (!mine.isEmpty()) posterRail("Mi lista", mine, wide() ? 140 : 108);
+  }
+
+  void profileRows() {
+    JSONObject data = Profiles.data();
+    myListRow(data);
     List<JSONObject> seen = new ArrayList<>(ProfileData.entries(data, "watched"));
     seen.addAll(Library.Progress.list(Library.Progress.load(this)));
     List<Library.Item> picks = Library.recommended(library, seen, ProfileData.entries(data, "ratings"), 20);

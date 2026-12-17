@@ -16,4 +16,19 @@ public final class MobileLibraryTest {
     assertEquals("series", MobileLibrary.documentaryShelf(4));
     assertEquals("Documental · 4 capítulos", MobileLibrary.documentaryBadge(4));
   }
+  @Test public void recommendationAlternatesTypesAndDoesNotDuplicateEntries() {
+    assertEquals(java.util.Arrays.asList("Film 1", "Series 1", "Doc 1", "Film 2", "Series 2"),
+        MobileLibrary.mix(java.util.Arrays.asList(java.util.Arrays.asList("Film 1", "Film 2"),
+            java.util.Arrays.asList("Series 1", "Series 2"), java.util.Arrays.asList("Doc 1", "Film 2")), 8));
+    assertEquals("Documental", MobileLibrary.typeLabel("documentaries"));
+    assertEquals("Serie", MobileLibrary.typeLabel("series"));
+    assertEquals("Película", MobileLibrary.typeLabel("movies"));
+  }
+
+  @Test public void guideOnlyAcceptsRegularChannelsWithAnAndroidSignal() {
+    assertTrue(MobileLibrary.guideEligible(false, false, true));
+    assertFalse(MobileLibrary.guideEligible(false, false, false));
+    assertFalse(MobileLibrary.guideEligible(false, true, true));
+    assertFalse(MobileLibrary.guideEligible(true, false, true));
+  }
 }
