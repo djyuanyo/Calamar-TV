@@ -624,7 +624,7 @@ try {
   await page.getByText('Clave de Drive guardada. Se comprobará al leer una carpeta.').waitFor();
   const driveMovie='https://calamarmenciano.com/calamar-drive.php?id=avatar&v='+ 'A'.repeat(80);
   const driveEpisode='https://calamarmenciano.com/calamar-drive.php?id=paco103&v='+ 'A'.repeat(80);
-  await page.route('https://calamarmenciano.com/calamar-drive.php',route=>{
+  await page.route('https://video.calamarmenciano.com/calamar-drive-import.php',route=>{
     const id=new URLSearchParams(route.request().postData()).get('id');
     const data=id==='films'?{name:'Películas',files:[{title:'Avatar.El.sentido.del.agua.2022.mp4',link:driveMovie}]}:
       {name:'Los hombres de Paco',files:[{title:'1x01.mp4',link:driveMovie},{title:'1x03.mp4',link:driveEpisode}]};
@@ -632,11 +632,23 @@ try {
   });
   await page.getByLabel('Carpetas de Películas',{exact:true}).fill('https://drive.google.com/drive/folders/films');
   await page.getByLabel('Carpetas de Series',{exact:true}).fill('https://drive.google.com/drive/folders/paco');
-  await page.getByRole('button',{name:'Buscar e importar carpetas',exact:true}).click();
+  const otherProvider = 'https://luluvido.com/fld/untouched';
+  await page.getByLabel('Carpetas de Documentales',{exact:true}).fill(otherProvider);
+  await page.getByRole('button',{name:'Guardar carpetas',exact:true}).click();
+  await page.getByText('Carpetas guardadas.',{exact:true}).waitFor();
+  let foreignDriveScanRequests = 0;
+  await page.route('https://luluvido.com/api/folder/list*', route => {
+    foreignDriveScanRequests++;
+    return route.abort();
+  });
+  await page.getByRole('button',{name:'Importar solo Drive',exact:true}).click();
   await page.getByText(/Hecho: 0 películas o documentales, 1 capítulos nuevos.*Omitidos: 1 títulos y 1 capítulos duplicados/).waitFor().catch(async error => {
     console.log('Mixed folder status', await page.locator('[role=status]').allTextContents());
     throw error;
   });
+  assert.equal(foreignDriveScanRequests,0);
+  assert.ok(await page.evaluate(url => window.__librarySettings.sourceFolders.some(source => source.url === url),otherProvider));
+  await page.unroute('https://luluvido.com/api/folder/list*');
   let mixed=await page.evaluate(()=>window.__libraryParts);
   assert.equal(mixed.parts['movies-0'].items.find(m=>m.id==='m76600').url,'https://luluvido.com/abc123def456');
   assert.equal(mixed.parts['series-0'].items.find(m=>m.id==='s4500').episodes.find(e=>e.season===1&&e.episode===3).url,driveEpisode);
@@ -1112,7 +1124,7 @@ try {
     await route.fulfill({ json: { fields: { json: { stringValue: JSON.stringify(data) } } } });
   });
   let failSeries = true;
-  await syncPage.route('https://calamarmenciano.com/calamar-drive.php', route => {
+  await syncPage.route('https://video.calamarmenciano.com/calamar-drive-import.php', route => {
     const id = new URLSearchParams(route.request().postData()).get('id');
     return route.fulfill({ status: failSeries && id === 'series' ? 502 : 200, json: failSeries && id === 'series'
       ? { error: 'Falló la carpeta de series: catálogo conservado' } : { name: id, files: [], folders: [] } });
@@ -1186,7 +1198,7 @@ try {
   await vidaraPage.getByRole('button', { name: 'Guardar carpetas', exact: true }).click();
   await vidaraPage.getByText('Carpetas guardadas.', { exact: true }).waitFor();
   let foreignFolderRequests = 0;
-  await vidaraPage.route('https://calamarmenciano.com/calamar-drive.php', route => {
+  await vidaraPage.route('https://video.calamarmenciano.com/calamar-drive-import.php', route => {
     foreignFolderRequests++;
     return route.abort();
   });

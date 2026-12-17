@@ -2,7 +2,7 @@ import { LULU_HOST, LULU_PUBLIC_ORIGIN, lulustreamEmbed } from './catalog.js';
 import { vidaraFolders, vidaraSeriesTitle, vidaraVideos } from './library-vidara.js';
 import { cleanTitle, episodeOf, luluFolder } from './library-lulu.js';
 
-export const DRIVE_ENDPOINT = 'https://calamarmenciano.com/calamar-drive.php';
+export const DRIVE_ENDPOINT = 'https://video.calamarmenciano.com/calamar-drive-import.php';
 const idPattern = /^[A-Za-z0-9_-]{1,200}$/;
 
 /** Only folder links; never accept an arbitrary address for the hosting to fetch. */
@@ -30,10 +30,14 @@ export async function driveFolder(folder, key, fetcher = globalThis.fetch) {
   do {
     if (seen.has(pageToken) || seen.size >= 100) throw Error('Drive devolvió una lista incompleta. No se ha publicado la importación.');
     seen.add(pageToken);
-    const response = await fetcher(DRIVE_ENDPOINT, { method: 'POST', body: new URLSearchParams({
-      id: folder.id, resourceKey: folder.resourceKey || '', key, pageToken,
-    }), credentials: 'omit', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45000) });
-    const data = await response.json();
+    let response;
+    try {
+      response = await fetcher(DRIVE_ENDPOINT, { method: 'POST', body: new URLSearchParams({
+        id: folder.id, resourceKey: folder.resourceKey || '', key, pageToken,
+      }), credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', signal: AbortSignal.timeout(45000) });
+    } catch { throw Error('No se pudo conectar con el importador de carpetas de Google Drive. No se ha actualizado el catálogo.'); }
+    const data = await response.json().catch(() => null);
+    if (!data) throw Error('El importador de carpetas de Google Drive no está disponible. No se ha actualizado el catálogo.');
     if (!response.ok) throw Error(data.error || 'No se pudo leer la carpeta de Google Drive.');
     if (!data || typeof data !== 'object' || data.incompleteSearch || data.error
         || (!Array.isArray(data.files) && !Array.isArray(data.folders))

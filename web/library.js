@@ -1392,11 +1392,18 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     } catch (error) { say(error.message, true); }
     finally { saveVidara.disabled = false; }
   } }, 'Guardar clave de Vidara');
-  const configuredFolders = () => [
-    ...folderInputs.flatMap(({ section, input }) => input.value.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
-      .map(url => { folderReference(url); return { section: section.key, url }; })),
-    ...vidaraSources(),
-  ];
+  const linkedFolders = (provider) => folderInputs.flatMap(({ section, input }) => input.value.split(/\r?\n/).map(url => url.trim()).filter(Boolean)
+    .flatMap(url => {
+      // Ignore other providers (including links being edited) in a Drive-only run.
+      if (provider === 'drive' && !/^https:\/\/drive\.google\.com(?:[\/:?#]|$)/i.test(url)) return [];
+      const ref = folderReference(url);
+      return !provider || ref.provider === provider ? [{ section: section.key, url }] : [];
+    }));
+  const configuredFolders = () => [...linkedFolders(), ...vidaraSources()];
+  const savedProvider = source => {
+    if (source?.provider) return source.provider;
+    try { return folderReference(source?.url).provider; } catch { return ''; }
+  };
   const folderNote = el('p', { class: 'note', role: 'status' });
   const folderReport = el('div', { class: 'library-folder-report' });
   const saveFolders = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
@@ -1404,24 +1411,25 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     try { requireLibraryReady(); await updateSettings({ sourceFolders: configuredFolders() }); folderNote.textContent='Carpetas guardadas.'; }
     catch(error) { folderNote.textContent=error.message; } finally { saveFolders.disabled=false; }
   } }, 'Guardar carpetas');
-  const importFolders = async (vidaraOnly) => {
+  const importFolders = async (provider = null) => {
     if (scanButton.disabled) return;
-    mixedScan.disabled = true; vidaraScan.disabled = true; scanButton.disabled = true; saveFolders.disabled = true;
+    mixedScan.disabled = true; vidaraScan.disabled = true; driveScan.disabled = true; scanButton.disabled = true; saveFolders.disabled = true;
     folderReport.replaceChildren();
     let stage = 'leer la configuración';
     try {
       requireLibraryReady();
       folderNote.textContent = 'Comprobando configuración guardada…';
       await reloadSettings();
-      const sources = vidaraOnly ? vidaraSources() : configuredFolders();
-      if (!sources.length) throw Error(vidaraOnly ? 'Carga y selecciona al menos una carpeta de Vidara.' : 'Añade o selecciona al menos una carpeta.');
+      const sources = provider === 'vidara' ? vidaraSources() : provider === 'drive' ? linkedFolders('drive') : configuredFolders();
+      if (!sources.length) throw Error(provider === 'vidara' ? 'Carga y selecciona al menos una carpeta de Vidara.' : provider === 'drive' ? 'Añade al menos un enlace de carpeta de Google Drive en la categoría correspondiente.' : 'Añade o selecciona al menos una carpeta.');
       const tmdb = tmdbKey();
       stage = 'guardar la selección';
-      // A Vidara-only run must not scan, erase or modify other saved providers.
+      // A single-provider run must not scan, erase or modify other saved providers.
       const saved = Array.isArray(settings.sourceFolders) ? settings.sourceFolders : [];
-      await updateSettings({ sourceFolders: vidaraOnly ? [...saved.filter(source => source?.provider !== 'vidara'), ...sources] : sources });
-      stage = vidaraOnly ? 'leer las carpetas de Vidara' : 'leer las carpetas de los proveedores';
-      folderNote.textContent = vidaraOnly ? 'Leyendo solo Vidara…' : 'Leyendo carpetas…';
+      await updateSettings({ sourceFolders: provider ? [...saved.filter(source => savedProvider(source) !== provider), ...sources] : sources });
+      const providerName = provider === 'vidara' ? 'Vidara' : provider === 'drive' ? 'Google Drive' : '';
+      stage = providerName ? `leer las carpetas de ${providerName}` : 'leer las carpetas de los proveedores';
+      folderNote.textContent = providerName ? `Leyendo solo ${providerName}…` : 'Leyendo carpetas…';
       const scan = await scanFolders(sources, settings, {onFolder:name=>{folderNote.textContent=`Leyendo «${name}»…`;}});
       folderReport.replaceChildren(...scan.vidaraReport.map(({ name, count, unavailable, error }) =>
         el('p', { class: 'note' }, error ? `Vidara · «${name}» · ${error}`
@@ -1441,19 +1449,20 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       folderReport.append(...result.unknown.map(line => el('p', { class: 'note' }, line)));
     } catch (error) {
       folderNote.textContent = error instanceof TypeError && /fetch|network|load failed/i.test(error.message)
-        ? `Error de conexión al ${stage}.${!vidaraOnly && stage.startsWith('leer las carpetas') ? ' Para continuar sin Drive ni LuluStream, pulsa «Importar solo Vidara».' : ''}`
+        ? `Error de conexión al ${stage}.${!provider && stage.startsWith('leer las carpetas') ? ' Para continuar sin Drive ni LuluStream, pulsa «Importar solo Vidara».' : ''}`
         : error.message;
-    } finally { mixedScan.disabled = false; vidaraScan.disabled = false; scanButton.disabled = false; saveFolders.disabled = false; }
+    } finally { mixedScan.disabled = false; vidaraScan.disabled = false; driveScan.disabled = false; scanButton.disabled = false; saveFolders.disabled = false; }
   };
-  const mixedScan = el('button', { class: 'btn secondary', type: 'button', onclick: () => importFolders(false) }, 'Buscar e importar carpetas');
-  const vidaraScan = el('button', { class: 'btn', type: 'button', onclick: () => importFolders(true) }, 'Importar solo Vidara');
+  const mixedScan = el('button', { class: 'btn secondary', type: 'button', onclick: () => importFolders() }, 'Buscar e importar carpetas');
+  const vidaraScan = el('button', { class: 'btn', type: 'button', onclick: () => importFolders('vidara') }, 'Importar solo Vidara');
+  const driveScan = el('button', { class: 'btn', type: 'button', onclick: () => importFolders('drive') }, 'Importar solo Drive');
 
   // ---- LuluStream folders: Peliculas/, Series/<Nombre>/Temporada N/, Documentales/ ----
   const scanNote = el('p', { class: 'note', role: 'status' });
   const scanReport = el('div', { class: 'library-scan-report' });
   const scanButton = el('button', { class: 'btn', type: 'button', onclick: async () => {
     if (mixedScan.disabled) return;
-    scanButton.disabled = true; mixedScan.disabled = true; vidaraScan.disabled = true; saveFolders.disabled = true; scanReport.replaceChildren();
+    scanButton.disabled = true; mixedScan.disabled = true; vidaraScan.disabled = true; driveScan.disabled = true; saveFolders.disabled = true; scanReport.replaceChildren();
     try {
       requireLibraryReady();
       scanNote.textContent = 'Comprobando la clave guardada en Firebase…';
@@ -1469,7 +1478,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       scanNote.textContent = `Hecho: ${films} ${films === 1 ? 'película o documental' : 'películas y documentales'} y ${shows} ${shows === 1 ? 'serie' : 'series'} (${episodes} capítulos) publicados${pending ? `, y ${pending} sin ficha de TMDB` : ''}. Retirados: ${result.removed.films} películas o documentales, ${result.removed.shows} series y ${result.removed.episodes} capítulos.`;
       if (result.unknown.length) scanReport.replaceChildren(el('p', { class: 'note' }, `Para revisar (${result.unknown.length}). En «No identificadas», pulsa «Buscar en TMDB» y elige la ficha de cada título pendiente para publicarlo.`),
         el('ul', {}, result.unknown.map((line) => el('li', {}, line))));
-    } catch (error) { scanNote.textContent = error.message; } finally { scanButton.disabled = false; mixedScan.disabled = false; vidaraScan.disabled = false; saveFolders.disabled = false; }
+    } catch (error) { scanNote.textContent = error.message; } finally { scanButton.disabled = false; mixedScan.disabled = false; vidaraScan.disabled = false; driveScan.disabled = false; saveFolders.disabled = false; }
   } }, 'Leer carpetas de LuluStream');
   // Publish only after an administrator chooses the bulk migration button.
   const moveButton = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
@@ -1791,7 +1800,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     el('h3', {}, 'Carpetas de Vidara'),
     el('p', { class: 'note' }, 'Carga las carpetas, revisa su categoría y pulsa «Importar solo Vidara». Usa «Buscar e importar carpetas» para incluir los demás proveedores. Si Vidara lista las temporadas por separado, se proponen como Series las carpetas con nombres como «Tulsa King (Temporada 1)». Los capítulos pueden llamarse «Tulsa King 1x01» o «Capítulo 1».'),
     readVidara, vidaraNote, vidaraRows,
-    el('div',{class:'actions'},saveFolders,vidaraScan,mixedScan),folderNote,folderReport,
+    el('div',{class:'actions'},saveFolders,vidaraScan,driveScan,mixedScan),folderNote,folderReport,
     el('h3', {}, 'Leer las carpetas de LuluStream'),
     el('p', { class: 'note' }, 'Peliculas/ con un vídeo por película, Series/Nombre/Temporada 1/ con los capítulos (1x01, S01E01…) y Documentales/. Los títulos nuevos quedan en «No identificadas» hasta que elijas su ficha. Los títulos ya identificados conservan la ficha aunque cambien de proveedor.'),
     el('div', { class: 'actions' }, scanButton, moveButton), scanNote, scanReport,
