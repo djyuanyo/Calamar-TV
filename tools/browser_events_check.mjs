@@ -33,7 +33,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
   browser = await chromium.launch({ headless: true, ...(process.env.CALAMAR_CHROME_EXECUTABLE ? { executablePath: process.env.CALAMAR_CHROME_EXECUTABLE, args: JSON.parse(process.env.CALAMAR_CHROME_ARGS || '[]') } : {}), ...(process.env.CALAMAR_CHROME_CHANNEL ? { channel: process.env.CALAMAR_CHROME_CHANNEL } : {}) });
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  // This flow tests the category rails and full library filters, not the compact mobile catalog.
+  const fullCatalogViewport = { width: 800, height: 900 };
+  const page = await browser.newPage({ viewport: fullCatalogViewport });
   await page.clock.install({ time: new Date('2026-11-30T12:00:00Z') });
   const errors = [], requests = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -293,7 +295,7 @@ try {
   assert.deepEqual(saved.slice(0, 2).map(c => c.id), ['Calamar TV', 'Cine']);
   assert.deepEqual(saved.find(c => c.id === 'Deportes'), { id: 'Deportes', name: 'Fútbol', color: '#aa0000' });
   assert.equal(saved.at(-1).name, 'Series');
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(fullCatalogViewport);
   assert.equal(await page.evaluate(() => window.__published.groupOrder), undefined);
   await page.goto(base + '/#/canales');
   await page.locator('main .section-head h2').first().waitFor();
@@ -418,7 +420,7 @@ try {
     if (viewport.width > 720) assert.ok(pos.bar.top < pos.title.bottom && pos.bar.left >= pos.title.right, `Controls not beside the title: ${JSON.stringify(pos)}`);
     else assert.ok(pos.bar.top >= pos.title.bottom - 1 && pos.bar.top <= 70, `Controls too low: ${pos.bar.top}`);
   }
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize(fullCatalogViewport);
   scoreFinished = true;
   await page.clock.fastForward(31000);
   await page.locator('.event-card:not(.live-rail *) [data-match-id]').getByText('2 – 1 · Finalizado', { exact: true }).waitFor();
@@ -1223,6 +1225,7 @@ try {
   });
   livePage.on('pageerror', error => errors.push(error.message));
   await livePage.goto(base + '/');
+  await livePage.getByRole('button', { name: 'Buscar', exact: true }).click();
   const homeSearch = livePage.getByRole('searchbox', { name: 'Buscar canales y eventos' });
   assert.equal(await homeSearch.getAttribute('autocomplete'), 'off');
   assert.equal(await homeSearch.getAttribute('data-1p-ignore'), '');
@@ -1232,7 +1235,7 @@ try {
   assert.equal(await livePage.locator('main .event-card').count(), 1);
   assert.match(await livePage.locator('main .event-card').innerText(), /Partido Uno/);
   await homeSearch.fill('');
-  await livePage.locator('a[href="#/directo"]').click();
+  await livePage.getByRole('navigation', { name: 'Destacados' }).getByRole('link', { name: 'En directo' }).click();
   await livePage.locator('.live-hero h1', { hasText: 'Eventos En Directo' }).waitFor();
   assert.equal(await livePage.locator('.league-grid .event-card').count(), 2);
   assert.equal(await livePage.locator('.league-grid .event-generic img.crest').count(), 2);
