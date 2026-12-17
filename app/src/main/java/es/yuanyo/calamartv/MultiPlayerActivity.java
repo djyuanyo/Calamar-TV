@@ -32,7 +32,9 @@ public class MultiPlayerActivity extends Activity {
   private LinearLayout rows, bar;
   private Button addButton;
   private Tile audible;
-  private boolean controls, active;
+  private boolean controls, active, television;
+  private int revealKey = KeyEvent.KEYCODE_UNKNOWN;
+  private boolean revealingTouch;
   private Dialog picker;
 
   private final class Tile {
@@ -48,7 +50,7 @@ public class MultiPlayerActivity extends Activity {
     MultiSource.Result resolved;
     String endpoint = Library.PLAYER_ENDPOINT, signal = "";
     int sourceIndex, attempt, generation;
-    boolean loading;
+    boolean loading, hasAudienceCount;
     final Set<String> checkedBridges = new HashSet<>();
     long initialPosition;
     final Runnable refresh = () -> resolve(true);
@@ -72,10 +74,17 @@ public class MultiPlayerActivity extends Activity {
       remove = Ui.pill(MultiPlayerActivity.this, "✕", Ui.Kind.SURFACE, true); remove.setContentDescription("Quitar " + title);
       remove.setOnClickListener(v -> removeTile(this));
       FrameLayout.LayoutParams rp = new FrameLayout.LayoutParams(dp(40), dp(40), Gravity.TOP | Gravity.END); rp.setMargins(0, dp(8), dp(8), 0); frame.addView(remove, rp);
-      frame.setOnClickListener(v -> showControls(!controls));
-      frame.setOnFocusChangeListener((v, focused) -> { if (focused && !v.isInTouchMode()) { listen(this); showControls(true); } });
+      frame.setOnClickListener(v -> showControls(television || !controls));
+      frame.setOnFocusChangeListener((v, focused) -> {
+        if (focused && !v.isInTouchMode()) {
+          listen(this);
+          // Programmatic focus on TV (startup or an overlay timing out) is not remote input.
+          if (!television) showControls(true);
+        }
+      });
       if (AudienceModel.validTarget(target)) audience = createAudience(target, channel, title, count -> {
-        viewersBadge.setVisibility(View.VISIBLE); viewersBadge.setText(count < 0 ? "—" : String.valueOf(count));
+        hasAudienceCount = true;
+        viewersBadge.setVisibility(!television || controls ? View.VISIBLE : View.GONE); viewersBadge.setText(count < 0 ? "—" : String.valueOf(count));
         viewersBadge.setContentDescription(count < 0 ? "Espectadores no disponibles" : count + " personas viendo");
       });
     }
@@ -187,6 +196,7 @@ public class MultiPlayerActivity extends Activity {
 
   @Override protected void onCreate(Bundle state) {
     super.onCreate(state);
+    television = MultiEventPicker.television(this);
     ArrayList<String> requestedTargets = getIntent().getStringArrayListExtra("audience_targets");
     if (getIntent().hasExtra("progress_entry") || requestedTargets != null && requestedTargets.stream().anyMatch(t -> t != null && t.startsWith("l:"))) { finish(); return; }
     ArrayList<String> titles = getIntent().getStringArrayListExtra(TITLES), streams = getIntent().getStringArrayListExtra(STREAMS);
@@ -196,7 +206,8 @@ public class MultiPlayerActivity extends Activity {
     bar = new LinearLayout(this); bar.setGravity(Gravity.CENTER_VERTICAL); bar.setPadding(dp(8), dp(8), dp(8), dp(14));
     bar.setBackground(new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0xd9000000, 0x00000000}));
     Button exit = Ui.pill(this, "✕ Salir", Ui.Kind.SURFACE, true); exit.setOnClickListener(v -> finish()); bar.addView(exit);
-    addButton = Ui.pill(this, "Añadir evento", Ui.Kind.SURFACE, true); addButton.setContentDescription("Añadir evento a multipantalla"); addButton.setOnClickListener(v -> chooseEvent()); bar.addView(addButton);
+    addButton = Ui.pill(this, television ? "Añadir pantalla" : "Añadir evento", Ui.Kind.SURFACE, true);
+    addButton.setContentDescription(television ? "Añadir canal o evento a multipantalla" : "Añadir evento a multipantalla"); addButton.setOnClickListener(v -> chooseEvent()); bar.addView(addButton);
     if (SleepTimer.supported(this)) {
       sleepTimer = new SleepTimer(this, state == null ? getIntent().getLongExtra(SleepTimer.DEADLINE, 0) : state.getLong(SleepTimer.DEADLINE),
           () -> {
@@ -220,7 +231,8 @@ public class MultiPlayerActivity extends Activity {
       long expiry = VideoResolver.expiryMillis(initial);
       if (expiry < 0 || expiry > System.currentTimeMillis()) first.resolved = new MultiSource.Result(initial, UserChannels.isPage(first.urls.get(0)) ? first.urls.get(0) : null, getIntent().getStringExtra("initial_referer"));
     }
-    layoutTiles(); immersive(); showControls(true);
+    layoutTiles(); immersive(); showControls(!television);
+    if (television) first.frame.requestFocus();
   }
   private void append(String title, List<String> streams, String target, String channel) {
     if (tiles.size() >= MultiScreen.MAX) return;
@@ -232,7 +244,7 @@ public class MultiPlayerActivity extends Activity {
     systemBars(false);
     List<String> selected = new ArrayList<>(); for (Tile tile : tiles) if (tile.target != null) selected.add(tile.target);
     picker = MultiEventPicker.show(this, selected, event -> {
-      int before = tiles.size(); append(event.name, event.streams, AudienceModel.target(true, event.id), event.channelId);
+      int before = tiles.size(); append(event.name, event.streams, MultiEventPicker.target(event), event.channelId);
       if (tiles.size() > before) { layoutTiles(); tiles.get(tiles.size() - 1).start(); }
       showControls(true);
     });
@@ -254,9 +266,9 @@ public class MultiPlayerActivity extends Activity {
       }
       rows.addView(row, new LinearLayout.LayoutParams(-1, 0, 1));
     }
-    if ((getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK) != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+    if (!television
         && MultiScreen.landscape(tiles.size()) && getRequestedOrientation() != ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE) setRequestedOrientation(ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
-    addButton.setEnabled(tiles.size() < MultiScreen.MAX); addButton.setText("Añadir evento (" + tiles.size() + "/" + MultiScreen.MAX + ")");
+    addButton.setEnabled(tiles.size() < MultiScreen.MAX); addButton.setText((television ? "Añadir pantalla (" : "Añadir evento (") + tiles.size() + "/" + MultiScreen.MAX + ")");
     listen(audible); showControls(controls);
   }
   private void listen(Tile chosen) {
@@ -268,17 +280,83 @@ public class MultiPlayerActivity extends Activity {
       tile.sound.setBackground(Ui.shape(this, selected ? Ui.ACC : 0xa6000000, 26, 2, selected ? Ui.ACC : 0xb3ffffff));
     }
   }
+  private static final long CONTROLS_TIMEOUT_MS = 4000;
+
   private void hideIfIdle() {
-    if (picker != null && picker.isShowing()) { handler.postDelayed(hide, 4000); return; }
-    boolean focused = bar.hasFocus(); for (Tile tile : tiles) focused |= tile.sound.hasFocus() || tile.remove.hasFocus();
-    if (!bar.isInTouchMode() && focused) handler.postDelayed(hide, 4000); else showControls(false);
+    if (picker != null && picker.isShowing()) { handler.postDelayed(hide, CONTROLS_TIMEOUT_MS); return; }
+    boolean focused = bar.hasFocus();
+    for (Tile tile : tiles) focused |= tile.sound.hasFocus() || tile.remove.hasFocus();
+    if (!television && !bar.isInTouchMode() && focused) handler.postDelayed(hide, CONTROLS_TIMEOUT_MS);
+    else showControls(false);
   }
+
   private void showControls(boolean shown) {
-    controls = shown; handler.removeCallbacks(hide); bar.setVisibility(shown ? View.VISIBLE : View.GONE);
+    controls = shown;
+    handler.removeCallbacks(hide);
+    if (television && !shown) {
+      // Return focus to the owning video tile before any focused button is removed from the layout.
+      Tile restore = bar.hasFocus() ? audible : null;
+      for (Tile tile : tiles) if (tile.sound.hasFocus() || tile.remove.hasFocus()) restore = tile;
+      if (restore != null) restore.frame.requestFocus();
+    }
+    bar.setVisibility(shown ? View.VISIBLE : View.GONE);
     int columns = MultiScreen.grid(tiles.size())[1];
-    for (int i = 0; i < tiles.size(); i++) { Tile tile = tiles.get(i); tile.sound.setVisibility(shown ? View.VISIBLE : View.GONE); tile.remove.setVisibility(shown && tiles.size() > 1 ? View.VISIBLE : View.GONE); tile.name.setTranslationY(shown && i < columns ? dp(58) : 0); tile.remove.setTranslationY(shown && i < columns ? dp(58) : 0); tile.viewersBadge.setTranslationY(shown && i < columns ? dp(58) : 0); }
-    if (shown) handler.postDelayed(hide, 4000);
+    for (int i = 0; i < tiles.size(); i++) {
+      Tile tile = tiles.get(i);
+      tile.sound.setVisibility(shown ? View.VISIBLE : View.GONE);
+      tile.remove.setVisibility(shown && tiles.size() > 1 ? View.VISIBLE : View.GONE);
+      if (television) {
+        tile.name.setVisibility(shown ? View.VISIBLE : View.GONE);
+        tile.viewersBadge.setVisibility(shown && tile.hasAudienceCount ? View.VISIBLE : View.GONE);
+        if (shown && tile.frame.getForeground() == null) tile.frame.setForeground(Ui.focusOutline(this, 0));
+        else if (!shown) tile.frame.setForeground(null);
+      }
+      int offset = shown && i < columns ? dp(58) : 0;
+      tile.name.setTranslationY(offset);
+      tile.remove.setTranslationY(offset);
+      tile.viewersBadge.setTranslationY(offset);
+    }
+    if (shown) handler.postDelayed(hide, CONTROLS_TIMEOUT_MS);
   }
+
+  private static boolean controlKey(int code) {
+    return code == KeyEvent.KEYCODE_DPAD_CENTER || code == KeyEvent.KEYCODE_ENTER
+        || code == KeyEvent.KEYCODE_NUMPAD_ENTER || code == KeyEvent.KEYCODE_BUTTON_A;
+  }
+
+  @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    if (television && bar != null) {
+      int code = event.getKeyCode();
+      boolean select = controlKey(code);
+      boolean direction = code == KeyEvent.KEYCODE_DPAD_UP || code == KeyEvent.KEYCODE_DPAD_DOWN
+          || code == KeyEvent.KEYCODE_DPAD_LEFT || code == KeyEvent.KEYCODE_DPAD_RIGHT;
+      if (event.getAction() == KeyEvent.ACTION_DOWN && (select || direction)) {
+        if (!controls && select) revealKey = code;
+        showControls(true);
+        if (revealKey == code) return true;
+      } else if (event.getAction() == KeyEvent.ACTION_UP && revealKey == code) {
+        revealKey = KeyEvent.KEYCODE_UNKNOWN;
+        return true;
+      }
+    }
+    return super.dispatchKeyEvent(event);
+  }
+
+  @Override public boolean dispatchTouchEvent(MotionEvent event) {
+    if (television && bar != null) {
+      if (event.getActionMasked() == MotionEvent.ACTION_DOWN) {
+        revealingTouch = !controls;
+        showControls(true);
+      }
+      if (revealingTouch) {
+        int action = event.getActionMasked();
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) revealingTouch = false;
+        return true;
+      }
+    }
+    return super.dispatchTouchEvent(event);
+  }
+
   private Runnable stopAccess;
   @Override protected void onStart() {
     super.onStart();
@@ -290,6 +368,7 @@ public class MultiPlayerActivity extends Activity {
       if (state == AppAccess.State.ALLOWED && !active) {
         content.setVisibility(View.VISIBLE);
         active = true;
+        if (television) showControls(false);
         for (Tile tile : tiles) tile.start();
       } else if (state != AppAccess.State.ALLOWED && (active || state != AppAccess.State.LOADING)) {
         active = false;

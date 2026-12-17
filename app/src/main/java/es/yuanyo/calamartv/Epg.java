@@ -64,6 +64,20 @@ final class Epg {
     return match;
   }
 
+  /** The live programme first, then future starts within the next 24 hours, in broadcast order. */
+  static List<Programme> upcoming(Map<String, List<Programme>> guide, String id, long time) {
+    List<Programme> listings = guide.get(id);
+    if (listings == null || listings.isEmpty()) return Collections.emptyList();
+    List<Programme> result = new ArrayList<>();
+    long horizon = time + TimeUnit.HOURS.toMillis(24);
+    Programme current = now(guide, id, time);
+    for (Programme p : listings)
+      if (p.start > time && p.start <= horizon && p.end > p.start) result.add(p);
+    result.sort(Comparator.comparingLong(p -> p.start));
+    if (current != null) result.add(0, current);
+    return result;
+  }
+
   static Map<String, List<Programme>> fetch(HttpUrl url, long time) throws Exception {
     try (Response response = HTTP.newCall(new Request.Builder().url(url).get().build()).execute()) {
       ResponseBody body = response.body();

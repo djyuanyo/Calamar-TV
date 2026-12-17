@@ -56,7 +56,7 @@ public class AppAdmissionTest {
   }
 
   private static String navigationDescription(MainActivity activity) {
-    return activity.television ? "Menú de perfil" : "Multipantalla: ver varios canales a la vez";
+    return activity.television ? "Mi Cuenta" : "Multipantalla: ver varios canales a la vez";
   }
 
   private static boolean hasDescription(View view, String description) {

@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
   private AppAccess.State admission = AppAccess.State.LOADING;
   private boolean requiredLoginOpen;
   private static final int REQUIRED_LOGIN = 218;
+  private static final int TV_ACCOUNT = 219;
 
   private void openRequiredLogin() {
     if (!resumed || admission != AppAccess.State.LOGIN || requiredLoginOpen || isFinishing()) return;
@@ -708,7 +709,12 @@ public class MainActivity extends Activity {
   private LinearLayout tvHeader(Dialog detail, String activeMode) {
     LinearLayout mast = row();
     mast.setMinimumHeight(dp(64));
-    mast.setBackgroundColor(0xff080b10);
+    // Frosted-glass styling without requiring a GPU blur behind the menu.
+    GradientDrawable glass = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
+        new int[] {0xe637424e, 0xcd1a232e, 0xbf111923});
+    glass.setCornerRadius(dp(14));
+    glass.setStroke(dp(1), 0x38ffffff);
+    mast.setBackground(glass);
     if (detail != null) {
       mast.addView(tvHeaderIcon(Ui.Icon.BACK, "Volver", v -> detail.dismiss()),
           new LinearLayout.LayoutParams(dp(44), dp(44)));
@@ -729,10 +735,10 @@ public class MainActivity extends Activity {
     wordmark.setPadding(dp(3), 0, 0, 0);
     wordmark.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
     brand.addView(wordmark);
-    brand.setContentDescription("Calamar TV, inicio");
-    brand.setFocusable(true);
-    brand.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 8, 0));
-    brand.setOnClickListener(v -> openNavigation(detail, "Inicio", true));
+    brand.setContentDescription("Calamar TV");
+    brand.setFocusable(false);
+    brand.setClickable(false);
+    brand.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
     mast.addView(brand, new LinearLayout.LayoutParams(-2, dp(44)));
 
     HorizontalScrollView rail = new HorizontalScrollView(this);
@@ -765,8 +771,9 @@ public class MainActivity extends Activity {
     profile.addView(avatar, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
     profile.setBackground(Ui.focusFill(this, Color.TRANSPARENT, 0x22ffffff, Ui.ACC, 25, 0x55ffffff));
     profile.setFocusable(true);
-    profile.setContentDescription("Menú de perfil");
-    profile.setOnClickListener(v -> showTvProfileMenu(detail));
+    profile.setContentDescription("Mi Cuenta");
+    profile.setOnClickListener(v -> startActivityForResult(new Intent(this, AccountActivity.class)
+        .putExtra(AccountActivity.TV_SHORTCUTS, true), TV_ACCOUNT));
     LinearLayout.LayoutParams avatarSize = new LinearLayout.LayoutParams(dp(44), dp(44));
     avatarSize.leftMargin = dp(6);
     mast.addView(profile, avatarSize);
@@ -784,22 +791,21 @@ public class MainActivity extends Activity {
     return button;
   }
 
-  private void showTvProfileMenu(Dialog detail) {
-    String[] entries = {Profiles.user(this) == null ? "Entrar" : "Mi Cuenta",
-        "Favoritos", "Multipantalla", "Actualizar el catálogo", "Actualizaciones"};
-    AlertDialog menu = new AlertDialog.Builder(this).setTitle("Perfil").setItems(entries, (d, index) -> {
-      if (!contentAdmitted) return;
-      switch (index) {
-        case 0: startActivity(new Intent(this, AccountActivity.class)); break;
-        case 1: openNavigation(detail, "Favoritos", false); break;
-        case 2: if (detail != null) detail.dismiss(); pickMulti(); break;
-        case 3: if (detail != null) detail.dismiss(); load(); break;
-        case 4: if (detail != null) detail.dismiss();
-          ((CalamarApp) getApplication()).updates.check(true); break;
-        default: break;
+  private Dialog tvGuideFromCatalog;
+
+  @Override public boolean dispatchKeyEvent(KeyEvent event) {
+    if (television && contentAdmitted && event.getKeyCode() == KeyEvent.KEYCODE_GUIDE) {
+      if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
+          && (tvGuideFromCatalog == null || !tvGuideFromCatalog.isShowing())) {
+        TvChannelGuide.remember(channels, custom);
+        tvGuideFromCatalog = TvGuideDialog.show(this, TvChannelGuide.snapshot(), null, this::open,
+            () -> tvGuideFromCatalog = null, null, null);
+        contentDialogs.removeIf(d -> !d.isShowing());
+        contentDialogs.add(tvGuideFromCatalog);
       }
-    }).create();
-    showContentDialog(menu);
+      return true;
+    }
+    return super.dispatchKeyEvent(event);
   }
 
   private final Map<String, Integer> tvNavigationIds = new HashMap<>();
@@ -952,6 +958,7 @@ public class MainActivity extends Activity {
 
   void render() {
     if (!contentAdmitted || list == null) return;
+    if (television) TvChannelGuide.remember(channels, custom);
     visibleImages.clear();
     handler.removeCallbacks(loadHomeLibrary);
     handler.removeCallbacks(heroAdvance); heroHost = null;
@@ -1462,12 +1469,7 @@ public class MainActivity extends Activity {
   }
 
   private okhttp3.HttpUrl guideUrl(Catalog.Channel channel) {
-    if (channel.event || channel.epgId.isEmpty() || channel.epgId.length() > 160) return null;
-    String address = channel.epgUrl;
-    boolean enabled = custom != null && Boolean.TRUE.equals(custom.opt("tdtEpgEnabled"));
-    if (address.isEmpty() && !channel.own && enabled) address = custom.optString("tdtEpgUrl", "").trim();
-    okhttp3.HttpUrl url = Epg.url(address);
-    return url == null || (!enabled && "www.tdtchannels.com".equals(url.host())) ? null : url;
+    return TvChannelGuide.guideUrl(channel, custom);
   }
 
   private void addGuide(View card, LinearLayout layout, Catalog.Channel channel) {
@@ -1585,7 +1587,16 @@ public class MainActivity extends Activity {
     }
     FrameLayout.LayoutParams bp = new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.START);
     bp.setMargins(dp(8), dp(8), 0, 0);
+    int number = television && !c.event ? TvChannelGuide.number(c.id) : 0;
     if (c.event) {TextView badge=eventBadge(c,9);badge.setMaxWidth(dp(Math.max(60,width-88)));art.addView(badge,bp);}
+    else if (number > 0) {
+      TextView badge = label(String.valueOf(number), 12, Ui.FG);
+      badge.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+      badge.setPadding(dp(7), dp(3), dp(7), dp(3));
+      badge.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+      badge.setBackground(Ui.shape(this, 0xe5090d13, 6, 1, 0x4dffffff));
+      art.addView(badge, bp);
+    }
     TextView viewers=Ui.audienceBadge(this,10);viewers.setTag(new AudienceTag(AudienceModel.target(c.event,c.id)));paintCardViewers(viewers);
     FrameLayout.LayoutParams vp=new FrameLayout.LayoutParams(-2,-2,Gravity.TOP|Gravity.END);vp.setMargins(0,dp(8),dp(8),0);art.addView(viewers,vp);
     card.addView(art, new LinearLayout.LayoutParams(-1, artHeight));
@@ -1602,7 +1613,8 @@ public class MainActivity extends Activity {
     sub.setPadding(dp(2), 0, dp(2), 0);
     card.addView(sub);
     addGuide(card, card, c);
-    card.setContentDescription(c.name + ". Mantén pulsado para añadir o quitar de favoritos");
+    card.setContentDescription((number > 0 ? "Canal " + number + ", " : "") + c.name
+        + ". Mantén pulsado para añadir o quitar de favoritos");
     favoriteAction(card, c);
     card.setOnClickListener(
         new View.OnClickListener() {
@@ -1779,6 +1791,7 @@ public class MainActivity extends Activity {
       Toast.makeText(this, "Este canal solo tiene fuentes disponibles en la web", Toast.LENGTH_LONG).show();
       return;
     }
+    if (television && !c.event) TvChannelGuide.remember(channels, custom);
     Intent intent = new Intent(this, NativePlayerActivity.class);
     String first = playableSources.get(0);
     if (UserChannels.isPage(first)) intent.putExtra("page_url", first);
@@ -3840,6 +3853,20 @@ public class MainActivity extends Activity {
     if (request == REQUIRED_LOGIN) {
       requiredLoginOpen = false;
       if (result != RESULT_OK && admission == AppAccess.State.LOGIN) finish();
+      return;
+    }
+    if (request == TV_ACCOUNT) {
+      if (result != RESULT_OK || data == null || !contentAdmitted) return;
+      String action = data.getStringExtra(AccountActivity.TV_ACTION);
+      if (action == null) return;
+      for (Dialog dialog : new ArrayList<>(contentDialogs)) dialog.dismiss();
+      contentDialogs.clear();
+      switch (action) {
+        case AccountActivity.TV_FAVORITES: openNavigation(null, "Favoritos", false); break;
+        case AccountActivity.TV_REFRESH: load(); break;
+        case AccountActivity.TV_UPDATES: ((CalamarApp) getApplication()).updates.check(true); break;
+        default: break;
+      }
       return;
     }
     if (request != PLAY_LIBRARY) return;
