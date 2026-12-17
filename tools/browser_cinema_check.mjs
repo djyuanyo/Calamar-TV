@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { gzipSync } from 'node:zlib';
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
@@ -7,7 +8,10 @@ import { fakeFirebase } from './browser_fixture.mjs';
 
 const { chromium } = createRequire(import.meta.url)(process.env.CALAMAR_PLAYWRIGHT || 'playwright');
 const root = resolve('web');
-const fixture = { channels: [], featured: [], hidden: [], events: [], leagues: [], teams: [], libraryVisible: true };
+const guide = 'https://guide.example.org/tv.xml.gz';
+const xml = '<tv><programme channel="local.tv" start="20261216190000 +0000" stop="20261216200000 +0000"><title>Actual de prueba</title></programme><programme channel="local.tv" start="20261216200000 +0000" stop="20261216210000 +0000"><title>Próximo de prueba</title></programme></tv>';
+const channel = { id: 'local', name: 'Canal de prueba', group: 'Generalistas', streams: ['https://video.example.org/live.m3u8'], epgId: 'local.tv', epgUrl: guide };
+const fixture = { channels: [channel], featured: ['local'], hidden: [], events: [], leagues: [], teams: [], libraryVisible: true };
 const movie = { id: 'm101', kind: 'movie', title: 'Película de prueba', url: 'https://example.test/film.mp4',
   tmdb: { id: 101, year: 2026, overview: 'Una aventura para comprobar la ficha.', backdrop: '/assets/calamar-menciano-tv.png', runtime: 96, genres: ['Aventura'] } };
 const series = { id: 's102', kind: 'tv', title: 'Serie de prueba',
@@ -15,7 +19,9 @@ const series = { id: 's102', kind: 'tv', title: 'Serie de prueba',
     { id: 'e1', season: 1, episode: 1, name: 'Piloto', url: 'https://example.test/episode.mp4' },
     { id: 'e2', season: 2, episode: 1, name: 'Regreso', url: 'https://example.test/episode.mp4' },
   ] };
-const library = { index: { sections: { movies: 1, series: 1, documentaries: 0 } }, 'movies-0': { items: [movie] }, 'series-0': { items: [series] } };
+const docs = [{ ...movie, id: 'doc-film', title: 'Documental de una parte' },
+  { ...series, id: 'doc-series', title: 'Documental por capítulos' }];
+const library = { index: { sections: { movies: 1, series: 1, documentaries: 1 } }, 'movies-0': { items: [movie] }, 'series-0': { items: [series] }, 'documentaries-0': { items: docs } };
 const firebase = fakeFirebase(fixture);
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
@@ -39,11 +45,13 @@ try {
     ...(process.env.CALAMAR_CHROME_CHANNEL ? { channel: process.env.CALAMAR_CHROME_CHANNEL } : {}) });
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(7500);
+  await page.clock.install({ time: new Date('2026-12-16T19:30:00Z') });
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.route('**/*', route => {
     const url = new URL(route.request().url()), part = url.pathname.match(/\/calamarLibrary\/([^/]+)$/)?.[1];
     if (url.hostname === 'firestore.googleapis.com' && part in library) return route.fulfill({ json: { fields: { json: { stringValue: JSON.stringify(library[part]) } } }, headers: { 'Access-Control-Allow-Origin': '*' } });
+    if (url.href === guide) return route.fulfill({ contentType: 'application/gzip', body: gzipSync(xml), headers: { 'Access-Control-Allow-Origin': '*' } });
     return url.origin === base ? route.continue() : route.abort();
   });
   const filmPage = base + '/#/peliculas/m101';
@@ -78,9 +86,30 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto(filmPage);
   await page.getByRole('heading', { name: movie.title }).waitFor();
-  assert.equal(await page.locator('#header-search').isVisible(), false);
+  assert.equal(await page.locator('#header-search').isVisible(), true);
   assert.equal(await page.getByRole('button', { name: '▶ Reproducir' }).isVisible(), true);
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  const mobileNav = page.getByRole('navigation', { name: 'Navegación principal' });
+  assert.deepEqual(await mobileNav.getByRole('link').allTextContents(), ['Inicio', 'TV', 'Películas', 'Series']);
+  await mobileNav.getByRole('link', { name: 'Películas' }).click();
+  const tile = page.getByRole('link', { name: /Documental de una parte/ });
+  await tile.waitFor();
+  assert.equal(await tile.getAttribute('href'), '#/documentales/doc-film');
+  assert.equal(await page.getByRole('link', { name: /Documental por capítulos/ }).count(), 0);
+  await mobileNav.getByRole('link', { name: 'Series' }).click();
+  await page.getByRole('link', { name: /Documental por capítulos/ }).waitFor();
+  assert.equal(await page.getByRole('link', { name: /Documental de una parte/ }).count(), 0);
+  await mobileNav.getByRole('link', { name: 'TV' }).click();
+  const row = page.getByRole('button', { name: /^Ver Canal de prueba/ });
+  await row.getByText('Actual de prueba', { exact: true }).waitFor();
+  assert.equal(await row.locator('progress').getAttribute('value'), '50');
+  await page.locator('.mobile-schedule').getByText('Próximo de prueba').waitFor();
+  await mobileNav.getByRole('link', { name: 'Inicio' }).click();
+  await page.getByRole('heading', { name: 'En emisión' }).waitFor();
+  await page.getByRole('button', { name: 'Buscar', exact: true }).click();
+  assert.equal(await page.locator('#search').evaluate(node => node === document.activeElement), true);
+  await page.locator('#search').press('Escape');
+  assert.equal(await page.locator('#header-search').evaluate(node => node === document.activeElement), true);
   assert.deepEqual(errors, []);
   console.log('Menú, ficha, temporadas, búsqueda y móvil verificados en Chromium.');
 } finally {

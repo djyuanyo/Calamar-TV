@@ -33,7 +33,9 @@ const base = `http://127.0.0.1:${server.address().port}`;
 let browser;
 try {
   browser = await chromium.launch({ headless: true, ...(process.env.CALAMAR_CHROME_EXECUTABLE ? { executablePath: process.env.CALAMAR_CHROME_EXECUTABLE, args: JSON.parse(process.env.CALAMAR_CHROME_ARGS || '[]') } : {}), ...(process.env.CALAMAR_CHROME_CHANNEL ? { channel: process.env.CALAMAR_CHROME_CHANNEL } : {}) });
-  const page = await browser.newPage({ viewport: { width: 390, height: 844 } });
+  // This flow tests the category rails and full library filters, not the compact mobile catalog.
+  const fullCatalogViewport = { width: 800, height: 900 };
+  const page = await browser.newPage({ viewport: fullCatalogViewport });
   await page.clock.install({ time: new Date('2026-11-30T12:00:00Z') });
   const errors = [], requests = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -101,10 +103,9 @@ try {
   await page.locator('.event-card:not(.live-rail *)').waitFor();
   const dimensions = await page.evaluate(() => {
     const cover = document.querySelector('.event-card:not(.live-rail *) .event-cover'), art = cover.parentElement;
-    const header = document.querySelector('.brand').getBoundingClientRect(), search = document.querySelector('.search').getBoundingClientRect();
-    return { cover: cover.getBoundingClientRect().toJSON(), art: art.getBoundingClientRect().toJSON(), fit: getComputedStyle(cover).objectFit, below: search.top >= header.bottom };
+    return { cover: cover.getBoundingClientRect().toJSON(), art: art.getBoundingClientRect().toJSON(), fit: getComputedStyle(cover).objectFit };
   });
-  assert.equal(dimensions.fit, 'cover'); assert.equal(dimensions.below, true);
+  assert.equal(dimensions.fit, 'cover');
   assert.ok(Math.abs(dimensions.cover.width - dimensions.art.width) < 1);
   assert.ok(Math.abs(dimensions.cover.height - dimensions.art.height) < 1);
   assert.equal(await page.locator('.card:not(.event-card) .badge.live').count(), 0);
@@ -131,15 +132,17 @@ try {
   await swipe(0.2, 0.8);
   assert.equal(await heroTitle(), 'Local vs visitante');
   assert.equal(await page.locator('#player').isHidden(), true);
+  await page.setViewportSize({ width: 390, height: 844 });
   await page.locator('.slider-dots button').nth(1).click();
   assert.equal(await heroTitle(), 'Sports Two');
+  await page.setViewportSize(fullCatalogViewport);
   await Promise.all([page.waitForRequest('https://example.com/one.mp4'), page.locator('.event-card:not(.live-rail *)').click()]);
   await page.locator('#player:not([hidden])').waitFor();
   // Event links use the slug of the event name, like channels.
   assert.ok(page.url().endsWith('#/evento/local-vs-visitante'));
   assert.equal(await page.locator('#player-title').textContent(), 'Local vs visitante');
   // An event without a match link opens in full screen, with no match data.
-  assert.equal(await page.evaluate(() => document.fullscreenElement?.id), 'player');
+  await page.waitForFunction(() => document.fullscreenElement?.id === 'player');
   assert.equal(await page.locator('#match-center').isHidden(), true);
   assert.ok(requests.includes('https://example.com/one.mp4'));
   // Sharing an event uses its preview page (cover and name in WhatsApp).
@@ -293,7 +296,7 @@ try {
   assert.deepEqual(saved.slice(0, 2).map(c => c.id), ['Calamar TV', 'Cine']);
   assert.deepEqual(saved.find(c => c.id === 'Deportes'), { id: 'Deportes', name: 'Fútbol', color: '#aa0000' });
   assert.equal(saved.at(-1).name, 'Series');
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize(fullCatalogViewport);
   assert.equal(await page.evaluate(() => window.__published.groupOrder), undefined);
   await page.goto(base + '/#/canales');
   await page.locator('main .section-head h2').first().waitFor();
@@ -418,7 +421,7 @@ try {
     if (viewport.width > 720) assert.ok(pos.bar.top < pos.title.bottom && pos.bar.left >= pos.title.right, `Controls not beside the title: ${JSON.stringify(pos)}`);
     else assert.ok(pos.bar.top >= pos.title.bottom - 1 && pos.bar.top <= 70, `Controls too low: ${pos.bar.top}`);
   }
-  await page.setViewportSize({width:390,height:844});
+  await page.setViewportSize(fullCatalogViewport);
   scoreFinished = true;
   await page.clock.fastForward(31000);
   await page.locator('.event-card:not(.live-rail *) [data-match-id]').getByText('2 – 1 · Finalizado', { exact: true }).waitFor();
@@ -800,7 +803,7 @@ try {
   // Films are not live: no «En directo» pill or live button, whatever the stream says.
   await page.evaluate(() => document.getElementById('video').dispatchEvent(new Event('durationchange')));
   assert.equal(await page.locator('#player .live-pill').count(), 0);
-  assert.equal(await page.evaluate(() => document.fullscreenElement?.id), 'player');
+  await page.waitForFunction(() => document.fullscreenElement?.id === 'player');
   await page.evaluate(() => {
     const video = document.getElementById('video');
     video.currentTime = 900;
@@ -1223,8 +1226,10 @@ try {
   });
   livePage.on('pageerror', error => errors.push(error.message));
   await livePage.goto(base + '/');
+  await livePage.getByRole('button', { name: 'Buscar', exact: true }).click();
   const homeSearch = livePage.getByRole('searchbox', { name: 'Buscar canales y eventos' });
   assert.equal(await homeSearch.getAttribute('autocomplete'), 'off');
+  assert.ok(await livePage.evaluate(() => document.querySelector('#catalog-search-form').getBoundingClientRect().top >= document.querySelector('.brand').getBoundingClientRect().bottom), 'the mobile search opens below the logo');
   assert.equal(await homeSearch.getAttribute('data-1p-ignore'), '');
   await homeSearch.fill('LÍGA UNO');
   await homeSearch.press('Enter');
@@ -1232,7 +1237,7 @@ try {
   assert.equal(await livePage.locator('main .event-card').count(), 1);
   assert.match(await livePage.locator('main .event-card').innerText(), /Partido Uno/);
   await homeSearch.fill('');
-  await livePage.locator('a[href="#/directo"]').click();
+  await livePage.getByRole('navigation', { name: 'Destacados' }).getByRole('link', { name: 'En directo' }).click();
   await livePage.locator('.live-hero h1', { hasText: 'Eventos En Directo' }).waitFor();
   assert.equal(await livePage.locator('.league-grid .event-card').count(), 2);
   assert.equal(await livePage.locator('.league-grid .event-generic img.crest').count(), 2);

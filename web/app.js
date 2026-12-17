@@ -1,3 +1,4 @@
+import { documentaryChapters, mobileLibraryPage } from './mobile-catalog.js';
 import { matchChannelText } from './search-text.js';
 import { loadGuide, onAir } from './epg.js';
 import { uiIcon } from './ui-icons.js';
@@ -441,12 +442,33 @@ function homeLibrary() {
 /** A film or series «En portada», as an entry of the featured slider. */
 const libraryHero = ({ section, item }) => ({ name: itemTitle(item), libraryHero: true, section, item, cover: item.tmdb?.backdrop || item.tmdb?.poster || '' });
 
+const mobileLayout = window.matchMedia('(max-width: 720px)');
+const scheduleTime = new Intl.DateTimeFormat('es-ES', { hour: '2-digit', minute: '2-digit', timeZone: 'Europe/Madrid' });
+
+function mobileHome(matches, featured) {
+  const live = liveEvents(matches).filter(item => eventLabel(item, Date.now(), EVENT_STATES).live);
+  const hero = [...new Set([...live, ...featured])];
+  const channels = state.channels.filter(c => c.playable && c.epgUrl && c.epgId).slice(0, 3);
+  const entries = libraryShown() ? progressList(loadProgress()) : [];
+  if (libraryShown()) refreshProgress();
+  return [el('nav', { class: 'mobile-home-tabs', 'aria-label': 'Destacados' },
+    el('a', { class: 'chip', href: '#/', 'aria-current': 'page' }, 'Para ti'),
+    el('a', { class: 'chip', href: '#/directo' }, 'En directo')),
+    hero.length ? highlightSlider(hero) : null,
+    channels.length ? sectionHead('En emisión', el('a', { href: '#/canales' }, 'Ver TV')) : null,
+    channels.length ? el('div', { class: 'mobile-channel-list' }, channels.map(c => channelWithGuide(c, { compact: true }))) : null,
+    ...(entries.length ? continueRow(el, entries, { open: resumeEntry,
+      remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } }, 'Sigue viendo') : []),
+    !hero.length && !channels.length ? el('p', { class: 'status' }, el('a', { href: '#/canales' }, 'Ver los canales')) : null].filter(Boolean);
+}
+
 function home() {
   const matches = events(state.channels, state.custom);
   const library = homeLibrary();
   // Films and series marked «En portada» join the featured events and channels.
   const list = [...homeHighlights(state.channels, state.custom), ...libraryFeatured(library).map(libraryHero)];
   scheduleStartRefresh(matches);
+  if (mobileLayout.matches) return mobileHome(matches, list);
   const nodes = [];
   if (list.length) nodes.push(highlightSlider(list));
   // «Eventos En Directo»: today's events with something to play, the first row of all.
@@ -627,28 +649,47 @@ const programmeObserver = typeof IntersectionObserver === 'function' ? new Inter
   }
 }, { rootMargin: '220px' }) : null;
 
-function channelWithGuide(channel) {
+function channelWithGuide(channel, { compact = false, upcoming } = {}) {
   const tile = card(channel);
+  if (compact) {
+    tile.classList.add('mobile-channel-card');
+    tile.setAttribute('aria-label', channel.playable ? `Ver ${channel.name}` : `Abrir la web de ${channel.name}`);
+    tile.append(el('span', { class: 'mobile-channel-play', 'aria-hidden': 'true' }, icon('play')));
+  }
   if (!channel.epgUrl || !channel.epgId) return tile;
   const progress = el('progress', { class: 'epg-progress', max: 100, 'aria-hidden': 'true', hidden: true });
   const info = el('span', { class: 'epg-info', hidden: true });
   const name = el('span', { class: 'epg-title' });
   const subtitle = el('span', { class: 'epg-subtitle', hidden: true });
+  const hours = compact ? el('span', { class: 'mobile-epg-time' }) : null;
   info.append(name, subtitle);
-  tile.querySelector('.art').append(progress);
+  if (compact) info.append(hours, progress);
+  else tile.querySelector('.art').append(progress);
   tile.append(info);
   tile.paintProgramme = async () => {
     if (!tile.isConnected || tile.epgBusy) return;
     tile.epgBusy = true;
     programmeNodes.add(tile);
     try {
-      const current = onAir(await loadGuide(channel.epgUrl), channel.epgId);
+      const guide = await loadGuide(channel.epgUrl);
+      const now = Date.now();
+      const current = onAir(guide, channel.epgId, now);
+      if (hours) hours.textContent = current ? `${scheduleTime.format(current.start)} – ${scheduleTime.format(current.stop)}` : '';
+      upcoming?.(channel, (guide.get(channel.epgId) || []).filter(p => p.start > now).at(-1));
       name.textContent = current?.title || '';
       subtitle.textContent = current?.subtitle || '';
       progress.value = current?.percent ?? 0;
       subtitle.hidden = !current?.subtitle;
       info.hidden = progress.hidden = !current;
-    } catch { info.hidden = progress.hidden = true; }
+      if (compact) {
+        const action = channel.playable ? `Ver ${channel.name}` : `Abrir la web de ${channel.name}`;
+        tile.setAttribute('aria-label', current ? `${action}. Ahora: ${current.title}, ${hours.textContent}` : action);
+      }
+    } catch {
+      info.hidden = progress.hidden = true;
+      if (compact) tile.setAttribute('aria-label', channel.playable ? `Ver ${channel.name}` : `Abrir la web de ${channel.name}`);
+      upcoming?.(channel, null);
+    }
     finally { tile.epgBusy = false; }
   };
   if (programmeObserver) programmeObserver.observe(tile);
@@ -675,6 +716,33 @@ function channelsPage(selected) {
       el('a', { class: 'chip', href: g === 'Todos' ? '#/canales' : `#/canales/${encodeURIComponent(g)}`, 'aria-pressed': String(g === (selected || 'Todos')) }, g),
     ),
   );
+  if (mobileLayout.matches) {
+    const schedule = el('section', { class: 'mobile-schedule', hidden: true }, el('h2', {}, 'Guía TV'));
+    const guideList = el('ul', {});
+    schedule.append(guideList);
+    const next = new Map(), now = Date.now();
+    const update = (channel, programme) => {
+      if (!guideList.isConnected) return;
+      if (programme) next.set(channel.id, { programme, channel });
+      else next.delete(channel.id);
+      const shown = [...next.values()].filter(item => item.programme.start > Math.max(now, Date.now())).sort((a, b) =>
+        a.programme.start - b.programme.start || a.channel.name.localeCompare(b.channel.name, 'es')).slice(0, 6);
+      guideList.replaceChildren(...shown.map(({ programme, channel }) => el('li', {},
+        el('time', { datetime: new Date(programme.start).toISOString() }, scheduleTime.format(programme.start)),
+        el('span', {}, programme.title, el('small', {}, channel.name)))));
+      schedule.hidden = !shown.length;
+    };
+    const seen = new Set();
+    const lineup = [];
+    for (const [group, channels] of map) {
+      if (selected && selected !== group) continue;
+      for (const channel of channels) if (!seen.has(channel.id)) { seen.add(channel.id); lineup.push(channel); }
+    }
+    const cards = lineup.map(c => channelWithGuide(c, { compact: true, upcoming: update }));
+    return [el('h1', { class: 'mobile-page-title' }, 'TV en directo'), chips,
+      el('div', { class: 'mobile-channel-list' }, cards.slice(0, 3)), schedule,
+      cards.length > 3 ? el('div', { class: 'mobile-channel-list' }, cards.slice(3)) : null].filter(Boolean);
+  }
   const nodes = [chips];
   for (const [group, channels] of map) {
     if (selected && selected !== group) continue;
@@ -1725,9 +1793,18 @@ async function libraryRoute(page, [itemId, sub, episodeId], version) {
   // Only the administrator gets here while it is hidden: say so, so it is not mistaken for public.
   const hiddenNote = libraryVisible(state.custom) || !libraryAdmin ? null
     : el('p', { class: 'note library-hidden-note' }, 'Oculto para los usuarios: solo lo ves tú, como administrador. Actívalo en Administración → Pelis y series.');
-  if (!itemId) { view.replaceChildren(...[hiddenNote, ...libraryPage(el, section, library, browseOptions())].filter(Boolean)); return; }
+  if (!itemId) {
+    const nodes = mobileLayout.matches && section.key !== 'documentaries'
+      ? mobileLibraryPage(el, section, library) : libraryPage(el, section, library, browseOptions());
+    view.replaceChildren(...[hiddenNote, ...nodes].filter(Boolean));
+    return;
+  }
   const item = (library.sections[section.key] || []).find((i) => i.id === itemId);
   if (!item) { view.replaceChildren(el('p', { class: 'error' }, 'Este título ya no está en el catálogo.'), ...(libraryShown() ? libraryPage(el, section, library) : [])); return; }
+  if (mobileLayout.matches && section.key === 'documentaries') {
+    const mobileSection = documentaryChapters(item) > 1 ? 'series' : 'peliculas';
+    document.querySelector(`.mobile-nav [data-route="${mobileSection}"]`)?.setAttribute('aria-current', 'page');
+  }
   const play = (target, episode, restart = false) => {
     if (!episode || episodeAvailable(episode)) open({ ...playable(section, target, episode), restart });
   };
@@ -1849,7 +1926,7 @@ async function route() {
   if (page !== 'musica' && stopMusic) { stopMusic(); stopMusic = null; }
   search.closest('.search').hidden = !!sectionByPage(page) || [HALLOWEEN_PAGE, CHRISTMAS_PAGE, PLATFORM_PAGE, 'musica', 'admin', 'cuenta', 'tv'].includes(page);
   for (const a of document.querySelectorAll('[data-route]'))
-    a.toggleAttribute('aria-current', a.dataset.route === (page === CHRISTMAS_PAGE ? 'peliculas' : page || 'inicio'));
+    a.toggleAttribute('aria-current', a.dataset.route === (page === CHRISTMAS_PAGE ? 'peliculas' : a.closest('.mobile-nav') && page === 'directo' ? 'canales' : page || 'inicio'));
   for (const a of document.querySelectorAll('[aria-current]')) a.setAttribute('aria-current', 'page');
   if (page === 'musica') {
     if (!player.hidden) hidePlayer();
@@ -2018,3 +2095,5 @@ window.addEventListener('hashchange', () => {
   });
 });
 route();
+
+mobileLayout.addEventListener?.('change', () => { if (player.hidden && !location.hash.startsWith('#/admin')) route(); });
