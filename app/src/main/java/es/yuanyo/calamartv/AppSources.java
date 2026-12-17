@@ -9,6 +9,8 @@ import java.util.Locale;
 final class AppSources {
   private AppSources() {}
 
+  static final String CONFIGURED_LINKS = "configured_player_links";
+
   static boolean webOnly(String address) {
     return false; // Public Zico sources support device resolution and the catalog hosting relay.
   }
@@ -18,11 +20,20 @@ final class AppSources {
    * (M3U8 and the like) are tried and listed in «Fuentes» first.
    */
   static ArrayList<String> forAndroid(List<String> sources) {
+    return links(sources, true);
+  }
+
+  /** The selectable links are saved in the catalog; routes added for resilience are not signals. */
+  static ArrayList<String> configured(List<String> sources) {
+    return links(sources, false);
+  }
+
+  private static ArrayList<String> links(List<String> sources, boolean addPlaybackRoutes) {
     ArrayList<String> out = new ArrayList<>(), zico = new ArrayList<>();
     if (sources != null) for (String candidate : sources) {
       String url = UserChannels.normalize(candidate);
       if (url == null || webOnly(url) || out.contains(url) || zico.contains(url)) continue;
-      String cdn = IptvOriginal.pilotCdn(url);
+      String cdn = addPlaybackRoutes ? IptvOriginal.pilotCdn(url) : null;
       if (cdn != null && !out.contains(cdn)) out.add(cdn);
       (zico(url) ? zico : out).add(url);
     }

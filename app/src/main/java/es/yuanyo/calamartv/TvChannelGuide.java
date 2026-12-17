@@ -36,6 +36,7 @@ final class TvChannelGuide {
       Intent next = new Intent(context, NativePlayerActivity.class)
           .putExtra("title", channel.name)
           .putStringArrayListExtra("channel_streams", sources)
+          .putStringArrayListExtra(AppSources.CONFIGURED_LINKS, AppSources.configured(channel.streams))
           .putExtra("audience_target", AudienceModel.target(false, channel.id))
           .putExtra("audience_channel", channel.id);
       if (UserChannels.isPage(sources.get(0))) next.putExtra("page_url", sources.get(0));

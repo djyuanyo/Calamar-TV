@@ -15,6 +15,11 @@ public final class CalamarApp extends Application {
             .addOnSuccessListener(token -> ReportMessagingService.refresh(this, token));
       }
     });
+    AppAccess.observe(this, state -> {
+      if (state == AppAccess.State.ALLOWED && UpdateNotices.enabled(this))
+        com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
+          .addOnSuccessListener(token -> UpdateNotices.refresh(this, token));
+    });
     updates = new AppUpdater(this);
     registerActivityLifecycleCallbacks(updates);
     registerActivityLifecycleCallbacks(new ChannelReports.CorrectionNotices());

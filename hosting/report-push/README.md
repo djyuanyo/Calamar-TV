@@ -16,3 +16,10 @@ Calamar TV 2.21.40 registra un solo móvil en `calamarPrivate/reportPhone`. Cada
 5. Con el móvil bloqueado, envía un aviso desde otra cuenta para un canal y otro para una película. Comprueba los títulos y que cada notificación abre la incidencia correspondiente. Al marcarla como corregida comprueba que llega la confirmación habitual al usuario que avisó. Tras desactivar los avisos en el móvil, los nuevos reportes siguen llegando a la bandeja de administración.
 
 Pruebas del servicio: `npm test` en esta carpeta. Pruebas de permisos: `npm test` en `firebase/` tras instalar sus dependencias.
+
+## Avisos de APK al publicar «Para todos» (desactivados por defecto)
+
+- La nueva app comprueba en tiempo real `calamarCatalog/custom.appUpdates`. El modo «Solo para mí» limita el aviso y la actualización obligatoria **dentro de la app**, no hace privados la APK, el manifiesto ni su enlace de GitHub.
+- Las APK anteriores no pueden aplicar esta política ni recibir este aviso; necesitan primero una versión compatible. El móvil debe dar permiso y activar **Mi Cuenta → Activar avisos de actualizaciones**. Android puede retrasar avisos o impedirlos tras forzar la detención de la app.
+- Instalar las reglas y el servicio actualizado, comprobar con cuentas de prueba y autorizar explícitamente el envío masivo antes de activar las variables `ENABLE_APK_ROLLOUT_PUSH=1` y `APK_ROLLOUT_ACTIVATION=<identificador nuevo>` en un override del servicio. No usar canales públicos ni copiar credenciales al repositorio. Una activación nueva toma el estado actual como punto de partida y no avisa por publicaciones anteriores. Usar un identificador nuevo al reactivar tras una pausa; conservarlo en los reinicios normales para permitir reintentos.
+- El botón «Para todos» crea un identificador de publicación, no una nueva release. El servicio valida el manifiesto más reciente de GitHub, excluye cuentas bloqueadas y versiones ya actualizadas y envía al registro privado de cada dispositivo. No se envía un enlace de descarga; abrir la notificación usa el actualizador y la comprobación de integridad existentes. Se conserva la ID de último envío en el directorio de estado de systemd.

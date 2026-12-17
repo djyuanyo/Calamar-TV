@@ -405,3 +405,27 @@ test('only the verified Google admin manages the report phone', async () => {
   await assertFails(setDoc(ref, {...registration, token: ''}));
   await assertSucceeds(deleteDoc(ref));
 });
+
+test('APK registrations require verified owner consent, hide tokens, allow removal and reject blocked accounts', async () => {
+  const installation = '1c40a6b0-2a7f-4d33-98f2-4c12a058a7a3';
+  const registration = {uid: 'viewer', installation, token: 'test-device-token', versionCode: 299};
+  const phone = 'calamarUpdatePhones/viewer_' + installation;
+  const owner = env.authenticatedContext('viewer', claims({email: 'viewer@example.com'})).firestore();
+  const other = env.authenticatedContext('other', claims({email: 'other@example.com'})).firestore();
+  const unverified = env.authenticatedContext('viewer', claims({email: 'viewer@example.com', email_verified: false})).firestore();
+  const update = (db, extra = {}) => setDoc(doc(db, phone), {...registration, updatedAt: serverTimestamp(), ...extra});
+  await assertFails(update(other));
+  await assertFails(update(unverified));
+  await assertFails(update(owner, {extra: 'unexpected'}));
+  await assertSucceeds(update(owner));
+  await assertSucceeds(update(owner, {versionCode: 300}));
+  await assertFails(getDoc(doc(owner, phone)));
+  await assertFails(getDoc(doc(admin(), phone)));
+  await assertFails(getDocs(collection(other, 'calamarUpdatePhones')));
+  await assertFails(deleteDoc(doc(other, phone)));
+  await env.withSecurityRulesDisabled(async context => {
+    await setDoc(doc(context.firestore(), 'calamarUserAccess/viewer'), {blocked: true});
+  });
+  await assertFails(update(owner));
+  await assertSucceeds(deleteDoc(doc(owner, phone)));
+});

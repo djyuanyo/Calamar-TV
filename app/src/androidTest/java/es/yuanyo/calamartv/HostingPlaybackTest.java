@@ -31,6 +31,38 @@ import org.junit.runner.RunWith;
 @RunWith(AndroidJUnit4.class)
 @android.annotation.SuppressLint("UnsafeOptInUsageError")
 public class HostingPlaybackTest {
+  @Test public void catalogPickerHidesPlaybackRoutesAndKeepsBothConfiguredLinks() throws Exception {
+    String first = "https://example.invalid/first.m3u8";
+    String second = "https://example.invalid/second.m3u8";
+    String fallback = "https://example.invalid/internal-route.m3u8";
+    Intent intent = new Intent(ApplicationProvider.getApplicationContext(), NativePlayerActivity.class)
+        .putExtra("title", "Prueba de dos enlaces")
+        .putStringArrayListExtra("media_urls", new java.util.ArrayList<>(java.util.Arrays.asList(first, fallback, second)))
+        .putStringArrayListExtra("channel_streams", new java.util.ArrayList<>(java.util.Arrays.asList(first, fallback, second)))
+        .putStringArrayListExtra(AppSources.CONFIGURED_LINKS, new java.util.ArrayList<>(java.util.Arrays.asList(first, second, first)));
+    Field button = NativePlayerActivity.class.getDeclaredField("sourceButton");
+    Field dialog = NativePlayerActivity.class.getDeclaredField("sourceDialog");
+    Field selected = NativePlayerActivity.class.getDeclaredField("directUrl");
+    button.setAccessible(true);
+    dialog.setAccessible(true);
+    selected.setAccessible(true);
+    try (ActivityScenario<NativePlayerActivity> scenario = ActivityScenario.launch(intent)) {
+      scenario.onActivity(activity -> {
+        try {
+          assertTrue(((android.widget.Button) button.get(activity)).performClick());
+          android.app.AlertDialog picker = (android.app.AlertDialog) dialog.get(activity);
+          assertEquals("Two saved links, not three playback routes", 2, picker.getListView().getCount());
+        } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
+      });
+      onView(withText("Prueba de dos enlaces · Señal 2")).inRoot(isDialog()).perform(click());
+      scenario.onActivity(activity -> {
+        try {
+          assertEquals(second, selected.get(activity));
+        } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
+      });
+    }
+  }
+
   @Test public void importedIframeAndDirectSourceUseDifferentPlayers() throws Exception {
     String embed = "https://zicotv.gcorecdn.com/api/player/4";
     String direct = "https://example.invalid/live.m3u8";
