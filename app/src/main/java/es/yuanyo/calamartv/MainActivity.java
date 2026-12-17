@@ -2250,13 +2250,17 @@ public class MainActivity extends Activity {
     TreeSet<String> genres = new TreeSet<>(collator), platforms = new TreeSet<>(collator);
     TreeSet<Integer> years = new TreeSet<>(Collections.reverseOrder());
     for (Library.Item item : library.items(section)) { genres.addAll(item.genres); platforms.addAll(item.providers); if (item.year > 0) years.add(item.year); }
+    if (section.equals("movies") && !Library.christmasMovies(library.items(section)).isEmpty())
+      genres.add(Library.CHRISTMAS_TITLE);
     if (!genres.contains(genre)) genre = "";
     if (!platforms.contains(libPlatform)) libPlatform = "";
     if (!years.contains(libYear)) libYear = 0;
     List<Library.Item> named = new ArrayList<>();
     for (Library.Item item : library.items(section)) if (matches(item.title)) named.add(item);
+    if (Library.CHRISTMAS_TITLE.equals(genre)) named = Library.christmasMovies(named);
     List<Library.Item> items = Library.filter(named, genre, libYear, libPlatform, libOnly, libOrder, System.currentTimeMillis());
-    heading(name, items.size() == 1 ? "1 título" : items.size() + " títulos");
+    heading(Library.CHRISTMAS_TITLE.equals(genre) ? Library.CHRISTMAS_TITLE : name,
+        items.size() == 1 ? "1 título" : items.size() + " títulos");
     LinearLayout pickers = row();
     List<String> genreOptions = new ArrayList<>(genres);
     if (!genres.isEmpty()) addButton(pickers, dropdown(genrePickerId, "Categoría", genre, "Todas las categorías", genreOptions, genreOptions, v -> genre = v));
@@ -3360,11 +3364,22 @@ public class MainActivity extends Activity {
     platformButtons(section, Library.platforms(items, custom == null ? null : custom.optJSONArray("platforms")));
     for (Library.Row row : Library.browseRows(section, items, watched, userName(), System.currentTimeMillis())) {
       if (row.kind.equals("continue")) continueRow(section, row.title);
+      else if (row.kind.equals("christmas")) {
+        List<Object[]> entries = new ArrayList<>();
+        for (Library.Item item : row.items) entries.add(new Object[] {section, item});
+        collectionBanner(row.title, entries, () -> {
+          genre = Library.CHRISTMAS_TITLE;
+          render();
+          if (catalogScroll != null) catalogScroll.scrollTo(0, 0);
+          View picker = root.findViewById(genrePickerId);
+          if (television && picker != null) picker.requestFocus();
+        }, true);
+      }
       else if (row.kind.equals("horror")) {
         List<Object[]> entries = new ArrayList<>();
         for (Library.Item item : row.items) entries.add(new Object[] {section, item});
         // «Descubrir todo»: every horror title of this section, as when «Terror» is chosen in the categories.
-        horrorBanner(row.title, entries, () -> { genre = "Terror"; render(); });
+        collectionBanner(row.title, entries, () -> { genre = "Terror"; render(); }, false);
       }
       else if (row.kind.equals("top")) topRow(row.items, row.title);
       else posterRail(row.title, row.items, row.kind.equals("big") ? (wide() ? 230 : 170) : (wide() ? 140 : 108));
@@ -3714,15 +3729,15 @@ public class MainActivity extends Activity {
 
   /** The home page block of «Especial Halloween»: a dark banner with the horror titles and «Descubrir todo». */
   void halloweenRow() {
-    horrorBanner("Especial Halloween", Library.horror(library), () -> { mode = HALLOWEEN; query = ""; home(); });
+    collectionBanner("Especial Halloween", Library.horror(library), () -> { mode = HALLOWEEN; query = ""; home(); }, false);
   }
 
-  /** The dark horror banner (Especial Halloween, and the horror row of each section): titles and «Descubrir todo». */
-  void horrorBanner(String heading, List<Object[]> horror, final Runnable discover) {
-    if (horror.isEmpty()) return;
+  /** Seasonal preview with a button to reach the full collection. */
+  void collectionBanner(String heading, List<Object[]> entries, final Runnable discover, boolean christmas) {
+    if (entries.isEmpty()) return;
     FrameLayout banner = new FrameLayout(this);
     String backdrop = "";
-    for (Object[] pair : horror) if (!((Library.Item) pair[1]).backdrop.isEmpty()) { backdrop = ((Library.Item) pair[1]).backdrop; break; }
+    for (Object[] pair : entries) if (!((Library.Item) pair[1]).backdrop.isEmpty()) { backdrop = ((Library.Item) pair[1]).backdrop; break; }
     if (!backdrop.isEmpty()) {
       ImageView art = new ImageView(this);
       art.setScaleType(ImageView.ScaleType.CENTER_CROP);
@@ -3731,13 +3746,18 @@ public class MainActivity extends Activity {
       image(art, backdrop);
     }
     View shade = new View(this);
-    shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, new int[] {0x990b0d10, 0x330b0d10, 0xee0b0d10}));
+    shade.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM, christmas
+        ? new int[] {0xe50a2b23, 0x600a2b23, 0xf009201a}
+        : new int[] {0x990b0d10, 0x330b0d10, 0xee0b0d10}));
     banner.addView(shade, new FrameLayout.LayoutParams(-1, -1));
     LinearLayout box = new LinearLayout(this);
     box.setOrientation(LinearLayout.VERTICAL);
     box.setPadding(dp(16), dp(22), 0, dp(18));
-    box.addView(halloweenTitle(heading.toUpperCase(new Locale("es", "ES"))));
-    TextView kicker = label("COLECCIÓN DE TERROR", 12, 0xffe7dccb);
+    TextView collectionTitle = christmas ? label(heading, wide() ? 38 : 30, 0xffffe2a8)
+        : halloweenTitle(heading.toUpperCase(new Locale("es", "ES")));
+    collectionTitle.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+    box.addView(collectionTitle);
+    TextView kicker = label(christmas ? "ESPECIAL NAVIDEÑO" : "COLECCIÓN DE TERROR", 12, 0xffe7dccb);
     kicker.setLetterSpacing(0.2f);
     kicker.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
     kicker.setPadding(0, dp(4), 0, dp(10));
@@ -3747,10 +3767,12 @@ public class MainActivity extends Activity {
     LinearLayout r = row();
     r.setGravity(Gravity.TOP);
     int width = wide() ? 140 : 108;
-    for (int i = 0; i < Math.min(horror.size(), Library.ROW_LIMIT); i++) r.addView(poster((Library.Item) horror.get(i)[1], width, true));
+    for (int i = 0; i < Math.min(entries.size(), christmas ? 12 : Library.ROW_LIMIT); i++)
+      r.addView(poster((Library.Item) entries.get(i)[1], width, true));
     h.addView(r);
     box.addView(h);
-    Button all = Ui.pill(this, "Descubrir todo", Ui.Kind.ACCENT, false);
+    Button all = Ui.pill(this, christmas ? "Ver todas" : "Descubrir todo", Ui.Kind.ACCENT, false);
+    if (christmas) all.setContentDescription("Ver todas las películas de Navidad de cine");
     all.setOnClickListener(v -> discover.run());
     LinearLayout.LayoutParams ap = new LinearLayout.LayoutParams(-2, -2);
     ap.gravity = Gravity.CENTER_HORIZONTAL;
@@ -3760,7 +3782,7 @@ public class MainActivity extends Activity {
     LinearLayout.LayoutParams bp = new LinearLayout.LayoutParams(-1, -2);
     bp.setMargins(0, dp(22), 0, dp(6));
     banner.setClipToOutline(true);
-    banner.setBackground(Ui.shape(this, 0xff16090b, 14, 0, 0));
+    banner.setBackground(Ui.shape(this, christmas ? 0xff0a2b23 : 0xff16090b, 14, 0, 0));
     list.addView(banner, bp);
   }
 
