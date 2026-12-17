@@ -6,7 +6,7 @@ test('codes use exactly 32 easy letters and digits, as required in production', 
   const a = iptvPassword(), b = iptvPassword();
   assert.match(a, /^[a-hjkmnp-z2-9]{32}$/);
   assert.notEqual(a, b);
-  assert.equal(iptvLink(a), `https://calamarmenciano.com/i/?${a}`);
+  assert.equal(iptvLink(a), `https://calamarmenciano.es/i/?${a}`);
 });
 
 test('the chosen day is the last one the list works, in Spanish time', () => {

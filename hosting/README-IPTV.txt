@@ -81,6 +81,19 @@ Administración → «Lista IPTV»: pega el enlace de una imagen o pulsa «Subir
 Eventos En Directo, Películas, Series y Documentales, y «Guardar iconos». Se ven en el formato WisePlay; en la lista
 M3U solo en las apps que leen «group-logo». Las imágenes subidas van a GitHub como las del catálogo.
 
+GUÍA DE PROGRAMACIÓN (EPG) Y DOMINIO .ES
+- Las listas M3U incluyen las URL XMLTV configuradas y el identificador de guía de cada canal.
+  Los canales propios pueden usar Ripper España por defecto; los de TDT respetan la guía activada en Administración.
+  Esto no cambia las señales, los códigos ni la caducidad de las listas.
+- WisePlay conserva su formato y sus carpetas. Para la guía automática usa la opción de copia M3U
+  con un reproductor que lea x-tvg-url (si no la importa, configura las guías en el reproductor).
+  Xtream incluye el identificador EPG; esta versión no añade un servidor XMLTV en /xmltv.php.
+- Antes de activar la copia de enlaces .es en la web: guarda una copia de calamar-iptv.php y
+  calamar-iptv-xtream.php del hosting .es, instala ambos a la vez y conserva las claves y los archivos
+  privados existentes. Comprueba con una lista personal autorizada: enlace corto M3U (guía y señal),
+  WisePlay (carpetas y primera señal) y acceso Xtream (auth=1 y un canal). No regeneres contraseñas.
+  No sustituyas por estos archivos el sitio del dominio antiguo durante la comprobación.
+
 Importante:
 - No compartas el enlace: algunos canales llevan el usuario y la contraseña del proveedor IPTV, y quien
   tenga la lista ve sin cuenta, sin bloqueo ni límite. Si se filtra, cambia la clave.

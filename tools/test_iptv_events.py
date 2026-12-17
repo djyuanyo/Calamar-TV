@@ -17,7 +17,14 @@ $channels = iptvChannels($folders, $input['catalog'], $input['tdt'], $input['ori
 $events = iptvLiveEvents($input['catalog'], $channels, strtotime($input['now']), $input['originals']);
 iptvAddLiveFolder($folders, $events, $input['covers']);
 iptvLibrary($folders, function ($path) use ($input) { return $input['library'][$path] ?? null; });
-if (!empty($input['xtream'])) {
+if (!empty($input['guide'])) {
+    $out = [];
+    foreach (['calamarmenciano.es', 'www.calamarmenciano.es', 'calamarmenciano.com', 'other.invalid'] as $host) {
+        $_SERVER['HTTP_HOST'] = $host;
+        $out[] = iptvPublicRoot();
+    }
+    echo json_encode([iptvM3uHeader($folders), iptvM3u($folders), iptvXcRows(iptvXcCatalog($folders), 'live'), $out]);
+} elseif (!empty($input['xtream'])) {
     $catalog = iptvXcCatalog($folders);
     $series = iptvXcRows($catalog, 'series');
     $first = $series ? iptvXcSeriesInfo($catalog, $series[0]['series_id']) : null;
@@ -63,13 +70,38 @@ echo json_encode([$live, $movie, $unchanged, $pending, $wrong, iptvPresenceRows(
         self.assertEqual([row['target'] for row in active], ['c:live', 'l:movie'])
         self.assertEqual([row['target'] for row in expired], ['c:live'])
 
-    def render(self, catalog, tdt=None, covers=None, library=None, xtream=False, originals=None):
+    def render(self, catalog, tdt=None, covers=None, library=None, xtream=False, originals=None, guide=False):
         result = subprocess.run(['php', '-r', PHP], cwd=ROOT, check=True, capture_output=True, text=True,
                                 input=json.dumps({'catalog': catalog, 'tdt': tdt or {}, 'covers': covers or {},
                                                   'now': '2026-11-21T23:30:00Z', 'library': library or {},
-                                                  'xtream': xtream, 'originals': originals or {}}))
+                                                  'xtream': xtream, 'originals': originals or {}, 'guide': guide}))
         self.assertEqual(result.stderr, '')
         return json.loads(result.stdout)
+
+    def test_epg_ids_sources_and_legacy_links(self):
+        relay = 'https://broadcast.example/ch.m3u8'
+        custom = {'tdtEpgEnabled': True, 'tdtEpgUrl': 'https://www.tdtchannels.com/epg/TV.xml.gz', 'channels': [
+            {'id': 'akc', 'name': 'Acción', 'streams': [relay], 'epgId': 'Acción.por.M+.es'},
+            {'id': 'otro', 'name': 'Otro', 'streams': [relay], 'epgId': 'LaLiga.TV.es'},
+            {'id': 'bad', 'name': 'No importar', 'streams': [relay], 'epgId': 'id', 'epgUrl': 'https://router.local/guide.xml'},
+        ]}
+        tdt = {'channels': [{'id': 'tv1', 'name': 'La 1', 'streams': [relay], 'epgId': 'La1.TV'}]}
+        header, m3u, xc, roots = self.render(custom, tdt, guide=True)
+        self.assertIn('x-tvg-url="', header)
+        # One URL per attribute, even when two channels share it.
+        self.assertEqual(header.count('ripper-es.xml.gz'), 2)
+        self.assertEqual(header.count('www.tdtchannels.com/epg/TV.xml.gz'), 2)
+        self.assertNotIn('router.local', header)
+        rows = [line for line in m3u if line.startswith('#EXTINF')]
+        for tvg_id in ('Acción.por.M+.es', 'LaLiga.TV.es', 'La1.TV', 'bad'):
+            self.assertTrue(any(f'tvg-id="{tvg_id}"' in row for row in rows), tvg_id)
+        self.assertEqual(m3u[1::2], [relay] * 4)
+        self.assertEqual({row['epg_channel_id'] for row in xc}, {'Acción.por.M+.es', 'LaLiga.TV.es', 'La1.TV', 'bad'})
+        self.assertEqual(roots, ['https://calamarmenciano.es'] * 2 + ['https://calamarmenciano.com'] * 2)
+        custom['tdtEpgEnabled'] = False
+        header, m3u, *_ = self.render(custom, tdt, guide=True)
+        self.assertNotIn('TV.xml.gz', header)
+        self.assertTrue(any('tvg-id="tv1"' in line for line in m3u))
 
     def test_channels_sources_and_covers_in_both_formats(self):
         mplus = 'https://media.example/movistar.m3u8'

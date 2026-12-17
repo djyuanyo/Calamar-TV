@@ -4,8 +4,8 @@ import { prepareIptvRelays, saveIptvOriginals } from './iptv-vps.js';
 // Administración → Usuarios. The random id is the list's password; once its date passes it stops working.
 export const IPTV_ENDPOINT = 'https://calamarmenciano.com/calamar-iptv.php';
 // Short address (hosting/i/index.php): WisePlay's format, or M3U for other apps with «&m3u».
-export const IPTV_SHORT = 'https://calamarmenciano.com/i/?';
-export const IPTV_XTREAM_SERVER = 'https://calamarmenciano.com';
+export const IPTV_SHORT = 'https://calamarmenciano.es/i/?';
+export const IPTV_XTREAM_SERVER = 'https://calamarmenciano.es';
 // Lowercase letters and digits that cannot be mistaken for one another (no 0/o, 1/l/i), easy with a remote.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789';
 // The deployed Firestore rules require exactly 32 alphanumeric characters.
