@@ -121,6 +121,7 @@ try {
   await page.waitForFunction(()=>window.__published?.channels.length===1);
   assert.deepEqual(await page.evaluate(()=>window.__published.channels[0].streams),[direct,'https://bp.zicotv.cc/api/player/4']);
   await page.goto(base+'/#/canales');
+  await page.getByRole('button',{name:'Canales',exact:true}).click();
   await page.getByRole('button',{name:'Ver Prueba Zico',exact:true}).click();
   await waitForVideo();
   await page.getByLabel('Cambiar fuente').selectOption({label:'ZicoTV'});
@@ -225,6 +226,7 @@ try {
   }, pilotKey);
   await page.evaluate(() => sessionStorage.removeItem('catalog'));
   await page.goto(base+'/?pilot=fixture#/canales');
+  await page.getByRole('button',{name:'Canales',exact:true}).click();
   const pilotCard = page.getByRole('button',{name:'Ver Canal CDN de prueba',exact:true});
   await pilotCard.click();
   await waitForVideo();

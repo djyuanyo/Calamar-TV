@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { epgSource, epgId, xmltvTime, onAir, dayWindow } from '../web/epg.js';
+import { epgSource, epgId, xmltvTime, onAir, dayWindow, programmeOverlaps } from '../web/epg.js';
 import { validateCatalog } from '../web/shared-catalog.js';
 import { merge } from '../web/catalog.js';
 const source = 'https://guide.example.org/tv.xml.gz';
@@ -80,4 +80,13 @@ test('guide day filters include all of tomorrow and respect Madrid summer and wi
     const [start,end] = dayWindow(Date.parse(date));
     assert.equal((end-start)/3600000, hours);
   }
+});
+
+test('the guide omits channels without a real programme on the selected day', () => {
+  const [start,end] = dayWindow(Date.parse('2026-12-18T12:00Z'));
+  assert.equal(programmeOverlaps({ start:start-1000,stop:start+1000 },start,end), true);
+  assert.equal(programmeOverlaps({ start:end-1000,stop:end+1000 },start,end), true);
+  assert.equal(programmeOverlaps({ start:start-1000,stop:start },start,end), false);
+  assert.equal(programmeOverlaps({ start:end,stop:end+1000 },start,end), false);
+  assert.equal(programmeOverlaps({ start:start+500,stop:start+500 },start,end), false);
 });

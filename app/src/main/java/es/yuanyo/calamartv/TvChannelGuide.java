@@ -13,7 +13,7 @@ import java.util.Map;
 import okhttp3.HttpUrl;
 import org.json.JSONObject;
 
-/** Default remote numbers are based on the complete native TV catalog, not on the visible filter. */
+/** Remote numbers follow the complete native TV catalog in category order, independent of filters or EPG. */
 final class TvChannelGuide {
   static final class Entry {
     final Catalog.Channel channel;
@@ -51,9 +51,15 @@ final class TvChannelGuide {
     final List<Entry> entries;
     private final Map<String, Entry> byId;
     Snapshot(List<Catalog.Channel> channels, JSONObject custom) {
-      List<Catalog.Channel> sorted = new ArrayList<>(channels);
-      sorted.sort(Comparator.comparing((Catalog.Channel c) -> c.name, Catalog.channelNameOrder())
-          .thenComparing(c -> c.id));
+      List<Catalog.Channel> sorted = new ArrayList<>();
+      Comparator<Catalog.Channel> channelOrder = Comparator
+          .comparing((Catalog.Channel c) -> c.name, Catalog.channelNameOrder()).thenComparing(c -> c.id);
+      for (List<Catalog.Channel> bucket : Catalog.groups(channels, custom).values()) {
+        bucket.sort(channelOrder);
+        sorted.addAll(bucket);
+      }
+      // Stable sort: Generalistas first, Adultos last, all other categories preserve admin order.
+      sorted.sort(Comparator.comparingInt(TvChannelGuide::categoryPosition));
       Map<String, String> slugs = Catalog.slugs(channels);
       Map<String, Entry> indexed = new LinkedHashMap<>();
       for (Catalog.Channel channel : sorted) {
@@ -66,10 +72,22 @@ final class TvChannelGuide {
       byId = Collections.unmodifiableMap(indexed);
       entries = Collections.unmodifiableList(new ArrayList<>(indexed.values()));
     }
+    List<Entry> guideEntries() {
+      List<Entry> result = new ArrayList<>();
+      for (Entry entry : entries) if (entry.guide != null) result.add(entry);
+      return result;
+    }
     Entry find(String id) { return byId.get(id); }
     Entry find(int number) {
       return number > 0 && number <= entries.size() ? entries.get(number - 1) : null;
     }
+  }
+
+  private static int categoryPosition(Catalog.Channel channel) {
+    if (MobileLibrary.adultChannel(channel)) return 2;
+    if (SearchText.key(channel.category).matches("generalistas?")
+        || SearchText.key(channel.group).matches("generalistas?")) return 0;
+    return 1;
   }
 
   private static List<Catalog.Channel> lastCatalog;

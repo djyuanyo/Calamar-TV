@@ -57,6 +57,10 @@ final class TvGuideDialog {
         }
       };
   private final Set<HttpUrl> loading = new HashSet<>(), failed = new HashSet<>();
+  // Retain small availability indexes even if the full XMLTV feed is evicted from the LRU.
+  private final Map<HttpUrl, Set<String>> todayAvailable = new LinkedHashMap<>();
+  private final Map<HttpUrl, Set<String>> tomorrowAvailable = new LinkedHashMap<>();
+  private final List<TvChannelGuide.Entry> configured;
   private final List<TvChannelGuide.Entry> entries = new ArrayList<>();
   private final ListView list;
   private final HorizontalScrollView axisScroll;
@@ -81,8 +85,12 @@ final class TvGuideDialog {
       Consumer<Catalog.Channel> tune, Runnable onDismiss, HttpUrl seedUrl,
       Map<String, List<Epg.Programme>> seed) {
     this.host = host; this.catalog = catalog; this.tune = tune;
+    configured = catalog.guideEntries();
     hour.setTimeZone(TimeZone.getTimeZone("Europe/Madrid"));
-    if (seedUrl != null && seed != null && !seed.isEmpty()) guides.put(seedUrl, seed);
+    if (seedUrl != null && seed != null && !seed.isEmpty()) {
+      guides.put(seedUrl, seed);
+      rememberAvailability(seedUrl, seed);
+    }
     hourWidth = dp(180);
     logoWidth = dp(100);
     dialog = new Dialog(host, android.R.style.Theme_Material_NoActionBar);
@@ -209,12 +217,7 @@ final class TvGuideDialog {
     start = bounds[0]; end = bounds[1];
     if (resetTime) scrollX = dayOffset == 0 ? Math.max(0, pixels(now - start) - hourWidth / 2) : 0;
     selectButton(today, dayOffset == 0); selectButton(tomorrow, dayOffset == 1); selectButton(favorite, onlyFavorites);
-    entries.clear();
-    Set<String> ids = favoriteIds();
-    for (TvChannelGuide.Entry entry : catalog.entries)
-      if (!onlyFavorites || ids.contains(entry.channel.id)) entries.add(entry);
-    empty.setText(onlyFavorites ? "No tienes canales favoritos." : "No hay canales disponibles.");
-    empty.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
+    updateEntries(false);
     axis.removeAllViews();
     axis.setLayoutParams(new FrameLayout.LayoutParams(width(), -1));
     for (long time = start; time < end; time += HOUR / 2) {
@@ -229,6 +232,38 @@ final class TvGuideDialog {
     axisScroll.post(() -> { if (!closed) sync(null, scrollX); });
     scheduleLoad();
   }
+  private void rememberAvailability(HttpUrl url, Map<String, List<Epg.Programme>> guide) {
+    long now = System.currentTimeMillis();
+    long[] today = Epg.dayWindow(now, 0), tomorrow = Epg.dayWindow(now, 1);
+    Set<String> first = new HashSet<>(), second = new HashSet<>();
+    for (TvChannelGuide.Entry entry : configured) if (url.equals(entry.guide)) {
+      if (Epg.hasProgramme(guide, entry.channel.epgId, today[0], today[1])) first.add(entry.channel.id);
+      if (Epg.hasProgramme(guide, entry.channel.epgId, tomorrow[0], tomorrow[1])) second.add(entry.channel.id);
+    }
+    todayAvailable.put(url, first);
+    tomorrowAvailable.put(url, second);
+  }
+
+  private void updateEntries(boolean notify) {
+    Set<String> ids = favoriteIds();
+    Map<HttpUrl, Set<String>> available = dayOffset == 0 ? todayAvailable : tomorrowAvailable;
+    List<TvChannelGuide.Entry> next = new ArrayList<>();
+    for (TvChannelGuide.Entry entry : configured) {
+      if (onlyFavorites && !ids.contains(entry.channel.id)) continue;
+      Set<String> known = available.get(entry.guide);
+      if (failed.contains(entry.guide) || (known != null && !known.contains(entry.channel.id))) continue;
+      next.add(entry); // A configured but unchecked source may show a temporary loading row.
+    }
+    boolean changed = !entries.equals(next);
+    if (changed) {
+      entries.clear();
+      entries.addAll(next);
+      if (notify) adapter.notifyDataSetChanged();
+    }
+    empty.setText(onlyFavorites ? "No hay favoritos con programación para este día." : "No hay canales con programación para este día.");
+    empty.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
+  }
+
   private HorizontalScrollView scroll() {
     HorizontalScrollView lane = new HorizontalScrollView(host);
     lane.setHorizontalScrollBarEnabled(false);
@@ -343,9 +378,8 @@ final class TvGuideDialog {
         pos.leftMargin = pixels(from - start); pos.topMargin = dp(3); pos.bottomMargin = dp(3);
         track.addView(cell, pos); count++;
       }
-      if (count == 0) {
-        String message = guide == null && entry.guide != null && !failed.contains(entry.guide) ? "Cargando programación…" : "Sin programación disponible";
-        TextView info = line(message, 13, Ui.MUTED);
+      if (count == 0 && guide == null && !failed.contains(entry.guide)) {
+        TextView info = line("Cargando programación…", 13, Ui.MUTED);
         info.setGravity(Gravity.CENTER_VERTICAL);
         FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(220), -1);
         params.leftMargin = Math.max(0, Math.min(scrollX + dp(5), width() - dp(220)));
@@ -397,7 +431,9 @@ final class TvGuideDialog {
         handler.post(() -> {
           if (closed) return;
           loading.remove(url);
-          if (loaded == null) failed.add(url); else guides.put(url, loaded);
+          if (loaded == null) failed.add(url);
+          else { guides.put(url, loaded); rememberAvailability(url, loaded); }
+          updateEntries(true);
           for (int j = 0; j < list.getChildCount(); j++) {
             View view = list.getChildAt(j);
             if (view instanceof GuideRow) {

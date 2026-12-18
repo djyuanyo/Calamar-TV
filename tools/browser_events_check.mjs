@@ -135,12 +135,13 @@ try {
   await page.setViewportSize({ width: 390, height: 844 });
   // The hero title is the same in both layouts, so it alone cannot signal that
   // matchMedia's asynchronous rerender has replaced the desktop carousel.
-  const mobileTabs = page.getByRole('navigation', { name: 'Destacados', exact: true });
-  await mobileTabs.waitFor({ state: 'visible' });
+  const mobileLiveHeading = page.getByRole('heading', { name: 'En emisión', exact: true });
+  await mobileLiveHeading.waitFor({ state: 'visible' });
+  assert.equal(await page.locator('.mobile-home-tabs').count(), 0);
   await page.waitForFunction(() => document.querySelector('.highlight-slider h1')?.textContent === 'Local vs visitante');
   assert.equal(await page.locator('.slider-dots button').count(), 0, 'a highlighted TV channel is not a mobile carousel entry');
   await page.setViewportSize(fullCatalogViewport);
-  await mobileTabs.waitFor({ state: 'detached' });
+  await mobileLiveHeading.waitFor({ state: 'detached' });
   assert.equal(await page.locator('.slider-dots button').count(), 2, 'the full layout still includes both configured highlights');
   await Promise.all([page.waitForRequest('https://example.com/one.mp4'), page.locator('.event-card:not(.live-rail *)').click()]);
   await page.locator('#player:not([hidden])').waitFor();
@@ -305,11 +306,12 @@ try {
   await page.setViewportSize(fullCatalogViewport);
   assert.equal(await page.evaluate(() => window.__published.groupOrder), undefined);
   await page.goto(base + '/#/canales');
-  await page.locator('.tv-guide-logo').first().waitFor();
-  assert.deepEqual(await page.locator('main > .chips .chip').allTextContents(), ['Todos', 'Cine', 'Fútbol']);
+  await page.getByRole('button', { name:'Guía TV', exact:true }).waitFor();
+  assert.deepEqual(await page.getByRole('group', {name:'Categorías',exact:true}).locator('.chip').allTextContents(), ['Todos', 'Cine', 'Fútbol']);
+  assert.equal(await page.locator('.tv-guide-logo').count(), 0);
+  await page.getByRole('button', { name:'Canales', exact:true }).click();
   assert.ok(await page.getByRole('button', {name:'Ver Sports One',exact:true}).count());
-  assert.equal(await page.locator('.tv-guide-logo[style*="--c"]').count(), 0);
-  assert.equal(await page.locator('.tv-guide .card-viewers').count(), 0);
+  assert.equal(await page.locator('.tv-page-content .card', {hasText:'Sports One'}).evaluate(card => card.style.getPropertyValue('--c')), '#aa0000');
   // Add a Google share link to a fresh event; provider data is isolated from the live internet.
   let scoreFinished = false, scoreOffline = false;
   const matchFixture = () => ({ id: '401882870', date: '2026-11-30T12:00Z', competitions: [{ id: '401882870', status: { displayClock: "74'", type: { state: scoreFinished ? 'post' : 'in', name: scoreFinished ? 'STATUS_FULL_TIME' : 'STATUS_SECOND_HALF', completed: scoreFinished } }, competitors: [{ homeAway: 'home', score: '2', team: { displayName: 'Levante' } }, { homeAway: 'away', score: '1', team: { displayName: 'Athletic Club' } }] }] });
@@ -1241,7 +1243,7 @@ try {
   assert.equal(await livePage.locator('main .event-card').count(), 1);
   assert.match(await livePage.locator('main .event-card').innerText(), /Partido Uno/);
   await homeSearch.fill('');
-  await livePage.getByRole('navigation', { name: 'Destacados' }).getByRole('link', { name: 'En directo' }).click();
+  await livePage.getByRole('link', { name: 'Ver todos', exact: true }).click();
   await livePage.locator('.live-hero h1', { hasText: 'Eventos En Directo' }).waitFor();
   assert.equal(await livePage.locator('.league-grid .event-card').count(), 2);
   assert.equal(await livePage.locator('.league-grid .event-generic img.crest').count(), 2);

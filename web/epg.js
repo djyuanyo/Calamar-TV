@@ -57,6 +57,11 @@ export function parseProgrammes(text, now = Date.now(), Parser = globalThis.DOMP
   return programmes;
 }
 
+/** Real programme overlapping the chosen day, including broadcasts spanning midnight. */
+export function programmeOverlaps(programme, start, end) {
+  return programme.stop > programme.start && programme.start < end && programme.stop > start;
+}
+
 export function onAir(programmes, id, now = Date.now()) {
   const item = programmes?.get(id)?.find(p => p.start <= now && p.stop > now);
   if (!item) return null;

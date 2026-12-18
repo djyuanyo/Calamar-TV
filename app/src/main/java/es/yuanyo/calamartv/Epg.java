@@ -64,6 +64,14 @@ final class Epg {
     return match;
   }
 
+  /** True only when this channel has real XMLTV programmes overlapping the selected day. */
+  static boolean hasProgramme(Map<String, List<Programme>> guide, String id, long start, long end) {
+    List<Programme> programmes = guide == null ? null : guide.get(id);
+    if (programmes != null) for (Programme p : programmes)
+      if (p.end > p.start && p.start < end && p.end > start) return true;
+    return false;
+  }
+
   /** The live programme first, then future starts within the next 24 hours, in broadcast order. */
   static List<Programme> upcoming(Map<String, List<Programme>> guide, String id, long time) {
     List<Programme> listings = guide.get(id);

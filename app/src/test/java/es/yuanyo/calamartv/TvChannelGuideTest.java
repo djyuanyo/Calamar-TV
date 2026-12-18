@@ -38,6 +38,39 @@ public class TvChannelGuideTest {
     assertNull(first.find("web"));
   }
 
+  @Test public void numbersFollowCategoriesWithGeneralistsFirstAndAdultsLast() throws Exception {
+    JSONObject custom = new JSONObject().put("groupOrder", new JSONArray()
+        .put("Adultos").put("Deportes").put("Cine").put("Generalistas"));
+    List<Catalog.Channel> channels = new ArrayList<>();
+    String[][] input = {{"adult","A adulto","Adultos"}, {"sports12","Liga 12","Deportes"},
+        {"film","A cine","Cine"}, {"general","Z generalista","Generalistas"},
+        {"sports2","Liga 2","Deportes"}};
+    for (String[] row : input) {
+      JSONObject channel = new JSONObject().put("id",row[0]).put("name",row[1]).put("group",row[2])
+          .put("streams",new JSONArray().put("https://example.com/index.m3u8"));
+      if ("sports2".equals(row[0])) channel.put("epgUrl","https://guide.example.com/tv.xml").put("epgId","sports2");
+      channels.add(new Catalog.Channel(channel, true));
+    }
+    TvChannelGuide.Snapshot snapshot = new TvChannelGuide.Snapshot(channels, custom);
+    assertEquals("general", snapshot.find(1).channel.id);
+    assertEquals("sports2", snapshot.find(2).channel.id);
+    assertEquals("sports12", snapshot.find(3).channel.id);
+    assertEquals("film", snapshot.find(4).channel.id);
+    assertEquals("adult", snapshot.find(5).channel.id);
+    assertEquals(1, snapshot.guideEntries().size());
+    assertEquals(2, snapshot.guideEntries().get(0).number);
+    assertNotNull(snapshot.find("adult")); // No EPG does not change numeric tuning.
+  }
+
+  @Test public void onlyProgrammesOverlappingTheSelectedDayCount() {
+    Map<String,List<Epg.Programme>> guide = Collections.singletonMap("tv", Arrays.asList(
+        new Epg.Programme("Before", 0, 100), new Epg.Programme("Today", 100, 200)));
+    assertTrue(Epg.hasProgramme(guide,"tv",150,250));
+    assertFalse(Epg.hasProgramme(guide,"tv",200,300));
+    assertFalse(Epg.hasProgramme(guide,"missing",100,200));
+    assertFalse(Epg.hasProgramme(null,"tv",100,200));
+  }
+
   @Test public void guideStartsWithLiveAndKeepsOnlyTheNext24Hours() {
     long hour = 3600_000L, now = 15 * hour;
     Epg.Programme passed = new Epg.Programme("Before", now - 2*hour, now);

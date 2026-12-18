@@ -1,4 +1,4 @@
-import { dayWindow, loadGuide } from './epg.js';
+import { dayWindow, loadGuide, epgSource, epgId, programmeOverlaps } from './epg.js';
 
 const HOUR = 3600000, PX = 156;
 const clock = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
@@ -13,14 +13,17 @@ export function tvGuide(el, channels, { open, isFavorite, toggleFavorite, logo }
   const toolbar = el('div', { class: 'chips tv-guide-filters', role: 'group', 'aria-label': 'Filtros de la guía' }, today, tomorrow, fav);
   const notice = el('p', { class: 'tv-guide-hint', role: 'status' }, 'Mantén pulsado el logo para marcar un favorito.');
   const scroller = el('div', { class: 'tv-guide-scroll', tabindex: '0', role: 'region', 'aria-label': 'Parrilla de programación por horas' });
-  panel.append(toolbar, notice, scroller);
+  const empty = el('p', { class: 'status', role: 'status', hidden: true });
+  panel.append(toolbar, notice, empty, scroller);
 
   function draw() {
     observer?.disconnect();
     const version = ++generation, now = Date.now(), [start, end] = dayWindow(now, offset);
     displayedStart = start;
     const width = (end - start) / HOUR * PX;
-    const lineup = channels.filter(channel => !favorites || isFavorite(channel.id));
+    // Only playable channels with an actual, valid EPG association enter the guide.
+    const lineup = channels.filter(channel => epgSource(channel.epgUrl) && epgId(channel.epgId)
+      && (!favorites || isFavorite(channel.id)));
     today.setAttribute('aria-pressed', String(offset === 0));
     tomorrow.setAttribute('aria-pressed', String(offset === 1));
     fav.setAttribute('aria-pressed', String(favorites));
@@ -31,21 +34,37 @@ export function tvGuide(el, channels, { open, isFavorite, toggleFavorite, logo }
     const header = el('div', { class: 'tv-guide-row tv-guide-header' },
       el('div', { class: 'tv-guide-logo-cell tv-guide-corner', 'aria-hidden': 'true' }), axis);
     const grid = el('div', { class: 'tv-guide-grid' }, header);
+    const rowsByFeed = new Map();
+    empty.textContent = favorites ? 'No hay favoritos con programación para este día.' : 'No hay canales con programación para este día.';
+    const checkEmpty = () => {
+      const hasRows = !!grid.querySelector('.tv-guide-logo');
+      empty.hidden = hasRows;
+      scroller.hidden = !hasRows;
+    };
+    const removeEmptyRows = (url, guide) => {
+      for (const { row, channel } of rowsByFeed.get(url) || []) {
+        if (!row.isConnected) continue;
+        if (!(guide?.get(channel.epgId) || []).some(p => programmeOverlaps(p, start, end))) {
+          observer?.unobserve(row);
+          row.remove();
+        }
+      }
+      checkEmpty();
+    };
     const markNow = lane => {
       if (!offset && now >= start && now < end) lane.append(el('span', { class: 'tv-guide-now', 'aria-hidden': 'true', style: `left:${(now - start) / HOUR * PX}px` }));
     };
     markNow(axis);
     const load = async (channel, lane) => {
       if (version !== generation || !lane.isConnected) return;
-      let programmes = [];
-      if (channel.epgUrl && channel.epgId) {
-        try { programmes = (await loadGuide(channel.epgUrl)).get(channel.epgId) || []; }
-        catch { /* No feed is better than a fabricated schedule. */ }
-      }
+      let guide;
+      try { guide = await loadGuide(channel.epgUrl); }
+      catch { /* No feed is better than a fabricated schedule. */ }
       if (version !== generation || !lane.isConnected) return;
-      const items = programmes.filter(p => p.start < end && p.stop > start).sort((a,b) => a.start-b.start);
+      removeEmptyRows(channel.epgUrl, guide);
+      if (!lane.isConnected) return;
+      const items = (guide?.get(channel.epgId) || []).filter(p => programmeOverlaps(p, start, end)).sort((a,b) => a.start-b.start);
       lane.replaceChildren();
-      if (!items.length) lane.append(el('span', { class: 'tv-guide-empty' }, 'Sin programación disponible'));
       for (const p of items) {
         const left = (Math.max(start, p.start) - start) / HOUR * PX;
         const w = (Math.min(end, p.stop) - Math.max(start, p.start)) / HOUR * PX;
@@ -97,14 +116,16 @@ export function tvGuide(el, channels, { open, isFavorite, toggleFavorite, logo }
       });
       logoButton.addEventListener('click', () => { if (!held) open(channel); held = false; });
       const lane = el('div', { class: 'tv-guide-lane', style: `width:${width}px` },
-        el('span', { class: 'tv-guide-empty' }, channel.epgId && channel.epgUrl ? 'Cargando programación…' : 'Sin programación disponible'));
+        el('span', { class: 'tv-guide-empty' }, 'Cargando programación…'));
       const row = el('div', { class: 'tv-guide-row' }, logoButton, lane);
       row.loadProgramme = () => load(channel, lane);
+      if (!rowsByFeed.has(channel.epgUrl)) rowsByFeed.set(channel.epgUrl, []);
+      rowsByFeed.get(channel.epgUrl).push({ row, channel });
       grid.append(row);
       if (observer) observer.observe(row);
       else requestAnimationFrame(row.loadProgramme);
     }
-    if (!lineup.length) grid.append(el('p', { class: 'status' }, favorites ? 'No tienes canales favoritos en esta categoría.' : 'No hay canales disponibles.'));
+    checkEmpty();
     scroller.replaceChildren(grid);
     scroller.scrollTop = 0;
     requestAnimationFrame(() => { if (version === generation) scroller.scrollLeft = offset ? 0 : Math.max(0, (now - start) / HOUR * PX - PX / 2); });

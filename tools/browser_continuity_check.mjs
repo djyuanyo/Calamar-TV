@@ -60,6 +60,7 @@ try{
     });
     const onError=e=>errors.push(e.message);page.on('pageerror',onError);
     await page.goto(base+'/?mode='+hosted+'#/canales');
+    await page.getByRole('button',{name:'Canales',exact:true}).click();
     await page.getByRole('button',{name:'Ver Continuidad',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#video')?.currentTime>.3,null,{timeout:20000});
     const before=await page.locator('#video').evaluate(v=>v.currentTime);

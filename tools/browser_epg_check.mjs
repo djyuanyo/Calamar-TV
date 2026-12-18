@@ -17,6 +17,7 @@ const fixture = { channels: [{ id: 'custom', name: 'Canal propio', group: 'Gener
 const tdt = { channels: [
   { id: 'la1', name: 'La 1', group: 'Generalistas', streams: ['https://video.example.org/la1.m3u8'], epgId: 'La1.TV' },
   { id: 'local', name: 'Local sin EPG', group: 'Generalistas', streams: ['https://video.example.org/local.m3u8'] },
+  { id: 'missing', name: 'EPG sin programas', group: 'Generalistas', streams: ['https://video.example.org/missing.m3u8'], epgId: 'missing.tv' },
 ] };
 const xml = '<tv><channel id="La1.TV"/><programme channel="La1.TV" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Telediario</title></programme><programme channel="custom.tv" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Cine nocturno</title><sub-title>Temporada 1</sub-title></programme><programme channel="La1.TV" start="20261217220000 +0100" stop="20261217230000 +0100"><title>Noticias mañana</title></programme></tv>';
 const firebase = fakeFirebase(fixture);
@@ -63,7 +64,19 @@ try {
   await page.getByText('Cine nocturno').waitFor();
   await page.getByText('Temporada 1').waitFor();
   assert.equal(await page.locator('.tv-guide-logo .name').count(), 0);
-  assert.equal(await page.locator('.tv-guide-logo').count(), 4);
+  assert.equal(await page.locator('.tv-guide-logo').count(), 2);
+  assert.equal(await page.getByRole('button', {name:'Ver Local sin EPG',exact:true}).count(), 0);
+  assert.equal(await page.getByRole('button', {name:'Ver EPG sin programas',exact:true}).count(), 0);
+  await page.getByRole('button', {name:'Mañana', exact:true}).click();
+  await page.getByText('Noticias mañana', {exact:true}).waitFor({state:'attached'});
+  assert.equal(await page.locator('.tv-guide-logo').count(), 1);
+  await page.getByRole('button', {name:'Hoy', exact:true}).click();
+  await page.getByText('Telediario',{exact:true}).waitFor();
+  await page.getByRole('button', { name:'Canales', exact:true }).click();
+  assert.equal(await page.getByRole('button', {name:'Ver Local sin EPG',exact:true}).count(), 1);
+  assert.equal(await page.getByRole('button', {name:'Ver EPG sin programas',exact:true}).count(), 1);
+  await page.getByRole('button', { name:'Guía TV', exact:true }).click();
+  await page.getByText('Telediario',{exact:true}).waitFor();
   await la1.click({button:'right'});
   assert.equal(await la1.getAttribute('aria-pressed'), 'true');
   await page.getByRole('button', {name:'Favoritos', exact:true}).click();

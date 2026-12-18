@@ -726,6 +726,7 @@ function updateProgrammeCards() {
 setInterval(updateProgrammeCards, 30000);
 document.addEventListener('visibilitychange', updateProgrammeCards);
 
+let tvViewMode = "guide";
 function channelsPage(selected) {
   programmeObserver?.disconnect();
   programmeNodes.clear();
@@ -742,8 +743,32 @@ function channelsPage(selected) {
     if (selected && selected !== group) continue;
     for (const channel of channels) if (!seen.has(channel.id) && mobileTvPlayable(channel)) { seen.add(channel.id); lineup.push(channel); }
   }
-  return [el('h1', { class: 'mobile-page-title' }, 'TV en directo'), chips,
-    tvGuide(el, lineup, { open, isFavorite, toggleFavorite: toggleFavoriteChannel, logo })];
+  const content = el('div', { class: 'tv-page-content' });
+  const guideButton = el('button', { type: 'button', class: 'chip', onclick: () => selectView('guide') }, 'Guía TV');
+  const listButton = el('button', { type: 'button', class: 'chip', onclick: () => selectView('list') }, 'Canales');
+  const modes = el('div', { class: 'chips tv-view-modes', role: 'group', 'aria-label': 'Vista de TV' }, guideButton, listButton);
+  function selectView(mode) {
+    tvViewMode = mode;
+    guideButton.setAttribute('aria-pressed', String(mode === 'guide'));
+    listButton.setAttribute('aria-pressed', String(mode === 'list'));
+    programmeObserver?.disconnect();
+    programmeNodes.clear();
+    if (mode === 'guide') {
+      content.replaceChildren(tvGuide(el, lineup, { open, isFavorite, toggleFavorite: toggleFavoriteChannel, logo }));
+    } else {
+      const tiles = lineup.map(channel => {
+        const tile = channelWithGuide(channel, { compact: mobileLayout.matches });
+        tile.setAttribute('aria-label', `Ver ${channel.name}`);
+        if (mobileLayout.matches) tile.querySelector('.card-viewers')?.remove();
+        return tile;
+      });
+      content.replaceChildren(tiles.length
+        ? el('div', { class: mobileLayout.matches ? 'mobile-channel-list' : 'grid' }, tiles)
+        : el('p', { class: 'status' }, 'No hay canales disponibles.'));
+    }
+  }
+  selectView(tvViewMode);
+  return [el('h1', { class: 'mobile-page-title' }, 'TV en directo'), chips, modes, content];
 }
 
 // ---- Multi-screen ------------------------------------------------------------------------------
