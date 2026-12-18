@@ -6,7 +6,7 @@ final class UpdateNoticePolicy {
 
   static boolean offer(long firstInstallTime, long lastUpdateTime, int version,
                        int shownVersion, boolean optedIn) {
-    return firstInstallTime > 0 && lastUpdateTime > firstInstallTime && shownVersion < version && !optedIn;
+    return firstInstallTime > 0 && lastUpdateTime >= firstInstallTime && shownVersion < version && !optedIn;
   }
 
   static PermissionAction permissionAction(boolean available, boolean needsRuntimePermission,

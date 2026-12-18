@@ -5,9 +5,9 @@ import static es.yuanyo.calamartv.UpdateNoticePolicy.PermissionAction.*;
 import org.junit.Test;
 
 public final class UpdateNoticePolicyTest {
-  @Test public void showsOnceAfterAnUpgradeButNeverOnFreshInstallOrForAnOptedInDevice() {
+  @Test public void showsOnceOnFreshInstallOrUpgradeUnlessOptedIn() {
     assertTrue(UpdateNoticePolicy.offer(200, 300, 204, 0, false));
-    assertFalse(UpdateNoticePolicy.offer(200, 200, 204, 0, false));
+    assertTrue(UpdateNoticePolicy.offer(200, 200, 204, 0, false));
     assertFalse(UpdateNoticePolicy.offer(0, 0, 204, 0, false));
     assertFalse(UpdateNoticePolicy.offer(200, 300, 204, 204, false));
     assertFalse(UpdateNoticePolicy.offer(200, 300, 204, 0, true));

@@ -13,6 +13,16 @@ export function startupCursor(saved, activation, current) {
   return saved?.activation === activation ? saved : {activation, id: current};
 }
 
+// Upgrade the older marker-only cursor without re-announcing an already published APK.
+export function releaseCursor(saved, activation, id, code) {
+  if (saved?.activation !== activation) return {activation, id, code};
+  if (Number.isInteger(saved.code)) return saved;
+  return {...saved, code};
+}
+export function isNewRelease(cursor, id, code) {
+  return !!id && (cursor.id !== id || code > cursor.code);
+}
+
 export function eligiblePhone(phone, versionCode) {
   return typeof phone.uid === 'string' && phone.uid.length > 0 && !phone.uid.includes('/')
     && idPattern.test(phone.installation ?? '') && typeof phone.token === 'string' && phone.token.length > 0
@@ -60,7 +70,7 @@ export async function deliverRollout(db, catalog, messaging, id, release) {
       const byUid = new Map(Array.from(new Set(targets.map(phone => phone.uid)), uid =>
         [uid, db.doc('calamarUserAccess/' + uid)]));
       const access = await db.getAll(...byUid.values());
-      const blocked = new Set(access.filter(doc => doc.get('blocked') === true).map(doc => doc.id));
+      const blocked = new Set(access.filter(doc => doc.get('blocked') === true || doc.get('deleted') === true).map(doc => doc.id));
       const messages = targets.filter(phone => !blocked.has(phone.uid)).map(phone => message(phone, id, release));
       if (messages.length) {
         const batch = await messaging.sendEach(messages);

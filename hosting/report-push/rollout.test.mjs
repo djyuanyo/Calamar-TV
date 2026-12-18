@@ -60,3 +60,13 @@ test('a new activation never sends an already present marker, restarts preserve 
   assert.equal(startupCursor(saved, 'first', marker), saved);
   assert.deepEqual(startupCursor(saved, 'second', marker), {activation: 'second', id: marker});
 });
+
+test('a later signed release triggers a notice even when the public marker stays unchanged', async () => {
+  const {releaseCursor, isNewRelease} = await import('./rollout.mjs');
+  const baseline = releaseCursor(null, 'first', id, 299);
+  assert.equal(isNewRelease(baseline, id, 299), false);
+  assert.equal(isNewRelease(baseline, id, 300), true);
+  assert.equal(isNewRelease(baseline, null, 300), false);
+  assert.equal(releaseCursor(baseline, 'first', id, 300), baseline);
+  assert.equal(isNewRelease(releaseCursor({activation:'first', id}, 'first', id, 299), id, 299), false);
+});

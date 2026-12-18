@@ -23,3 +23,25 @@ Pruebas del servicio: `npm test` en esta carpeta. Pruebas de permisos: `npm test
 - Las APK anteriores no pueden aplicar esta política ni recibir este aviso; necesitan primero una versión compatible. El móvil debe dar permiso y activar **Mi Cuenta → Activar avisos de actualizaciones**. Android puede retrasar avisos o impedirlos tras forzar la detención de la app.
 - Instalar las reglas y el servicio actualizado, comprobar con cuentas de prueba y autorizar explícitamente el envío masivo antes de activar las variables `ENABLE_APK_ROLLOUT_PUSH=1` y `APK_ROLLOUT_ACTIVATION=<identificador nuevo>` en un override del servicio. No usar canales públicos ni copiar credenciales al repositorio. Una activación nueva toma el estado actual como punto de partida y no avisa por publicaciones anteriores. Usar un identificador nuevo al reactivar tras una pausa; conservarlo en los reinicios normales para permitir reintentos.
 - El botón «Para todos» crea un identificador de publicación, no una nueva release. El servicio valida el manifiesto más reciente de GitHub, excluye cuentas bloqueadas y versiones ya actualizadas y envía al registro privado de cada dispositivo. No se envía un enlace de descarga; abrir la notificación usa el actualizador y la comprobación de integridad existentes. Se conserva la ID de último envío en el directorio de estado de systemd.
+
+
+## Notificaciones personalizadas (APK 2.21.56 o posterior)
+
+- La APK crea tres canales de Android: actualizaciones, capítulos y películas recomendadas. En Android 13 o posterior el usuario debe conceder el permiso; en Android 12 o anterior los avisos se gestionan en el apartado **Notificaciones** de los ajustes de la aplicación. La primera visita al inicio y Mi Cuenta ofrecen la activación explícita. Los registros antiguos no se suscriben a recomendaciones sin una nueva aceptación.
+- Publica primero únicamente la ampliación del bloque existente `calamarUpdatePhones` de `firebase/firestore.rules`: permite el campo booleano opcional `catalogNotices` sin cambiar el propietario ni dar acceso de lectura a los tokens.
+- Actualiza el servicio existente mediante `sudo bash hosting/report-push/install.sh` (con la credencial privada que ya esté instalada en IONOS, nunca en GitHub).
+- Tras verificar las reglas y probar con una cuenta de prueba, habilita el envío en un override del servicio con `sudo systemctl edit calamar-report-push`:
+
+  ```ini
+  [Service]
+  Environment=ENABLE_APK_ROLLOUT_PUSH=1
+  Environment=APK_ROLLOUT_ACTIVATION=apk-release-public
+  Environment=ENABLE_CATALOG_PUSH=1
+  Environment=CATALOG_PUSH_ACTIVATION=catalog-v1
+  ```
+
+  Si ya existía una activación de APK, conserva su valor actual. Guarda los cambios, recarga systemd y reinicia el servicio. Una activación nueva crea una línea base silenciosa y no reenvía el catálogo anterior. Conserva el identificador de activación en los reinicios normales.
+- Las nuevas releases firmadas se comprueban cada cinco minutos y se notifican cuando hay una publicación «Para todos» vigente, sin necesidad de alternar el botón en cada versión. «Solo para mí» no envía avisos masivos.
+- Las publicaciones del catálogo se siguen desde su índice. Un episodio nuevo con vídeo disponible genera un aviso si cualquier perfil de esa cuenta lo sigue en Mi lista o le dio Me gusta. Los episodios añadidos en lote se agrupan por serie. Una película nueva obtiene la misma puntuación de géneros que Recomendado para ti (visto +1, Me gusta +2, No me gusta -2); se manda como máximo la mejor recomendación nueva por cuenta en cada publicación.
+- No se envían avisos por corregir URL, cambiar proveedor, editar títulos o importar temporadas antiguas ya registradas. El estado se guarda en el directorio privado de systemd. Los mensajes se dirigen solo al registro propio de cada móvil, se excluyen cuentas bloqueadas/eliminadas y se verifican de nuevo en el móvil. Los datos no se envían a temas públicos.
+- Prueba real: activar avisos en móvil y bloquear su pantalla; publicar un capítulo de una serie marcada, una película de género favorito y una no relacionada; verificar que llegan los dos primeros avisos, que abren su ficha y no se repiten al editar sus enlaces. Retirar el consentimiento desde Mi Cuenta y comprobar que el móvil deja de mostrar novedades. Verifica también un móvil con permiso denegado y otro con Android 12.

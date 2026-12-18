@@ -105,6 +105,9 @@ public final class ReportMessagingService extends FirebaseMessagingService {
   @Override public void onMessageReceived(RemoteMessage message) {
     Map<String, String> data = message.getData();
     if ("apk-release".equals(data.get("type"))) { UpdateNotices.receive(this, data); return; }
+    if ("catalog-episode".equals(data.get("type")) || "catalog-movie".equals(data.get("type"))) {
+      CatalogNotices.receive(this, data); return;
+    }
     String report = data.get("reportId");
     if (report == null || !report.matches("[a-zA-Z0-9]{20}")
         || !installation(this).equals(data.get("installation"))

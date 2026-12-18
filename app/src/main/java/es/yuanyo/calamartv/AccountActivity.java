@@ -43,7 +43,7 @@ public class AccountActivity extends Activity {
   private String editing; // null, "new" or the id of the profile being edited
   private final Profiles.Listener redraw = () -> runOnUiThread(this::draw);
   static final String OFFER_UPDATE_NOTICES = "offer_update_notices";
-  private boolean enablingUpdateNotices;
+  private boolean enablingUpdateNotices, returningFromNoticeSettings;
   static final String REQUIRED = "required_sign_in";
   static final String TV_SHORTCUTS = "tv_account_shortcuts", TV_ACTION = "tv_account_action";
   static final String TV_FAVORITES = "favorites", TV_REFRESH = "refresh_catalog", TV_UPDATES = "check_updates";
@@ -64,7 +64,7 @@ public class AccountActivity extends Activity {
     draw();
     if (getIntent().getBooleanExtra(OFFER_UPDATE_NOTICES, false)) {
       getIntent().removeExtra(OFFER_UPDATE_NOTICES);
-      if (!UpdateNotices.enabled(this) && Profiles.user(this) != null)
+      if (!UpdateNotices.ready(this) && Profiles.user(this) != null)
         getWindow().getDecorView().post(() -> startUpdateNotices());
     }
   }
@@ -195,27 +195,49 @@ public class AccountActivity extends Activity {
     if (!getPackageManager().hasSystemFeature("android.software.leanback")
         && (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_TYPE_MASK)
             != android.content.res.Configuration.UI_MODE_TYPE_TELEVISION)
-      menuItem(R.drawable.ic_profile_bell, UpdateNotices.enabled(this) ? "Desactivar avisos de actualizaciones"
-          : "Activar avisos de actualizaciones", this::toggleUpdateNotices);
+      {
+        menuItem(R.drawable.ic_profile_bell, UpdateNotices.ready(this) ? "Desactivar notificaciones"
+            : "Activar notificaciones", this::toggleUpdateNotices);
+        if (UpdateNotices.enabled(this) && !UpdateNotices.ready(this))
+          menuItem(R.drawable.ic_profile_bell, "Desactivar todos los avisos", this::disableNotices);
+      }
     menuItem(R.drawable.ic_profile_pencil, "Administrar perfiles", () -> { editing = "all"; draw(); });
     menuItem(R.drawable.ic_profile_account, "Datos de la cuenta", () -> { editing = "cuenta"; draw(); });
     menuItem(R.drawable.ic_profile_help, "Ayuda", () -> { editing = "ayuda"; draw(); });
     if (SharedCatalog.administrator(Profiles.user(this))) {
       menuItem(R.drawable.ic_profile_admin, "Administración", () -> startActivity(new Intent(this, AdminActivity.class)));
     }
-    menuItem(R.drawable.ic_profile_out, "Cerrar sesión", () -> SharedCatalog.auth(this).signOut());
+    menuItem(R.drawable.ic_profile_out, "Cerrar sesión", this::signOutWithNotices);
     body.addView(status);
     profiles.requestFocus();
   }
 
   private void toggleUpdateNotices() {
-    if (UpdateNotices.enabled(this)) {
-      UpdateNotices.disable(this).addOnCompleteListener(this, task -> {
-        draw(); say("Este móvil ya no mostrará avisos de actualizaciones.");
-      });
-      return;
+    if (UpdateNotices.ready(this)) { disableNotices(); return; }
+    new AlertDialog.Builder(this).setTitle("Activar notificaciones")
+        .setMessage("Recibe avisos de nuevas versiones, capítulos de tus series guardadas o que te gustan y películas recomendadas según tus gustos.")
+        .setNegativeButton("Ahora no", null)
+        .setPositiveButton("Activar", (dialog, button) -> startUpdateNotices()).show();
+  }
+
+  private void signOutWithNotices() {
+    if (!UpdateNotices.enabled(this)) { SharedCatalog.auth(this).signOut(); return; }
+    com.google.android.gms.tasks.Tasks.withTimeout(UpdateNotices.disable(this), 3, java.util.concurrent.TimeUnit.SECONDS)
+        .addOnCompleteListener(task -> SharedCatalog.auth(this).signOut());
+  }
+
+  private void disableNotices() {
+    UpdateNotices.disable(this).addOnCompleteListener(this, task -> {
+      draw(); say("Este móvil ya no mostrará notificaciones de novedades.");
+    });
+  }
+
+  @Override protected void onResume() {
+    super.onResume();
+    if (returningFromNoticeSettings) {
+      returningFromNoticeSettings = false;
+      if (UpdateNotices.permission(this)) startUpdateNotices();
     }
-    startUpdateNotices();
   }
 
   private void startUpdateNotices() {
@@ -237,7 +259,7 @@ public class AccountActivity extends Activity {
 
   private void showNotificationSettings() {
     new AlertDialog.Builder(this).setTitle("Permiso de notificaciones")
-        .setMessage("Android tiene desactivados los avisos de Calamar TV. Permítelos en Ajustes y luego vuelve a pulsar «Activar avisos».")
+        .setMessage("Android tiene desactivados los avisos de Calamar TV. Permítelos en Ajustes y vuelve a Calamar TV.")
         .setNegativeButton("Ahora no", null)
         .setPositiveButton("Abrir Ajustes", (dialog, button) -> {
           Intent settings = android.os.Build.VERSION.SDK_INT >= 26
@@ -245,7 +267,7 @@ public class AccountActivity extends Activity {
                   .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, getPackageName())
               : new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
                   android.net.Uri.parse("package:" + getPackageName()));
-          try { startActivity(settings); }
+          try { returningFromNoticeSettings = true; startActivity(settings); }
           catch (android.content.ActivityNotFoundException unavailable) {
             say("Abre Ajustes → Aplicaciones → Calamar TV → Notificaciones.");
           }
@@ -269,8 +291,8 @@ public class AccountActivity extends Activity {
       enablingUpdateNotices = false;
       if (isFinishing() || isDestroyed()) return;
       draw();
-      if (task.isSuccessful() && UpdateNotices.enabled(this)) {
-        say("Avisos de actualizaciones activados en este móvil.");
+      if (task.isSuccessful() && UpdateNotices.ready(this)) {
+        say("Notificaciones activadas: actualizaciones, nuevos capítulos y recomendaciones.");
         return;
       }
       Exception error = task.getException();
@@ -507,7 +529,7 @@ public class AccountActivity extends Activity {
     }
     body.addView(grid);
     if (!choosing) button("Listo", Ui.Kind.ACCENT, () -> { editing = null; draw(); });
-    else button("Cerrar sesión", Ui.Kind.SURFACE, () -> SharedCatalog.auth(this).signOut());
+    else button("Cerrar sesión", Ui.Kind.SURFACE, this::signOutWithNotices);
     body.addView(status);
   }
 

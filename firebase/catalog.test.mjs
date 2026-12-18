@@ -419,6 +419,10 @@ test('APK registrations require verified owner consent, hide tokens, allow remov
   await assertFails(update(owner, {extra: 'unexpected'}));
   await assertSucceeds(update(owner));
   await assertSucceeds(update(owner, {versionCode: 300}));
+  await assertSucceeds(update(owner, {catalogNotices: true}));
+  await assertSucceeds(update(owner, {catalogNotices: false}));
+  await assertFails(update(owner, {catalogNotices: 'yes'}));
+  await assertFails(update(other, {catalogNotices: true}));
   await assertFails(getDoc(doc(owner, phone)));
   await assertFails(getDoc(doc(admin(), phone)));
   await assertFails(getDocs(collection(other, 'calamarUpdatePhones')));

@@ -584,14 +584,14 @@ public class MainActivity extends Activity {
 
   private void addUpdateNoticeOffer() {
     if (television || !"Inicio".equals(mode) || pendingAppLink != null || Profiles.user(this) == null
-        || UpdateNotices.enabled(this) || dismissedUpdateNoticeOffer) return;
+        || UpdateNotices.ready(this) || dismissedUpdateNoticeOffer) return;
     if (!presentingUpdateNoticeOffer && !UpdateNotices.takeUpgradeOffer(this)) return;
     presentingUpdateNoticeOffer = true;
     LinearLayout offer = new LinearLayout(this);
     offer.setOrientation(LinearLayout.VERTICAL);
     offer.setPadding(dp(12), dp(6), dp(12), dp(4));
     offer.setBackground(Ui.shape(this, Ui.SURFACE, 12, 0, 0));
-    offer.addView(label("¿Quieres recibir avisos de nuevas versiones?", 15, FG));
+    offer.addView(label("¿Quieres recibir avisos de actualizaciones, nuevos capítulos y películas recomendadas?", 15, FG));
     LinearLayout actions = row();
     LinearLayout.LayoutParams size = new LinearLayout.LayoutParams(-1, -2);
     size.setMargins(0, dp(4), 0, dp(6));

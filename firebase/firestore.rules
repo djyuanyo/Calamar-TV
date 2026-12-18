@@ -243,13 +243,14 @@ service cloud.firestore {
       let access = /databases/$(database)/documents/calamarUserAccess/$(uid);
       return viewer(uid) && (!exists(access) || !get(access).data.get('blocked', false));
     }
-    // Explicit, device-level consent for APK release notifications. Never publicly readable.
+    // Explicit, device-level consent for release and optional personalized notifications. Never publicly readable.
     match /calamarUpdatePhones/{id} {
       allow get, list: if false;
       allow delete: if request.auth != null && resource.data.uid == request.auth.uid;
       allow create, update: if request.auth != null && canReportChannel()
         && request.auth.token.email_verified == true
-        && request.resource.data.keys().hasOnly(['uid', 'installation', 'token', 'versionCode', 'updatedAt'])
+        && request.resource.data.keys().hasOnly(['uid', 'installation', 'token', 'versionCode', 'updatedAt', 'catalogNotices'])
+        && request.resource.data.get('catalogNotices', false) is bool
         && request.resource.data.uid == request.auth.uid
         && request.resource.data.installation is string && request.resource.data.installation.matches('^[a-f0-9-]{36}$')
         && id == request.auth.uid + '_' + request.resource.data.installation

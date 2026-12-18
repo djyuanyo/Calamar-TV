@@ -15,13 +15,13 @@ import java.util.*;
 
 final class UpdateNotices {
   static final String OPEN = "calamarUpdatePublished";
-  private static final String CHANNEL = "calamar_apk_updates";
+  static final String CHANNEL = "calamar_apk_updates";
   static final int REQUEST_PERMISSION = 8054;
   private static final int ID = 1808;
   private static SharedPreferences prefs(Context context) {
     return context.getSharedPreferences("apk_update_notices", Context.MODE_PRIVATE);
   }
-  private static String uid(Context context) {
+  static String uid(Context context) {
     FirebaseUser user = Profiles.verifiedUser(SharedCatalog.auth(context).getCurrentUser());
     return user == null || user.isAnonymous() ? "" : user.getUid();
   }
@@ -30,6 +30,27 @@ final class UpdateNotices {
     String current = uid(context);
     return !current.isEmpty() && current.equals(prefs(context).getString("uid", ""));
   }
+  static boolean catalogEnabled(Context context) {
+    return enabled(context) && uid(context).equals(prefs(context).getString("catalogUid", ""));
+  }
+  static boolean ready(Context context) { return catalogEnabled(context) && permission(context); }
+
+  static void createChannels(Context context) {
+    if (Build.VERSION.SDK_INT >= 26) context.getSystemService(NotificationManager.class).createNotificationChannel(
+        new NotificationChannel(CHANNEL, "Actualizaciones de Calamar TV", NotificationManager.IMPORTANCE_HIGH));
+  }
+
+  static void clearDisplayed(Context context) {
+    context.getSystemService(NotificationManager.class).cancel(ID);
+    CatalogNotices.clearDisplayed(context);
+  }
+
+  static boolean appPermission(Context context) {
+    NotificationManager manager = context.getSystemService(NotificationManager.class);
+    return manager.areNotificationsEnabled() && (Build.VERSION.SDK_INT < 33
+        || context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED);
+  }
+
   static boolean permission(Context context) {
     NotificationManager manager = context.getSystemService(NotificationManager.class);
     if (!manager.areNotificationsEnabled() || (Build.VERSION.SDK_INT >= 33
@@ -52,7 +73,7 @@ final class UpdateNotices {
     try {
       android.content.pm.PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
       if (!UpdateNoticePolicy.offer(info.firstInstallTime, info.lastUpdateTime, BuildConfig.VERSION_CODE,
-          state.getInt("offerVersion", 0), enabled(context))) return false;
+          state.getInt("offerVersion", 0), ready(context))) return false;
       state.edit().putInt("offerVersion", BuildConfig.VERSION_CODE).apply();
       return true;
     } catch (PackageManager.NameNotFoundException unavailable) { return false; }
@@ -78,7 +99,7 @@ final class UpdateNotices {
             return Tasks.forException(new EnableFailure(Problem.ACCOUNT, null));
           if (!permission(context))
             return Tasks.forException(new EnableFailure(Problem.PERMISSION, null));
-          return Tasks.withTimeout(register(context, user, token.getResult()), 12, java.util.concurrent.TimeUnit.SECONDS)
+          return Tasks.withTimeout(register(context, user, token.getResult(), true), 12, java.util.concurrent.TimeUnit.SECONDS)
               .continueWithTask(write -> {
                 if (!write.isSuccessful()) {
                   Exception cause = write.getException();
@@ -90,7 +111,9 @@ final class UpdateNotices {
                   return Tasks.forException(new EnableFailure(Problem.ACCOUNT, null));
                 if (!permission(context))
                   return Tasks.forException(new EnableFailure(Problem.PERMISSION, null));
-                prefs(context).edit().putString("uid", user).apply();
+                prefs(context).edit().putString("uid", user).putString("catalogUid", user).apply();
+                // Once the owner has opted in, allow FCM to renew its token even in the background.
+                FirebaseMessaging.getInstance().setAutoInitEnabled(true);
                 return Tasks.forResult(null);
               });
         });
@@ -98,23 +121,26 @@ final class UpdateNotices {
 
   static Task<Void> disable(Context context) {
     String user = uid(context);
-    prefs(context).edit().remove("uid").apply();
-    context.getSystemService(NotificationManager.class).cancel(ID);
+    prefs(context).edit().remove("uid").remove("catalogUid").apply();
+    clearDisplayed(context);
+    if (!ReportMessagingService.prefs(context).getBoolean("enabled", false))
+      FirebaseMessaging.getInstance().setAutoInitEnabled(false);
     return user.isEmpty() ? Tasks.forResult(null) : ref(context, user).delete();
   }
 
-  private static Task<Void> register(Context context, String uid, String token) {
+  private static Task<Void> register(Context context, String uid, String token, boolean catalog) {
     Map<String, Object> data = new HashMap<>();
     data.put("uid", uid);
     data.put("installation", ReportMessagingService.installation(context));
     data.put("token", token);
     data.put("versionCode", BuildConfig.VERSION_CODE);
+    if (catalog) data.put("catalogNotices", true);
     data.put("updatedAt", FieldValue.serverTimestamp());
     return ref(context, uid).set(data);
   }
 
   static void refresh(Context context, String token) {
-    if (enabled(context) && permission(context)) register(context, uid(context), token);
+    if (enabled(context) && permission(context)) register(context, uid(context), token, catalogEnabled(context));
   }
 
   static void receive(Context context, Map<String, String> data) {
@@ -125,7 +151,7 @@ final class UpdateNotices {
     try { code = Integer.parseInt(data.get("code")); } catch (RuntimeException invalid) { return; }
     if (code <= BuildConfig.VERSION_CODE || version == null || !version.matches("[0-9]+\\.[0-9]+\\.[0-9]+")
         || rollout == null || !rollout.matches("[a-f0-9-]{36}")
-        || rollout.equals(prefs(context).getString("seen", ""))) return;
+        || (rollout + ":" + code).equals(prefs(context).getString("seen", ""))) return;
     // A queued notification must not advertise something the admin has since withdrawn.
     try {
       DocumentSnapshot catalog = Tasks.await(SharedCatalog.document(context).get(Source.SERVER),
@@ -136,7 +162,7 @@ final class UpdateNotices {
       DocumentSnapshot access = Tasks.await(SharedCatalog.document(context).getFirestore()
           .document("calamarUserAccess/" + uid(context)).get(Source.SERVER),
           3, java.util.concurrent.TimeUnit.SECONDS);
-      if (Boolean.TRUE.equals(access.getBoolean("blocked"))
+      if (Boolean.TRUE.equals(access.getBoolean("blocked")) || Boolean.TRUE.equals(access.getBoolean("deleted"))
           || !enabled(context) || !uid(context).equals(data.get("uid"))) return;
     } catch (Exception offlineOrExpired) { return; }
 
@@ -153,6 +179,6 @@ final class UpdateNotices {
         .setContentText("La versión " + version + " ya está disponible. Abre la app para actualizar.")
         .setPriority(NotificationCompat.PRIORITY_HIGH).setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
         .setOnlyAlertOnce(true).setAutoCancel(true).setContentIntent(open).build());
-    prefs(context).edit().putString("seen", rollout).apply();
+    prefs(context).edit().putString("seen", rollout + ":" + code).apply();
   }
 }

@@ -8,7 +8,10 @@ public final class CalamarApp extends Application {
   @Override public void onCreate() {
     super.onCreate();
     SharedCatalog.app(this); // FCM can start this process before an Activity.
+    UpdateNotices.createChannels(this);
+    CatalogNotices.createChannels(this);
     SharedCatalog.auth(this).addAuthStateListener(auth -> {
+      if (!UpdateNotices.enabled(this)) UpdateNotices.clearDisplayed(this);
       if (SharedCatalog.administrator(auth.getCurrentUser())
           && ReportMessagingService.prefs(this).getBoolean("enabled", false)) {
         com.google.firebase.messaging.FirebaseMessaging.getInstance().getToken()
