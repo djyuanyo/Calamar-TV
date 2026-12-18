@@ -156,12 +156,22 @@ try {
   assert.equal(labels.length, 44);
   assert.ok(labels.includes(movie.title) && labels.includes(series.title));
   for (const excluded of [otherMatch.name, popular.title, channel.name, ...docs.map(doc => doc.title)]) assert.ok(!labels.includes(excluded));
-  await page.getByRole('button', { name: /Evento en directo no destacado/ }).waitFor();
+  await page.getByRole('region', { name: 'Eventos en directo' }).getByRole('button', { name: /Evento en directo no destacado/ }).waitFor();
   const headlines = await page.locator('main h2').allTextContents();
   assert.ok(headlines.indexOf('En emisión') < headlines.indexOf('Top 2 películas de la semana'));
   assert.ok(headlines.indexOf('Liga de prueba') < headlines.indexOf('Recomendado para ti'));
   assert.ok((await page.locator('.mobile-title-kind').allTextContents()).every(kind => ['Película', 'Serie'].includes(kind)));
-  assert.equal(await page.getByRole('link', { name: 'Ver todos', exact: true }).getAttribute('href'), '#/canales');
+  const eventRail = page.getByRole('region', { name: 'Eventos en directo' });
+  assert.equal(await eventRail.locator('.event-card').count(), 43);
+  const scrollable = await eventRail.locator('.rail').evaluate(node => node.scrollWidth > node.clientWidth);
+  assert.equal(scrollable, true);
+  const allEvents = page.getByRole('link', { name: 'Ver todos', exact: true });
+  assert.equal(await allEvents.getAttribute('href'), '#/directo');
+  await allEvents.click();
+  await page.getByRole('tablist', { name: 'Filtrar eventos por deporte' }).waitFor();
+  assert.ok(page.url().endsWith('#/directo'));
+  await mobileNav.getByRole('link', { name: 'Inicio' }).click();
+  await page.getByRole('heading', { name: 'En emisión' }).waitFor();
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const dimensions = await page.evaluate(() => ({
@@ -209,7 +219,7 @@ try {
   await page.reload();
   await page.getByRole('heading', { name: 'Recomendado para ti' }).waitFor();
   assert.equal(await page.locator('.highlight-slider').count(), 0, 'unmarked live event and popular titles must not create a mobile carousel');
-  await page.getByRole('button', { name: /Evento en directo no destacado/ }).waitFor();
+  await page.getByRole('region', { name: 'Eventos en directo' }).getByRole('button', { name: /Evento en directo no destacado/ }).waitFor();
   assert.deepEqual(errors, []);
   console.log('Menú, ficha, temporadas, búsqueda y móvil verificados en Chromium.');
 } finally {

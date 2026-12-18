@@ -452,6 +452,13 @@ const mobileTvPlayable = channel => channel.playable && sourceOptions(channel.st
 function mobileHome(matches, featured, library) {
   // Mobile portadas contain only explicitly featured events, films and series.
   const hero = featured.filter(item => item.event || (item.libraryHero && ['movies', 'series'].includes(item.section.key)));
+  const live = liveEvents(matches);
+  const eventRail = live.length ? rail(live, { wide: true, limit: live.length }) : null;
+  if (eventRail) {
+    eventRail.classList.add('live-rail', 'mobile-live-rail');
+    eventRail.setAttribute('role', 'region');
+    eventRail.setAttribute('aria-label', 'Eventos en directo');
+  }
   const channels = recentTvChannels(state.channels, recentChannelIds(profileData()), mobileTvPlayable);
   const entries = libraryShown() ? progressList(loadProgress()) : [];
   if (libraryShown()) refreshProgress();
@@ -464,13 +471,15 @@ function mobileHome(matches, featured, library) {
     el('a', { class: 'chip', href: '#/', 'aria-current': 'page' }, 'Para ti'),
     el('a', { class: 'chip', href: '#/directo' }, 'En directo')),
     hero.length ? highlightSlider(hero) : null,
-    sectionHead('En emisión', el('a', { href: '#/canales' }, 'Ver todos')),
-    channels.length ? el('div', { class: 'mobile-channel-list' }, channels.map(c => channelWithGuide(c, { compact: true }))) : el('p', { class: 'status' }, 'Aquí aparecerán tus últimos canales vistos.'),
+    sectionHead('En emisión', el('a', { href: '#/directo' }, 'Ver todos')),
+    eventRail || el('p', { class: 'status' }, 'Ahora mismo no hay eventos en directo.'),
     ...tops, ...homeLeagueRows(matches),
+    ...(channels.length ? [sectionHead('Últimos canales vistos'),
+      el('div', { class: 'mobile-channel-list' }, channels.map(c => channelWithGuide(c, { compact: true })))] : []),
     ...mobileRecommendationRow(el, mobileRecommendations(library, personal)),
     ...(entries.length ? continueRow(el, entries, { open: resumeEntry,
       remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } }, 'Sigue viendo') : []),
-    !hero.length && !channels.length ? el('p', { class: 'status' }, el('a', { href: '#/canales' }, 'Ver los canales')) : null].filter(Boolean);
+    !hero.length && !live.length && !channels.length ? el('p', { class: 'status' }, el('a', { href: '#/canales' }, 'Ver los canales')) : null].filter(Boolean);
 }
 
 function home() {

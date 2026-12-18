@@ -1348,11 +1348,10 @@ public class MainActivity extends Activity {
         LinearLayout header = (LinearLayout) list.getChildAt(list.getChildCount() - 1);
         Button seeAll = Ui.pill(this, "Ver todos", Ui.Kind.SURFACE, false);
         seeAll.setAllCaps(false);
-        seeAll.setOnClickListener(v -> { query = ""; mobileTvFilter = "Todos"; openNavigation(null, "TV", false); });
+        seeAll.setOnClickListener(v -> { query = ""; liveSport = "all"; openNavigation(null, LIVE, false); });
         header.addView(seeAll, new LinearLayout.LayoutParams(-2, dp(36)));
-        List<Catalog.Channel> onAir = recentMobileChannels();
-        if (onAir.isEmpty()) list.addView(label("Aquí aparecerán tus últimos canales vistos.", 13, MUTED));
-        else for (Catalog.Channel channel : onAir) list.addView(mobileChannel(channel));
+        if (live.isEmpty()) list.addView(label("Ahora mismo no hay eventos en directo.", 13, MUTED));
+        else carousel(live, live.size());
       }
       // Films and episodes left half watched come right under the featured slider, then the weekly top.
       if (libraryShown(custom)) {
@@ -1380,6 +1379,13 @@ public class MainActivity extends Activity {
         if (!row.logo.isEmpty()) leagueLogo(row.logo);
         if (!row.id.isEmpty()) leagueHeadingOpens(row.id, row.name);
         carousel(row.events, row.events.size());
+      }
+      if (!television) {
+        List<Catalog.Channel> recent = recentMobileChannels();
+        if (!recent.isEmpty()) {
+          heading("Últimos canales vistos", null);
+          for (Catalog.Channel channel : recent) list.addView(mobileChannel(channel));
+        }
       }
       if (!television && libraryShown(custom)) {
         if (library != null) {

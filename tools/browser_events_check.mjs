@@ -631,9 +631,9 @@ try {
   await page.getByLabel('Clave de Google Drive',{exact:true}).fill('AIza'+'x'.repeat(35));
   await page.getByRole('button',{name:'Guardar clave de Google Drive',exact:true}).click();
   await page.getByText('Clave de Drive guardada. Se comprobará al leer una carpeta.').waitFor();
-  const driveMovie='https://calamarmenciano.com/calamar-drive.php?id=avatar&v='+ 'A'.repeat(80);
-  const driveEpisode='https://calamarmenciano.com/calamar-drive.php?id=paco103&v='+ 'A'.repeat(80);
-  await page.route('https://calamarmenciano.com/calamar-drive.php',route=>{
+  const driveMovie='https://video.calamarmenciano.es/calamar-drive.php?id=avatar&v='+ 'A'.repeat(80);
+  const driveEpisode='https://video.calamarmenciano.es/calamar-drive.php?id=paco103&v='+ 'A'.repeat(80);
+  await page.route('https://calamarmenciano.es/calamar-drive.php',route=>{
     const id=new URLSearchParams(route.request().postData()).get('id');
     const data=id==='films'?{name:'Películas',files:[{title:'Avatar.El.sentido.del.agua.2022.mp4',link:driveMovie}]}:
       {name:'Los hombres de Paco',files:[{title:'1x01.mp4',link:driveMovie},{title:'1x03.mp4',link:driveEpisode}]};
@@ -1121,7 +1121,7 @@ try {
     await route.fulfill({ json: { fields: { json: { stringValue: JSON.stringify(data) } } } });
   });
   let failSeries = true;
-  await syncPage.route('https://calamarmenciano.com/calamar-drive.php', route => {
+  await syncPage.route('https://calamarmenciano.es/calamar-drive.php', route => {
     const id = new URLSearchParams(route.request().postData()).get('id');
     return route.fulfill({ status: failSeries && id === 'series' ? 502 : 200, json: failSeries && id === 'series'
       ? { error: 'Falló la carpeta de series: catálogo conservado' } : { name: id, files: [], folders: [] } });
@@ -1195,7 +1195,7 @@ try {
   await vidaraPage.getByRole('button', { name: 'Guardar carpetas', exact: true }).click();
   await vidaraPage.getByText('Carpetas guardadas.', { exact: true }).waitFor();
   let foreignFolderRequests = 0;
-  await vidaraPage.route('https://calamarmenciano.com/calamar-drive.php', route => {
+  await vidaraPage.route('https://calamarmenciano.es/calamar-drive.php', route => {
     foreignFolderRequests++;
     return route.abort();
   });
