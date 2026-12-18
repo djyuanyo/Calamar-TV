@@ -138,7 +138,7 @@ public final class MobileCatalogArtworkTest {
     }
   }
 
-  @Test public void providerGuideEntriesOpenPlayableChannelsButNeverShowEpgOnlyEntries() {
+  @Test public void channelRowsOpenPlayableChannelsButNeverShowEpgOnlyEntries() {
     android.app.Instrumentation remote = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation();
     android.app.Instrumentation.ActivityMonitor player = remote.addMonitor(NativePlayerActivity.class.getName(), null, true);
     try (ActivityScenario<CatalogFixtureActivity> scenario = ActivityScenario.launch(CatalogFixtureActivity.class)) {
@@ -155,9 +155,9 @@ public final class MobileCatalogArtworkTest {
                   .put("epgId", "b").put("epgUrl", url).put("web", "https://example.org/listing"), true));
           seedGuide(activity, url);
           activity.home();
-          View row = describedContaining(activity.list, "Próximo con señal, ver Canal con señal");
+          View row = describedContaining(activity.list, "Canal con señal. Reproducir");
           assertNotNull(row);
-          assertNull(describedContaining(activity.list, "Próximo sin señal"));
+          assertNull(describedContaining(activity.list, "Canal sin señal"));
           assertTrue(row.performClick());
         } catch (Exception failure) { throw new AssertionError(failure); }
       });
@@ -180,7 +180,7 @@ public final class MobileCatalogArtworkTest {
     checked.setLong(guide, now);
     java.util.Map<String, java.util.List<Epg.Programme>> listings = new java.util.HashMap<>();
     listings.put("a", java.util.Collections.singletonList(new Epg.Programme("Próximo con señal", now + 60_000, now + 120_000)));
-    listings.put("b", java.util.Collections.singletonList(new Epg.Programme("Próximo sin señal", now + 60_000, now + 120_000)));
+    listings.put("b", java.util.Collections.singletonList(new Epg.Programme("Canal sin señal", now + 60_000, now + 120_000)));
     java.lang.reflect.Field data = type.getDeclaredField("listings");
     data.setAccessible(true);
     data.set(guide, listings);

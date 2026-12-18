@@ -1,4 +1,4 @@
-import { LULU_PUBLIC_ORIGIN, lulustreamEmbed } from './catalog.js';
+import { LULU_PUBLIC_ORIGIN, lulustreamEmbed, canonicalDriveLink } from './catalog.js';
 
 const LEGACY_APP_ORIGIN = 'https://luluvido.com';
 
@@ -12,6 +12,15 @@ function mapSources(sections, edit) {
   return Object.fromEntries(Object.entries(sections || {}).map(([section, items]) => [section, (items || []).map(item => (
     item.episodes ? { ...edit(item), episodes: item.episodes.map(edit) } : edit(item)
   ))]));
+}
+
+/** Existing and newly imported Drive media use the .es video host without changing identities or tokens. */
+export function driveCatalogLinks(sections) {
+  return mapSources(sections, item => ({
+    ...item,
+    ...(typeof item.url === 'string' ? { url: canonicalDriveLink(item.url) } : {}),
+    ...(Array.isArray(item.mirrors) ? { mirrors: item.mirrors.map(canonicalDriveLink) } : {}),
+  }));
 }
 
 /** Change only the host. Include additional video sources as well as movies and episodes. */

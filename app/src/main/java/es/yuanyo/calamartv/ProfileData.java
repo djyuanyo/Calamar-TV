@@ -24,7 +24,7 @@ final class ProfileData {
   static JSONObject empty() {
     try {
       return new JSONObject().put("list", new JSONObject()).put("ratings", new JSONObject())
-          .put("favorites", new JSONObject()).put("watched", new JSONObject()).put("updatedAt", 0);
+          .put("favorites", new JSONObject()).put("watched", new JSONObject()).put("recentChannels", new JSONObject()).put("updatedAt", 0);
     } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
   }
 
@@ -33,7 +33,7 @@ final class ProfileData {
     JSONObject out = empty();
     if (data == null) return out;
     try {
-      for (String part : new String[] {"list", "ratings", "favorites", "watched"})
+      for (String part : new String[] {"list", "ratings", "favorites", "watched", "recentChannels"})
         if (data.optJSONObject(part) != null) out.put(part, new JSONObject(data.getJSONObject(part).toString()));
       out.put("updatedAt", data.optLong("updatedAt"));
     } catch (JSONException broken) { return empty(); }
@@ -133,6 +133,30 @@ final class ProfileData {
       next.put("updatedAt", now);
     } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
     return next;
+  }
+
+  static final int RECENT_CHANNEL_LIMIT = 50;
+
+  static JSONObject markChannelWatched(JSONObject data, String channel, long now) {
+    if (channel == null || channel.isEmpty()) return data;
+    JSONObject next = copy(data);
+    try {
+      JSONObject recent = part(next, "recentChannels");
+      recent.put(channel, new JSONObject().put("channel", channel).put("at", now));
+      List<JSONObject> all = entries(next, "recentChannels");
+      for (int i = RECENT_CHANNEL_LIMIT; i < all.size(); i++) recent.remove(all.get(i).optString("channel"));
+      next.put("updatedAt", now);
+    } catch (JSONException impossible) { throw new IllegalStateException(impossible); }
+    return next;
+  }
+
+  static List<String> recentChannelIds(JSONObject data) {
+    List<String> out = new ArrayList<>();
+    for (JSONObject entry : entries(data, "recentChannels")) {
+      String id = entry.optString("channel");
+      if (!id.isEmpty()) out.add(id);
+    }
+    return out;
   }
 
   /** The entries of a part, the latest first. */

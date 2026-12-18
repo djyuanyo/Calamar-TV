@@ -7,7 +7,7 @@ import { setProgressProfile } from './progress-sync.js';
 
 export const MAX_PROFILES = 5;
 export const PROFILE_COLORS = ['#e50914', '#f5a623', '#2ea043', '#1f6feb', '#a371f7', '#db61a2'];
-export const emptyData = () => ({ list: {}, ratings: {}, favorites: {}, watched: {}, updatedAt: 0 });
+export const emptyData = () => ({ list: {}, ratings: {}, favorites: {}, watched: {}, recentChannels: {}, updatedAt: 0 });
 export const WATCHED_LIMIT = 200;
 export const titleKey = (page, item) => `${page}/${item}`;
 
@@ -44,6 +44,15 @@ export function markWatched(data, page, item, now = Date.now()) {
   const watched = { ...(data.watched || {}), [titleKey(page, item)]: { page, item, at: now } };
   for (const old of Object.entries(watched).sort((a, b) => b[1].at - a[1].at).slice(WATCHED_LIMIT)) delete watched[old[0]];
   return { ...data, watched, updatedAt: now };
+}
+export const RECENT_CHANNEL_LIMIT = 50;
+export const recentChannelIds = data => Object.values(data?.recentChannels || {})
+  .sort((a, b) => b.at - a.at).map(entry => entry.channel).filter(Boolean);
+export function markChannelWatched(data, channel, now = Date.now()) {
+  if (!channel) return data;
+  const recentChannels = { ...(data.recentChannels || {}), [channel]: { channel, at: now } };
+  for (const id of recentChannelIds({ recentChannels }).slice(RECENT_CHANNEL_LIMIT)) delete recentChannels[id];
+  return { ...data, recentChannels, updatedAt: now };
 }
 export const watchedEntries = (data) => Object.values(data?.watched || {}).sort((a, b) => b.at - a.at);
 export const listEntries = (data) => Object.values(data?.list || {}).sort((a, b) => b.at - a.at);
@@ -141,6 +150,7 @@ export async function removeProfile(id) {
 export const toggleMyList = (page, item) => update(toggleList(data, page, item));
 export const rateTitle = (page, item, value) => update(rate(data, page, item, value));
 export const toggleFavoriteChannel = (channel) => update(toggleFavorite(data, channel));
+export const rememberChannel = channel => { if (user && activeId && channel) update(markChannelWatched(data, channel)); };
 export const rememberWatched = (page, item) => update(markWatched(data, page, item));
 export const inMyList = (page, item) => !!data.list[titleKey(page, item)];
 export const ratingOf = (page, item) => data.ratings[titleKey(page, item)]?.value || 0;

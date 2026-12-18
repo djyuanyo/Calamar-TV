@@ -286,6 +286,15 @@ export function signedDriveLink(u) {
   return /^[A-Za-z0-9_-]{1,200}$/.test(id) && /^[A-Za-z0-9_-]{40,2048}$/.test(v) ? { id, v } : null;
 }
 
+/** Move only existing, signed Calamar Drive links; do not touch unrelated providers or the token. */
+export function canonicalDriveLink(address) {
+  try {
+    const url = new URL(address);
+    if (signedDriveLink(url)) return DRIVE_PLAYBACK_ENDPOINT + url.search + url.hash;
+  } catch {}
+  return address;
+}
+
 export function webPlayback(url, { pages = false } = {}) {
   let u;
   try {

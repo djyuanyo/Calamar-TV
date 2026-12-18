@@ -219,6 +219,9 @@ final class Profiles {
   static void toggleList(Context c, String page, String item) { update(c, ProfileData.toggleList(data, page, item, System.currentTimeMillis())); }
   static void rate(Context c, String page, String item, int value) { update(c, ProfileData.rate(data, page, item, value, System.currentTimeMillis())); }
   static void toggleFavorite(Context c, String channel) { update(c, ProfileData.toggleFavorite(data, channel, System.currentTimeMillis())); }
+  static void markChannelWatched(Context c, String channel) {
+    if (uid != null && activeId != null) update(c, ProfileData.markChannelWatched(data, channel, System.currentTimeMillis()));
+  }
   static void markWatched(Context c, String page, String item) { update(c, ProfileData.markWatched(data, page, item, System.currentTimeMillis())); }
 
   // ---- Managing the profiles of the account ----

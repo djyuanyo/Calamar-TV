@@ -84,7 +84,7 @@ function driveMenu($data, $name, $key, $secret) {
             $folders[] = array('id' => $f['id'], 'name' => (string)($f['name'] ?? ''), 'resourceKey' => $f['resourceKey'] ?? '');
         } elseif (strpos($f['mimeType'] ?? '', 'video/') === 0 && !empty($f['capabilities']['canDownload'])) {
             $files[] = array('title' => (string)($f['name'] ?? ''), 'uploaded' => substr($f['createdTime'] ?? '', 0, 10),
-                'link' => 'https://calamarmenciano.com/calamar-drive.php?id=' . $f['id'] . '&v=' . driveToken($f, $key, $secret));
+                'link' => DRIVE_VPS_ORIGIN . '?id=' . $f['id'] . '&v=' . driveToken($f, $key, $secret));
         }
     }
     return array('name' => $name, 'folders' => $folders, 'files' => $files, 'nextPageToken' => $data['nextPageToken'] ?? '');
@@ -274,8 +274,8 @@ function driveStream($file, $head = false) {
         'upstream_http' => $status), $status === 416 ? 416 : 502);
 }
 const DRIVE_SEGMENT_SECONDS = 8;
-const DRIVE_COMPAT_ORIGIN = 'https://calamarmenciano.com/calamar-drive.php';
-const DRIVE_VPS_ORIGIN = 'https://video.calamarmenciano.com/calamar-drive.php';
+const DRIVE_COMPAT_ORIGIN = 'https://calamarmenciano.es/calamar-drive.php';
+const DRIVE_VPS_ORIGIN = 'https://video.calamarmenciano.es/calamar-drive.php';
 
 function driveCompatOrigin() {
     return getenv('CALAMAR_DRIVE_ORIGIN') === 'vps' ? DRIVE_VPS_ORIGIN : DRIVE_COMPAT_ORIGIN;
@@ -459,7 +459,7 @@ function driveMain() {
     $method = $_SERVER['REQUEST_METHOD'] ?? '';
     $video = in_array($method, array('GET', 'HEAD'), true) || ($method === 'OPTIONS' && isset($_GET['v']));
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    if (!$video && $origin !== '' && !in_array($origin, array('https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com'), true)) driveAnswer(array('error' => 'Origen no permitido.'), 403);
+    if (!$video && $origin !== '' && !in_array($origin, array('https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com', 'https://calamarmenciano.es', 'https://www.calamarmenciano.es'), true)) driveAnswer(array('error' => 'Origen no permitido.'), 403);
     header('Access-Control-Allow-Origin: ' . ($video ? '*' : ($origin ?: 'https://djyuanyo.github.io')));
     header('Vary: Origin'); header('Access-Control-Allow-Methods: GET, HEAD, POST, OPTIONS'); header('Access-Control-Allow-Headers: Range, Content-Type');
     header('Access-Control-Expose-Headers: Content-Length, Content-Range, Accept-Ranges');

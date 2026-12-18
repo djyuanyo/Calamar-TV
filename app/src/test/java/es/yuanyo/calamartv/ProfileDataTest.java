@@ -48,4 +48,17 @@ public class ProfileDataTest {
     assertNotNull(valid.optJSONObject("watched"));
     assertEquals(9, valid.optLong("updatedAt"));
   }
+  @Test public void recentChannelsAreUniqueAndBelongToTheirProfile() {
+    JSONObject original = ProfileData.empty();
+    JSONObject data = ProfileData.markChannelWatched(original, "one", 10);
+    data = ProfileData.markChannelWatched(data, "two", 20);
+    data = ProfileData.markChannelWatched(data, "one", 30);
+    assertEquals(Arrays.asList("one", "two"), ProfileData.recentChannelIds(data));
+    assertTrue(ProfileData.recentChannelIds(original).isEmpty());
+    assertEquals(0, data.optJSONObject("watched").length());
+    for (int i = 0; i <= ProfileData.RECENT_CHANNEL_LIMIT; i++)
+      data = ProfileData.markChannelWatched(data, "c" + i, 100 + i);
+    assertEquals(ProfileData.RECENT_CHANNEL_LIMIT, ProfileData.recentChannelIds(data).size());
+    assertEquals("c" + ProfileData.RECENT_CHANNEL_LIMIT, ProfileData.recentChannelIds(data).get(0));
+  }
 }

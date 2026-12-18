@@ -2,7 +2,7 @@ import { LULU_HOST, LULU_PUBLIC_ORIGIN, lulustreamEmbed } from './catalog.js';
 import { vidaraFolders, vidaraSeriesTitle, vidaraVideos } from './library-vidara.js';
 import { cleanTitle, episodeOf, luluFolder } from './library-lulu.js';
 
-export const DRIVE_ENDPOINT = 'https://calamarmenciano.com/calamar-drive.php';
+export const DRIVE_ENDPOINT = 'https://calamarmenciano.es/calamar-drive.php';
 const idPattern = /^[A-Za-z0-9_-]{1,200}$/;
 
 /** Only folder links; never accept an arbitrary address for the hosting to fetch. */

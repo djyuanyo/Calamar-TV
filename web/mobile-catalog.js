@@ -16,6 +16,14 @@ export function mobileEntries(library, target, { originalOrder = false } = {}) {
   return originalOrder ? entries : entries.sort((a, b) => String(itemTitle(a.item) || '').localeCompare(String(itemTitle(b.item) || ''), 'es', { numeric: true }));
 }
 
+export const isAdultChannel = channel => [channel?.group, channel?.category].some(value =>
+  /^(?:adultos?|adults?|xxx|18\+)$/i.test(String(value || '').trim()));
+export function recentTvChannels(channels, recentIds, playable) {
+  const available = new Map(channels.filter(c => !c.event && !c.pending && !isAdultChannel(c) && playable(c))
+    .map(c => [c.id, c]));
+  return [...new Set(recentIds)].map(id => available.get(id)).filter(Boolean).slice(0, 3);
+}
+export const documentaryEntries = entries => entries.filter(entry => entry.section.key === 'documentaries');
 export function mobileRecommendations(library, history = {}, size = 18) {
   const personal = recommendedTitles(library, history, size * 2);
   const recent = new Set([...(history.seen || []), ...(history.rated || [])].map(entry => `${entry.page}/${entry.item}`));
@@ -42,7 +50,7 @@ export function mobileRecommendationRow(el, entries) {
   return [el('div', { class: 'section-head' }, el('h2', {}, 'Recomendado para ti')),
     el('div', { class: 'rail browse-rail mobile-recommendation-rail' }, entries.map(({ section, item }) => {
       const card = browseCard(el, section, item);
-      const kind = { movies: 'Película', series: 'Serie', documentaries: 'Documental' }[section.key];
+      const kind = section.key === 'series' || (section.key === 'documentaries' && documentaryChapters(item) > 1) ? 'Serie' : 'Película';
       card.append(el('span', { class: 'mobile-title-kind' }, kind));
       card.setAttribute('aria-label', `${itemTitle(item)} · ${kind}`);
       return card;
@@ -57,7 +65,9 @@ export function mobileLibraryPage(el, section, library, options = {}) {
   const original = new Map(entries.map(entry => [entry.item, entry]));
   const originOf = item => original.get(item).section;
   const genres = [...new Set(items.flatMap(item => item.tmdb?.genres || []))]
-    .filter(genre => !/^documental(?:es)?$/i.test(genre)).sort((a, b) => a.localeCompare(b, 'es'));
+    .filter(genre => !/^(?:documental(?:es)?|documentar(?:y|ies))$/i.test(genre));
+  genres.push('Documentales');
+  genres.sort((a, b) => a.localeCompare(b, 'es'));
   const christmas = section.key === 'movies' && christmasMovies(items).length > 0;
   if (christmas) genres.push(CHRISTMAS_TITLE);
   const years = [...new Set(items.map(item => Number(itemYear(item))).filter(Boolean))].sort((a, b) => b - a);
@@ -79,12 +89,10 @@ export function mobileLibraryPage(el, section, library, options = {}) {
     onclick: () => { only = only === value ? '' : value; chips.forEach((chip, j) => chip.setAttribute('aria-pressed', String(only === ['estrenos', 'nuevas'][j]))); draw(); }
   }, i ? 'Recién llegadas' : 'Estrenos'));
   const poster = (item, big = false) => {
-    const { chapters, section: actual } = original.get(item);
+    const { section: actual } = original.get(item);
     const card = browseCard(el, actual, item, { big });
     card.classList.add('mobile-library-tile');
-    if (chapters) card.setAttribute('aria-label', `${itemTitle(item)} · Documental · ${chapters} ${chapters === 1 ? 'capítulo' : 'capítulos'}`);
-    card.append(el('span', { class: 'mobile-tile-copy' }, el('strong', {}, itemTitle(item)),
-      chapters ? el('small', {}, `Documental · ${chapters} ${chapters === 1 ? 'capítulo' : 'capítulos'}`) : null));
+    card.append(el('span', { class: 'mobile-tile-copy' }, el('strong', {}, itemTitle(item))));
     return card;
   };
   const top = el('div', { class: 'mobile-library-heading' }, heading, count);
@@ -102,8 +110,11 @@ export function mobileLibraryPage(el, section, library, options = {}) {
   const draw = () => {
     const selectedChristmas = genre.value === CHRISTMAS_TITLE;
     const filtered = genre.value || year.value || platform.value || order.value || only || query.value.trim();
-    const found = filterLibrary(selectedChristmas ? christmasMovies(items) : items, {
-      q: query.value, genre: selectedChristmas ? '' : genre.value, year: year.value, platform: platform.value, only, order: order.value,
+    const selectedDocumentaries = genre.value === 'Documentales';
+    const selection = selectedDocumentaries ? documentaryEntries(entries).map(entry => entry.item)
+      : selectedChristmas ? christmasMovies(items) : items;
+    const found = filterLibrary(selection, {
+      q: query.value, genre: selectedChristmas || selectedDocumentaries ? '' : genre.value, year: year.value, platform: platform.value, only, order: order.value,
     });
     count.textContent = found.length === 1 ? '1 título' : `${found.length} títulos`;
     heading.textContent = selectedChristmas ? CHRISTMAS_TITLE : section.label;

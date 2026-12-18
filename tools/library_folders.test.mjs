@@ -278,3 +278,16 @@ test('a reviewed folder restores its TMDB record and progress ID after changing 
   assert.equal(inOneScan.sections.series[0].episodes[0].id, 'episodio-antiguo');
   assert.equal(inOneScan.sections.series[0].episodes[0].url, luluEpisode);
 });
+
+test('Drive publication migrates signed film, episode and mirror URLs to .es without changing tokens or other media', async () => {
+  const { driveCatalogLinks } = await import('../web/lulu-links.js');
+  const old = video('avatar'), expected = old.replace('https://calamarmenciano.com/', 'https://video.calamarmenciano.es/');
+  const other = 'https://example.org/film.mp4';
+  const sections = { movies: [{ id: 'a', url: old, mirrors: [other, old] }], series: [{ id: 'b', episodes: [{ id: 'e', url: old + '&hls=1' }] }] };
+  const migrated = driveCatalogLinks(sections);
+  assert.equal(migrated.movies[0].url, expected);
+  assert.deepEqual(migrated.movies[0].mirrors, [other, expected]);
+  assert.equal(migrated.series[0].episodes[0].url, expected + '&hls=1');
+  assert.equal(sections.movies[0].url, old);
+  assert.equal(DRIVE_ENDPOINT, 'https://calamarmenciano.es/calamar-drive.php');
+});

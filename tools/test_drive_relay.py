@@ -50,7 +50,7 @@ class DriveRelayTest(unittest.TestCase):
         self.assertEqual(menu['folders'][0]['id'], 'folder')
         self.assertEqual(menu['nextPageToken'], 'next')
         self.assertEqual(menu['files'][0]['uploaded'], '2026-10-29')
-        self.assertTrue(menu['files'][0]['link'].startswith('https://calamarmenciano.com/calamar-drive.php?id=video&v='))
+        self.assertTrue(menu['files'][0]['link'].startswith('https://video.calamarmenciano.es/calamar-drive.php?id=video&v='))
         self.assertNotIn('PRIVATE_GOOGLE_KEY', json.dumps(menu))
 
     def test_only_google_https_destinations_and_single_byte_ranges(self):

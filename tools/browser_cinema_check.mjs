@@ -106,6 +106,9 @@ try {
   assert.equal(await page.getByRole('link', { name: /Documental por capítulos/ }).count(), 0);
   const categories = page.getByLabel('Categoría', { exact: true });
   assert.equal(await categories.locator('option[value="Documental"]').count(), 0);
+  await categories.selectOption('Documentales');
+  assert.equal(await page.locator('.mobile-library-grid a').count(), 1);
+  assert.equal(await tile.locator('.mobile-tile-copy small').count(), 0);
   await categories.selectOption('Historia');
   await tile.waitFor();
   assert.equal(await page.locator('.mobile-library-grid a').count(), 1);
@@ -139,11 +142,10 @@ try {
   const row = page.getByRole('button', { name: /^Ver Canal de prueba/ });
   await row.getByText('Actual de prueba', { exact: true }).waitFor();
   assert.equal(await row.locator('progress').getAttribute('value'), '50');
-  const upcoming = page.locator('.mobile-schedule').getByRole('button', { name: /Canal de prueba.*Próximo de prueba/ });
-  await upcoming.waitFor();
+  assert.equal(await page.locator('.mobile-schedule').count(), 0);
   assert.equal(await page.getByRole('button', { name: /Canal sin señal/ }).count(), 0);
   assert.equal(await page.locator('.mobile-channel-card .card-viewers:visible').count(), 0);
-  await upcoming.click();
+  await row.click();
   await page.waitForFunction(() => document.getElementById('player-title').textContent === 'Canal de prueba');
   await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await mobileNav.getByRole('link', { name: 'Inicio' }).click();
@@ -158,7 +160,8 @@ try {
   const headlines = await page.locator('main h2').allTextContents();
   assert.ok(headlines.indexOf('En emisión') < headlines.indexOf('Top 2 películas de la semana'));
   assert.ok(headlines.indexOf('Liga de prueba') < headlines.indexOf('Recomendado para ti'));
-  assert.deepEqual((await page.locator('.mobile-title-kind').allTextContents()).slice(0, 3), ['Película', 'Serie', 'Documental']);
+  assert.ok((await page.locator('.mobile-title-kind').allTextContents()).every(kind => ['Película', 'Serie'].includes(kind)));
+  assert.equal(await page.getByRole('link', { name: 'Ver todos', exact: true }).getAttribute('href'), '#/canales');
   for (const width of [320, 360, 390]) {
     await page.setViewportSize({ width, height: 844 });
     const dimensions = await page.evaluate(() => ({

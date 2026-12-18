@@ -42,3 +42,18 @@ test('each profile remembers what it played, the latest 200', async () => {
   assert.equal(watchedEntries(data)[0].item, `m${WATCHED_LIMIT + 4}`);
   assert.equal(data.watched['peliculas/m0'], undefined);
 });
+
+test('recent live channels belong to one profile and are deduplicated and ordered by viewing time', async () => {
+  const { markChannelWatched, recentChannelIds, RECENT_CHANNEL_LIMIT } = await import('../web/profiles.js');
+  const first = emptyData(), second = emptyData();
+  let data = markChannelWatched(first, 'one', 10);
+  data = markChannelWatched(data, 'two', 20);
+  data = markChannelWatched(data, 'one', 30);
+  assert.deepEqual(recentChannelIds(data), ['one', 'two']);
+  assert.deepEqual(recentChannelIds(first), []);
+  assert.deepEqual(recentChannelIds(second), []);
+  assert.deepEqual(data.watched, {});
+  for (let i = 0; i < RECENT_CHANNEL_LIMIT + 1; i++) data = markChannelWatched(data, 'c' + i, 100 + i);
+  assert.equal(recentChannelIds(data).length, RECENT_CHANNEL_LIMIT);
+  assert.equal(recentChannelIds(data)[0], 'c' + RECENT_CHANNEL_LIMIT);
+});

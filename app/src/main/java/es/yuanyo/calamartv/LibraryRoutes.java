@@ -43,8 +43,9 @@ final class LibraryRoutes {
 
   static String catalogUrl(String original, String updated) {
     String updatedCode = luluCode(updated);
-    return updatedCode != null && (original.isEmpty() || updatedCode.equals(luluCode(original)))
-        ? updated : original;
+    if (updatedCode != null && (original.isEmpty() || updatedCode.equals(luluCode(original)))) return updated;
+    String migratedDrive = drive(original, false);
+    return migratedDrive != null ? migratedDrive : original;
   }
 
   static boolean unsupportedTracks(boolean audioPresent, boolean audioSupported,

@@ -1,4 +1,4 @@
-import { documentaryChapters, mobileLibraryPage, mobileRecommendations, mobileRecommendationRow } from './mobile-catalog.js';
+import { documentaryChapters, mobileLibraryPage, mobileRecommendations, mobileRecommendationRow, recentTvChannels } from './mobile-catalog.js';
 import { matchChannelText } from './search-text.js';
 import { loadGuide, onAir } from './epg.js';
 import { uiIcon } from './ui-icons.js';
@@ -32,7 +32,7 @@ import { pickMultiEvent, closeMultiPicker } from './multi-picker.js';
 import { LIBRARY_SECTIONS, sectionByPage, libraryVisible, fetchLibrary, libraryPage, libraryDetail, libraryEpisode, playable, continueRow,
   cachedLibrary, libraryFeatured, libraryTop, topRow, itemTitle, itemLine, itemPath, halloweenOn, halloweenRow, halloweenPage, HALLOWEEN_PAGE, platformPage, PLATFORM_PAGE, christmasPage, CHRISTMAS_PAGE, CHRISTMAS_TITLE,
   loadProgress, saveProgress, recordProgress, removeProgress, progressList, skipButton, withIntroDb, episodeAvailable, listedEpisodes, finished, librarySearch, browseCard, similarTitles, recommendedTitles, gateSlides } from './library.js';
-import { startProfiles, onProfilesChanged, needsProfile, pickedThisVisit, profileData, listEntries, lastLiked, toggleMyList, rateTitle, inMyList, ratingOf, isFavorite, toggleFavoriteChannel, rememberWatched, watchedEntries, signedUser, accountProfiles, activeProfile } from './profiles.js';
+import { startProfiles, onProfilesChanged, needsProfile, pickedThisVisit, profileData, listEntries, lastLiked, toggleMyList, rateTitle, inMyList, ratingOf, isFavorite, toggleFavoriteChannel, rememberWatched, watchedEntries, recentChannelIds, signedUser, accountProfiles, activeProfile } from './profiles.js';
 import { accountPage, paintAccountButton, profileGate, signIn } from './account.js';
 import { initCast } from './cast-player.js';
 import { startProgressSync, refreshProgress } from './progress-sync.js';
@@ -452,7 +452,7 @@ const mobileTvPlayable = channel => channel.playable && sourceOptions(channel.st
 function mobileHome(matches, featured, library) {
   // Mobile portadas contain only explicitly featured events, films and series.
   const hero = featured.filter(item => item.event || (item.libraryHero && ['movies', 'series'].includes(item.section.key)));
-  const channels = state.channels.filter(c => mobileTvPlayable(c) && c.epgUrl && c.epgId).slice(0, 3);
+  const channels = recentTvChannels(state.channels, recentChannelIds(profileData()), mobileTvPlayable);
   const entries = libraryShown() ? progressList(loadProgress()) : [];
   if (libraryShown()) refreshProgress();
   const personal = { seen: [...watchedEntries(profileData()), ...entries], rated: Object.values(profileData().ratings || {}) };
@@ -464,8 +464,8 @@ function mobileHome(matches, featured, library) {
     el('a', { class: 'chip', href: '#/', 'aria-current': 'page' }, 'Para ti'),
     el('a', { class: 'chip', href: '#/directo' }, 'En directo')),
     hero.length ? highlightSlider(hero) : null,
-    channels.length ? sectionHead('En emisión', el('a', { href: '#/canales' }, 'Ver TV')) : null,
-    channels.length ? el('div', { class: 'mobile-channel-list' }, channels.map(c => channelWithGuide(c, { compact: true }))) : null,
+    sectionHead('En emisión', el('a', { href: '#/canales' }, 'Ver todos')),
+    channels.length ? el('div', { class: 'mobile-channel-list' }, channels.map(c => channelWithGuide(c, { compact: true }))) : el('p', { class: 'status' }, 'Aquí aparecerán tus últimos canales vistos.'),
     ...tops, ...homeLeagueRows(matches),
     ...mobileRecommendationRow(el, mobileRecommendations(library, personal)),
     ...(entries.length ? continueRow(el, entries, { open: resumeEntry,
@@ -666,7 +666,7 @@ const programmeObserver = typeof IntersectionObserver === 'function' ? new Inter
   }
 }, { rootMargin: '220px' }) : null;
 
-function channelWithGuide(channel, { compact = false, upcoming } = {}) {
+function channelWithGuide(channel, { compact = false } = {}) {
   const tile = card(channel);
   if (compact) {
     tile.classList.add('mobile-channel-card');
@@ -692,7 +692,6 @@ function channelWithGuide(channel, { compact = false, upcoming } = {}) {
       const now = Date.now();
       const current = onAir(guide, channel.epgId, now);
       if (hours) hours.textContent = current ? `${scheduleTime.format(current.start)} – ${scheduleTime.format(current.stop)}` : '';
-      upcoming?.(channel, (guide.get(channel.epgId) || []).filter(p => p.start > now).at(-1));
       name.textContent = current?.title || '';
       subtitle.textContent = current?.subtitle || '';
       progress.value = current?.percent ?? 0;
@@ -705,7 +704,6 @@ function channelWithGuide(channel, { compact = false, upcoming } = {}) {
     } catch {
       info.hidden = progress.hidden = true;
       if (compact) tile.setAttribute('aria-label', channel.playable ? `Ver ${channel.name}` : `Abrir la web de ${channel.name}`);
-      upcoming?.(channel, null);
     }
     finally { tile.epgBusy = false; }
   };
@@ -734,35 +732,15 @@ function channelsPage(selected) {
     ),
   );
   if (mobileLayout.matches) {
-    const schedule = el('section', { class: 'mobile-schedule', hidden: true }, el('h2', {}, 'Guía TV'));
-    const guideList = el('ul', {});
-    schedule.append(guideList);
-    const next = new Map(), now = Date.now();
-    const update = (channel, programme) => {
-      if (!guideList.isConnected) return;
-      if (programme) next.set(channel.id, { programme, channel });
-      else next.delete(channel.id);
-      const shown = [...next.values()].filter(item => item.programme.start > Math.max(now, Date.now())).sort((a, b) =>
-        a.programme.start - b.programme.start || a.channel.name.localeCompare(b.channel.name, 'es')).slice(0, 6);
-      const fingerprint = JSON.stringify(shown.map(({ programme, channel }) => [channel.id, programme.start, programme.title, channel.name]));
-      if (guideList.dataset.shown === fingerprint) return;
-      guideList.dataset.shown = fingerprint;
-      guideList.replaceChildren(...shown.map(({ programme, channel }) => el('li', {},
-        el('button', { type: 'button', onclick: () => open(channel), 'aria-label': `Ver ${channel.name} · Próximo: ${programme.title}` },
-          el('time', { datetime: new Date(programme.start).toISOString() }, scheduleTime.format(programme.start)),
-          el('span', {}, programme.title, el('small', {}, channel.name))))));
-      schedule.hidden = !shown.length;
-    };
     const seen = new Set();
     const lineup = [];
     for (const [group, channels] of map) {
       if (selected && selected !== group) continue;
       for (const channel of channels) if (!seen.has(channel.id) && mobileTvPlayable(channel)) { seen.add(channel.id); lineup.push(channel); }
     }
-    const cards = lineup.map(c => channelWithGuide(c, { compact: true, upcoming: update }));
+    const cards = lineup.map(c => channelWithGuide(c, { compact: true }));
     return [el('h1', { class: 'mobile-page-title' }, 'TV en directo'), chips,
-      el('div', { class: 'mobile-channel-list' }, cards.slice(0, 3)), schedule,
-      cards.length > 3 ? el('div', { class: 'mobile-channel-list' }, cards.slice(3)) : null].filter(Boolean);
+      el('div', { class: 'mobile-channel-list' }, cards)];
   }
   const nodes = [chips];
   for (const [group, channels] of map) {

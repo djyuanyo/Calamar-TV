@@ -16,7 +16,7 @@ import { luluFolder, scanLulu, libraryFromScan, matchUnmatched, rememberFolderMa
 import { scanFolders, folderReference } from './library-folders.js';
 import { videoKey } from './library-sync.js';
 import { lulustreamEmbed, webPlayback, LULU_ENDPOINT, LULU_PUBLIC_ORIGIN } from './catalog.js';
-import { luluPublicLinks, luluStorageLinks, luluWebLinks } from './lulu-links.js';
+import { luluPublicLinks, luluStorageLinks, luluWebLinks, driveCatalogLinks } from './lulu-links.js';
 import { madridDay } from './audience.js';
 import { playbackTimer } from './sleep-timer.js';
 
@@ -48,7 +48,7 @@ export async function fetchLibrary({ fresh = false, fetcher = globalThis.fetch }
     const parts = await Promise.all(Array.from({ length: count }, (_, n) => part(`${section}-${n}`)));
     sections[section] = parts.flatMap((p) => p?.items || []);
   }));
-  cached = { sections: luluWebLinks(sections), attribution: index?.attribution || '', updatedAt: index?.updatedAt || '' };
+  cached = { sections: driveCatalogLinks(luluWebLinks(sections)), attribution: index?.attribution || '', updatedAt: index?.updatedAt || '' };
   cachedAt = Date.now();
   return cached;
 }
@@ -1096,7 +1096,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     // Each title keeps the day it arrived: new ones are «Recién llegada» for a month if they are from this year.
     const prepared = Object.fromEntries(LIBRARY_SECTIONS.map((s) => [s.key, (sections[s.key] || []).map(item =>
       applyEpisodeTitles(keepArtwork(Object.values(current.sections).flat().find(old => old.id === item.id), item)))]));
-    const next = stampAdded(luluPublicLinks(prepared).sections, current.sections);
+    const next = stampAdded(driveCatalogLinks(luluPublicLinks(prepared).sections), current.sections);
     const publicSections = {}, pending = {};
     for (const [section, items] of Object.entries(next)) {
       publicSections[section] = items.filter(item => !item.pendingIdentification);

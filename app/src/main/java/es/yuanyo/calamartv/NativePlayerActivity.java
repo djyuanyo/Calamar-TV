@@ -283,11 +283,20 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     stage.addView(programmeOverlay, size);
   }
   private AudienceSession audience;
+  private boolean recentChannelRecorded;
+  private void reportWatching(boolean playing) {
+    if (audience != null) audience.watching(playing);
+    String channel = getIntent().getStringExtra("recent_channel");
+    if (playing && !recentChannelRecorded && channel != null && Profiles.signedIn() && Profiles.active() != null) {
+      recentChannelRecorded = true;
+      Profiles.markChannelWatched(this, channel);
+    }
+  }
   private Runnable stopAccess;
   private final Runnable audiencePlayback=new Runnable(){public void run(){
     if(!matchActive||audience==null)return;
-    if(webMode&&browser!=null){final WebView current=browser;current.evaluateJavascript("(function(){var v=document.querySelector('video');return !!v&&!v.paused&&!v.ended&&v.readyState>=3;})()", value -> {if(matchActive&&browser==current&&webMode)audience.watching("true".equals(value));});}
-    else audience.watching(castPlayback || player!=null&&player.isPlaying());
+    if(webMode&&browser!=null){final WebView current=browser;current.evaluateJavascript("(function(){var v=document.querySelector('video');return !!v&&!v.paused&&!v.ended&&v.readyState>=3;})()", value -> {if(matchActive&&browser==current&&webMode)reportWatching("true".equals(value));});}
+    else reportWatching(castPlayback || player!=null&&player.isPlaying());
     handler.postDelayed(this,10000);
   }};
   private boolean matchActive, matchBusy;
@@ -592,7 +601,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
                 : directUrls.isEmpty() ? null : directUrls.get(Math.min(selection, directUrls.size() - 1))),
         title, () -> {
           castPlayback = true;
-          if(audience!=null)audience.watching(true);
+          reportWatching(true);
           if (player != null) player.pause();
           if (browser != null) browser.onPause();
           handler.removeCallbacks(renewal);
@@ -1354,7 +1363,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         });
     player.addListener(
         new Player.Listener() {
-          @Override public void onIsPlayingChanged(boolean playing){if(instance==player&&audience!=null&&matchActive)audience.watching(castPlayback||playing);}
+          @Override public void onIsPlayingChanged(boolean playing){if(instance==player&&audience!=null&&matchActive)reportWatching(castPlayback||playing);}
           @Override
           public void onTracksChanged(Tracks tracks) {
             // Media3 can start without audio if Android doesn't have the original decoder.

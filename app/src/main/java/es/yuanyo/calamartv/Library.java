@@ -897,7 +897,7 @@ final class Library {
       if (!mixDocumentaries || !("movies".equals(section) || "series".equals(section))) return items(section);
       List<Item> visible = new ArrayList<>(items(section));
       for (Item item : items("documentaries"))
-        if (section.equals(MobileLibrary.documentaryShelf(item.episodes.size()))) visible.add(item);
+        if (section.equals(MobileLibrary.documentaryShelf(MobileLibrary.documentaryChapters(item.episodes)))) visible.add(item);
       return visible;
     }
 
