@@ -9,7 +9,7 @@ import test from 'node:test';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createIptvHls, createPressureGate } from '../hosting/iptv-vps/hls.mjs';
 import { openUpstream } from '../hosting/iptv-vps/upstream.mjs';
-import { activeIptvViewers, iptvOverflow } from '../web/iptv-vps.js';
+import { activeIptvViewers, iptvOverflow, isIptvOverflow } from '../web/iptv-vps.js';
 import { webPlayback } from '../web/catalog.js';
 
 test('IPTV pressure requires sustained load and has a lower recovery threshold', () => {
@@ -19,18 +19,46 @@ test('IPTV pressure requires sustained load and has a lower recovery threshold',
   assert.deepEqual(Array.from({ length: 8 }, () => observe(0.60)), [true, true, true, true, true, true, true, false]);
 });
 
-test('only a configured hosting decision becomes a local MPEG-TS playback address', async () => {
+test('overflow uses .es admission and the same local stream only on an explicit hosting decision', async () => {
   const key = '0'.repeat(32);
-  const origin = `https://video.calamarmenciano.com/iptv-hls/${key}/index.m3u8`;
-  const result = await iptvOverflow(origin, async (url, options) => {
-    assert.equal(url, `https://calamarmenciano.com/calamar-tv-relay.php?admission=${key}`);
-    assert.equal(options.redirect, 'error');
-    return Response.json({ hosting: true, url: 'https://invalid.example/live.ts' });
-  });
-  assert.equal(result, `https://calamarmenciano.com/calamar-tv-relay.php?stream=1&backup=${key}`);
-  assert.deepEqual(webPlayback(result, { pages: true }), { ok: true, kind: 'ts', relay: false });
-  assert.equal(await iptvOverflow(origin, async () => Response.json({ hosting: 'true' })), null);
-  assert.equal(await iptvOverflow(origin, async () => new Response('', { status: 503 })), null);
+  const old = 'https://calamarmenciano.com/calamar-tv-relay.php';
+  const relay = 'https://calamarmenciano.es/calamar-tv-relay.php';
+  const origin = `https://video.calamarmenciano.es/iptv-hls/${key}/index.m3u8`;
+  const stream = `${relay}?stream=1&backup=${key}`;
+  const sample = Buffer.alloc(188 * 3);
+  for (let i = 0; i < sample.length; i += 188) sample[i] = 0x47;
+  const calls = [];
+  const fixture = async (url, options) => {
+    calls.push(url);
+    if (url === `${relay}?admission=${key}`) {
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.cache, 'no-store');
+      return Response.json({ hosting: true, url: 'https://invalid.example/live.ts' });
+    }
+    assert.equal(url, stream);
+    return new Response(sample, { headers: { 'Content-Type': 'video/mp2t' } });
+  };
+  const authorized = await iptvOverflow(origin, fixture);
+  assert.equal(authorized, stream);
+  assert.deepEqual(webPlayback(authorized, { pages: true }), { ok: true, kind: 'ts', relay: false });
+  const reply = await fixture(authorized);
+  assert.equal(reply.headers.get('content-type'), 'video/mp2t');
+  assert.deepEqual(new Uint8Array(await reply.arrayBuffer()).filter((value, i) => i % 188 === 0), Uint8Array.from([0x47, 0x47, 0x47]));
+  assert.deepEqual(calls, [`${relay}?admission=${key}`, stream]);
+  assert.ok(isIptvOverflow(`${old}?stream=1&backup=${key}`));
+  assert.ok(isIptvOverflow(stream));
+  assert.equal(isIptvOverflow(stream + '&extra=1'), false);
+  assert.equal(isIptvOverflow(stream.replace('.es/', '.es.example.org/')), false);
+
+  for (const fail of [
+    () => Response.json({ hosting: false }),
+    () => Response.json({ hosting: 'true' }),
+    () => new Response('', { status: 503 }),
+    () => { throw new Error('admission unavailable'); },
+  ]) assert.equal((await iptvOverflow(origin, async url => {
+    assert.equal(url, `${relay}?admission=${key}`);
+    return fail();
+  })) || origin, origin, 'a false or unavailable response keeps the original VPS stream');
   assert.equal(await iptvOverflow('https://example.com/live.m3u8', async () => assert.fail('unexpected request')), null);
 });
 
