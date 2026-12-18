@@ -41,9 +41,19 @@ final class LibraryRoutes {
     return code == null ? null : LULU_ENDPOINT + "?code=" + code + "&hls=1";
   }
 
+  static String luluCatalogLink(String address) {
+    String code = luluCode(address);
+    if (code == null) return address;
+    URI uri = https(address);
+    return "https://luplaylu.com/d/" + code
+        + (uri.getRawQuery() == null ? "" : "?" + uri.getRawQuery())
+        + (uri.getRawFragment() == null ? "" : "#" + uri.getRawFragment());
+  }
+
   static String catalogUrl(String original, String updated) {
-    String updatedCode = luluCode(updated);
-    if (updatedCode != null && (original.isEmpty() || updatedCode.equals(luluCode(original)))) return updated;
+    String updatedCode = luluCode(updated), originalCode = luluCode(original);
+    if (originalCode != null) return luluCatalogLink(original);
+    if (updatedCode != null && (original == null || original.trim().isEmpty())) return luluCatalogLink(updated);
     String migratedDrive = drive(original, false);
     return migratedDrive != null ? migratedDrive : original;
   }

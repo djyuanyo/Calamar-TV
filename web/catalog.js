@@ -228,7 +228,7 @@ export function streamFailureReport({ details = '', code = 0, url = '', expiry =
 /** How the browser can play a URL: 'hls', 'video', or a reason it needs the app. */
 // LuluStream links (the video page, /d/ or /e/) play in LuluStream's own player, embedded in ours.
 // LuluStream serves the same videos under several names (lulustream.com, luluvdo.com, luluvido.com, lulu.st…).
-export const LULU_PUBLIC_ORIGIN = 'https://www.luplaylu.com';
+export const LULU_PUBLIC_ORIGIN = 'https://luplaylu.com';
 const LULU_EMBED_ORIGIN = 'https://luplaylu.com';
 export const LULU_HOST = /^(?:www\.)?(?:(?:lplaygo|luplaylu)\.com|(?:lulustream|luluvdoo?|luluvido|luluvid|lulu)\.(?:com|st|to|net|org|io|live|pw))$/;
 export function lulustreamEmbed(url) {
@@ -237,6 +237,14 @@ export function lulustreamEmbed(url) {
     const code = u.pathname.match(/^\/(?:e\/|d\/|v\/)?([A-Za-z0-9]{8,20})(?:\.html)?\/?$/)?.[1];
     return u.protocol === 'https:' && !u.username && !u.password && !u.port && LULU_HOST.test(u.hostname) && code && code !== 'api' ? `${LULU_EMBED_ORIGIN}/e/${code}` : null;
   } catch { return null; }
+}
+
+/** The public video-page URL; preserve the video identity, query and fragment. */
+export function luluCatalogLink(address) {
+  const embed = lulustreamEmbed(address);
+  if (!embed) return address;
+  const source = new URL(String(address).trim());
+  return `${LULU_PUBLIC_ORIGIN}/d/${embed.split('/').pop()}${source.search}${source.hash}`;
 }
 
 export const LULU_ENDPOINT = 'https://calamarmenciano.es/calamar-lulu.php';

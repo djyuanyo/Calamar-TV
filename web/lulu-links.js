@@ -1,12 +1,4 @@
-import { LULU_PUBLIC_ORIGIN, lulustreamEmbed, canonicalDriveLink } from './catalog.js';
-
-const LEGACY_APP_ORIGIN = 'https://luluvido.com';
-
-function withOrigin(address, origin) {
-  if (!lulustreamEmbed(address)) return address;
-  const u = new URL(address.trim());
-  return origin + u.pathname + u.search + u.hash;
-}
+import { lulustreamEmbed, luluCatalogLink, canonicalDriveLink } from './catalog.js';
 
 function mapSources(sections, edit) {
   return Object.fromEntries(Object.entries(sections || {}).map(([section, items]) => [section, (items || []).map(item => (
@@ -23,43 +15,48 @@ export function driveCatalogLinks(sections) {
   }));
 }
 
-/** Change only the host. Include additional video sources as well as movies and episodes. */
+/** Correct every video page, including episodes and additional sources, without changing identities. */
 export function luluPublicLinks(sections) {
   let changed = 0;
   const move = address => {
-    const next = withOrigin(address, LULU_PUBLIC_ORIGIN);
+    const next = luluCatalogLink(address);
     if (next !== address) changed++;
     return next;
   };
   return {
-    sections: mapSources(sections, item => ({
-      ...item,
-      ...(typeof item.url === 'string' ? { url: move(item.url) } : {}),
-      ...(Array.isArray(item.mirrors) ? { mirrors: item.mirrors.map(move) } : {}),
-    })),
+    sections: mapSources(sections, item => {
+      const next = { ...item };
+      const primary = lulustreamEmbed(item.url);
+      const alternate = lulustreamEmbed(item.luluUrl);
+      // The old companion field is accepted only for the same video, never for a replaced source.
+      if (typeof item.url === 'string') next.url = move(item.url);
+      if ((!item.url || !String(item.url).trim()) && alternate) {
+        next.url = luluCatalogLink(item.luluUrl);
+        changed++;
+      }
+      if (typeof item.luluUrl === 'string') {
+        if (alternate && (alternate === primary || !item.url || !String(item.url).trim())) {
+          next.luluUrl = move(item.luluUrl);
+        } else {
+          delete next.luluUrl;
+          changed++;
+        }
+      }
+      if (Array.isArray(item.mirrors)) next.mirrors = item.mirrors.map(move);
+      return next;
+    }),
     changed,
   };
 }
 
-/** The current Android app only reads url and only accepts the previous provider names. */
+/** Current clients support luplaylu directly; retain the companion field with the same canonical URL. */
 export function luluStorageLinks(sections) {
-  return mapSources(sections, item => {
-    if (typeof item.url !== 'string' || !item.url.startsWith(LULU_PUBLIC_ORIGIN + '/') || !lulustreamEmbed(item.url)) {
-      if (!item.luluUrl) return item;
-      const { luluUrl: obsolete, ...rest } = item;
-      return rest;
-    }
-    return { ...item, url: withOrigin(item.url, LEGACY_APP_ORIGIN), luluUrl: item.url };
-  });
+  return mapSources(luluPublicLinks(sections).sections, item => (
+    lulustreamEmbed(item.url) ? { ...item, luluUrl: item.url } : item
+  ));
 }
 
-/** Read the new URL on web, only if it represents the same exact legacy entry. */
+/** Normalize old publications immediately for viewing, even before an administrator republishes. */
 export function luluWebLinks(sections) {
-  return mapSources(sections, item => (
-    typeof item.luluUrl === 'string' && item.luluUrl.startsWith(LULU_PUBLIC_ORIGIN + '/') &&
-    lulustreamEmbed(item.luluUrl) &&
-    withOrigin(item.luluUrl, LEGACY_APP_ORIGIN) === item.url
-      ? { ...item, url: item.luluUrl }
-      : item
-  ));
+  return luluPublicLinks(sections).sections;
 }

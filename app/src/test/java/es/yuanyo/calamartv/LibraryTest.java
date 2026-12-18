@@ -202,7 +202,7 @@ public class LibraryTest {
 
   @Test public void newLuluStreamDomainsKeepMoviesAndSeriesInTheCatalogue() throws Exception {
     String old = "https://luluvido.com/abc123def456";
-    String newer = "https://www.luplaylu.com/abc123def456";
+    String newer = "https://luplaylu.com/d/abc123def456";
     String chapter = "https://lplaygo.com/e/episode12345";
     Library.Item newFilm = new Library.Item(new JSONObject().put("url", newer));
     assertTrue(newFilm.playable());
@@ -212,13 +212,16 @@ public class LibraryTest {
     Library.Item show = new Library.Item(new JSONObject().put("kind", "tv")
         .put("episodes", new JSONArray().put(new JSONObject().put("id", "episode-1").put("episode", 1).put("url", chapter))));
     assertTrue(show.playable());
-    assertEquals(chapter, show.episodes.get(0).url);
+    assertEquals("https://luplaylu.com/d/episode12345", show.episodes.get(0).url);
     assertEquals("https://calamarmenciano.es/calamar-lulu.php?code=episode12345&hls=1", Library.Media.hosting(chapter));
     assertFalse(Library.Media.allowed("https://www.luplaylu.com.invalid/abc123def456"));
     assertFalse(Library.Media.allowed("https://test@www.luplaylu.com/abc123def456"));
     assertFalse(Library.Media.allowed("https://www.luplaylu.com:9443/abc123def456"));
     String other = "https://www.luplaylu.com/another12345";
-    assertEquals(old, new Library.Item(new JSONObject().put("url", old).put("luluUrl", other)).url);
+    assertEquals(newer, new Library.Item(new JSONObject().put("url", old).put("luluUrl", other)).url);
+    assertEquals("https://luplaylu.com/d/abc123def456?track=es#t=15", LibraryRoutes.luluCatalogLink("https://www.luplaylu.com/abc123def456.html?track=es#t=15"));
+    assertEquals(newer, LibraryRoutes.luluCatalogLink(newer));
+    assertEquals("https://example.com/movie.mp4", LibraryRoutes.luluCatalogLink("https://example.com/movie.mp4"));
     JSONObject movies = new JSONObject().put("id", "movie-1").put("url", newer);
     JSONObject series = new JSONObject().put("id", "show-1").put("kind", "tv")
         .put("episodes", new JSONArray().put(new JSONObject().put("id", "episode-1").put("episode", 1).put("url", chapter)));

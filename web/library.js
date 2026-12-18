@@ -16,7 +16,7 @@ import { luluFolder, scanLulu, libraryFromScan, matchUnmatched, rememberFolderMa
 import { scanFolders, folderReference } from './library-folders.js';
 import { videoKey } from './library-sync.js';
 import { lulustreamEmbed, webPlayback, LULU_ENDPOINT, LULU_PUBLIC_ORIGIN } from './catalog.js';
-import { luluPublicLinks, luluStorageLinks, luluWebLinks, driveCatalogLinks } from './lulu-links.js';
+import { luluPublicLinks, luluStorageLinks, driveCatalogLinks } from './lulu-links.js';
 import { madridDay } from './audience.js';
 import { playbackTimer } from './sleep-timer.js';
 
@@ -46,9 +46,12 @@ export async function fetchLibrary({ fresh = false, fetcher = globalThis.fetch }
   const sections = {};
   if (index) await Promise.all(Object.entries(index.sections || {}).map(async ([section, count]) => {
     const parts = await Promise.all(Array.from({ length: count }, (_, n) => part(`${section}-${n}`)));
-    sections[section] = parts.flatMap((p) => p?.items || []);
+    if (parts.some(p => !Array.isArray(p?.items))) throw new Error('El catálogo no se ha descargado completo. Vuelve a intentarlo.');
+    sections[section] = parts.flatMap(p => p.items);
   }));
-  cached = { sections: driveCatalogLinks(luluWebLinks(sections)), attribution: index?.attribution || '', updatedAt: index?.updatedAt || '' };
+  const corrected = luluPublicLinks(sections);
+  cached = { sections: driveCatalogLinks(corrected.sections), attribution: index?.attribution || '', updatedAt: index?.updatedAt || '',
+    luluMigrationCount: corrected.changed, luluMigrationSections: corrected.sections };
   cachedAt = Date.now();
   return cached;
 }
@@ -1475,19 +1478,20 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
         el('ul', {}, result.unknown.map((line) => el('li', {}, line))));
     } catch (error) { scanNote.textContent = error.message; } finally { scanButton.disabled = false; mixedScan.disabled = false; vidaraScan.disabled = false; saveFolders.disabled = false; }
   } }, 'Leer carpetas de LuluStream');
-  // Publish only after an administrator chooses the bulk migration button.
+  // The initial admin load fixes existing URLs automatically using the ordinary authorized publication.
+  // Keep the manual control as a status check and for later imports/edits.
   const moveButton = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
     moveButton.disabled = true;
     try {
       requireLibraryReady();
       const { sections, changed } = luluPublicLinks(current.sections);
       const host = new URL(LULU_PUBLIC_ORIGIN).hostname;
-      if (!changed) { scanNote.textContent = `Todos los enlaces de LuluStream ya están en ${host}.`; return; }
+      if (!changed) { scanNote.textContent = `Todos los enlaces de LuluStream ya están en ${host}/d/.`; return; }
       scanNote.textContent = `Migrando ${changed} enlaces de LuluStream…`;
       await store(sections);
-      scanNote.textContent = `Hecho: ${changed} ${changed === 1 ? 'enlace cambiado' : 'enlaces cambiados'} a ${host} (películas, documentales y capítulos).`;
+      scanNote.textContent = `Hecho: ${changed} ${changed === 1 ? 'enlace cambiado' : 'enlaces cambiados'} a ${host}/d/ (películas, documentales y capítulos).`;
     } catch (error) { scanNote.textContent = error.message; } finally { moveButton.disabled = false; }
-  } }, 'Cambiar todos los enlaces de LuluStream a www.luplaylu.com');
+  } }, 'Corregir enlaces de LuluStream (/d/)');
 
   // ---- Identify a pending title or correct an existing TMDB record ----
   function openMatcher(sectionKey, item) {
@@ -1722,7 +1726,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
   }
 
   const configurationPanel = el('details', { class: 'image-settings' }, el('summary', {}, 'Configuración: TMDB, LuluStream, Google Drive y Vidara'));
-  const initialControls = [scanButton, mixedScan, saveFolders, saveKey, saveLulu, saveDrive, saveVidara, readVidara];
+  const initialControls = [scanButton, mixedScan, saveFolders, saveKey, saveLulu, saveDrive, saveVidara, readVidara, moveButton];
   initialControls.forEach(control => { control.disabled = true; });
   scanNote.textContent = 'Cargando configuración…';
   (async () => {
@@ -1730,7 +1734,21 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       const library = await fetchLibrary({ fresh: true });
       const { importState, ...configuration } = await readSettings();
       settings = configuration;
-      const { matches = {}, pending = {} } = JSON.parse(importState || '{}');
+      const imported = JSON.parse(importState || '{}');
+      const { matches = {}, pending = {} } = imported;
+      const repairedPending = luluPublicLinks(pending);
+      const correctedCount = (library.luluMigrationCount || 0) + repairedPending.changed;
+      if (correctedCount) {
+        // Publish the normalized original sections, not an incomplete cached list or a rescanned folder.
+        // The existing transaction rejects concurrent edits and preserves private settings.
+        scanNote.textContent = `Corrigiendo ${correctedCount} enlaces de LuluStream…`;
+        const publication = libraryParts(luluStorageLinks(library.luluMigrationSections));
+        await publish({ ...publication, importState: JSON.stringify({ ...imported, matches, pending: repairedPending.sections }),
+          beforeUpdatedAt: library.updatedAt || '' });
+        library.updatedAt = publication.index.updatedAt;
+        library.luluMigrationCount = 0;
+        cachedAt = Date.now();
+      }
       remembered = matches;
       if (settings.tmdb) key.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       if (settings.vidara) vidaraKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
@@ -1740,11 +1758,12 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       for (const {section,input} of folderInputs) input.value=(settings.sourceFolders||[]).filter(s=>s.section===section.key && s.url).map(s=>s.url).join('\n');
       if (settings.lulu) luluKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       current = { ...library, sections: Object.fromEntries(LIBRARY_SECTIONS.map(({ key }) => [
-        key, [...(library.sections[key] || []), ...(pending[key] || [])],
+        key, [...(library.sections[key] || []), ...(repairedPending.sections[key] || [])],
       ])) };
       drawList();
       libraryReady = true;
-      scanNote.textContent = settings.lulu ? 'Clave de LuluStream guardada.' : 'No hay una clave de LuluStream guardada.';
+      scanNote.textContent = correctedCount ? `Hecho: ${correctedCount} enlaces de LuluStream corregidos automáticamente a luplaylu.com/d/.`
+        : settings.lulu ? 'Clave de LuluStream guardada.' : 'No hay una clave de LuluStream guardada.';
       // The top follows TMDB by itself: once a day, when the administrator opens this page.
       let last = '';
       try { last = localStorage.getItem(TOP_REFRESHED) || ''; } catch {}

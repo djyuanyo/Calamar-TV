@@ -89,11 +89,11 @@ test('the folders are read as films, series with seasons and documentaries', asy
   const seen = [];
   const scan = await scanLulu('clave123456', { fetcher: lulu, onFolder: (name) => seen.push(name) });
   assert.deepEqual(scan.films.map((f) => [f.section, f.title, f.year, f.link]), [
-    ['movies', 'Torrente Presidente', 2025, 'https://www.luplaylu.com/torrente2025a'],
-    ['movies', 'Avatar', 2009, 'https://www.luplaylu.com/avatar2009abc'],
-    ['documentaries', 'Nuestro planeta', null, 'https://www.luplaylu.com/planeta12345']]);
+    ['movies', 'Torrente Presidente', 2025, 'https://luplaylu.com/d/torrente2025a'],
+    ['movies', 'Avatar', 2009, 'https://luplaylu.com/d/avatar2009abc'],
+    ['documentaries', 'Nuestro planeta', null, 'https://luplaylu.com/d/planeta12345']]);
   assert.deepEqual(scan.series.map((s) => [s.section, s.title, s.episodes.map((e) => [e.season, e.episode, e.link])]), [
-    ['series', 'Los hombres de Paco', [[1, 1, 'https://www.luplaylu.com/paco1x01aaaa'], [1, 2, 'https://www.luplaylu.com/paco1x02aaaa'], [2, 1, 'https://www.luplaylu.com/paco2x01bbbb']]]]);
+    ['series', 'Los hombres de Paco', [[1, 1, 'https://luplaylu.com/d/paco1x01aaaa'], [1, 2, 'https://luplaylu.com/d/paco1x02aaaa'], [2, 1, 'https://luplaylu.com/d/paco2x01bbbb']]]]);
   assert.equal(scan.unknown.length, 1);
   assert.match(scan.unknown[0], /Making of/);
   assert.ok(!seen.includes('Otros'));
@@ -113,20 +113,20 @@ test('the scan is matched in TMDB and merged with the titles added by hand', asy
     if (path === '/tv/4500/season/2') return json({ episodes: [] });
     return json({}, 404);
   };
-  const byHand = { id: 'm999', kind: 'movie', title: 'A mano', url: 'https://www.luplaylu.com/amano123456', tmdb: { title: 'A mano' } };
+  const byHand = { id: 'm999', kind: 'movie', title: 'A mano', url: 'https://luplaylu.com/d/amano123456', tmdb: { title: 'A mano' } };
   const oldPaco = { id: 's4500', kind: 'tv', title: 'Los hombres de Paco', tmdb: { id: 4500 }, episodes: [
-    { id: 'e4500x1x1', season: 1, episode: 1, url: 'https://www.luplaylu.com/manual1x01xx' }, { id: 'e4500x1x3', season: 1, episode: 3, url: 'https://www.luplaylu.com/manual1x03xx' },
-    { id: 'e4500x3x1', season: 3, episode: 1, url: 'https://www.luplaylu.com/paco3x01cccc' }] };
+    { id: 'e4500x1x1', season: 1, episode: 1, url: 'https://luplaylu.com/d/manual1x01xx' }, { id: 'e4500x1x3', season: 1, episode: 3, url: 'https://luplaylu.com/d/manual1x03xx' },
+    { id: 'e4500x3x1', season: 3, episode: 1, url: 'https://luplaylu.com/d/paco3x01cccc' }] };
   const progress = [];
   const result = await libraryFromScan(scan, { movies: [byHand], series: [oldPaco], documentaries: [] }, 'abcdef0123456789abcdef0123456789',
     { fetcher: tmdb, onProgress: (n, total) => progress.push(`${n}/${total}`) });
-  assert.deepEqual(result.sections.movies.map((m) => [m.id, m.url]), [['m999', 'https://www.luplaylu.com/amano123456'], ['m19995', 'https://www.luplaylu.com/avatar2009abc'], ['m1', 'https://www.luplaylu.com/torrente2025a']]);
+  assert.deepEqual(result.sections.movies.map((m) => [m.id, m.url]), [['m999', 'https://luplaylu.com/d/amano123456'], ['m19995', 'https://luplaylu.com/d/avatar2009abc'], ['m1', 'https://luplaylu.com/d/torrente2025a']]);
   assert.deepEqual(result.sections.series[0].episodes.map((e) => [e.season, e.episode, e.name, e.url]), [
-    [1, 1, 'Piloto', 'https://www.luplaylu.com/paco1x01aaaa'], [1, 2, 'Segundo', 'https://www.luplaylu.com/paco1x02aaaa'], [1, 3, '', 'https://www.luplaylu.com/manual1x03xx'],
-    [2, 1, '', 'https://www.luplaylu.com/paco2x01bbbb'], [3, 1, undefined, 'https://www.luplaylu.com/paco3x01cccc']]);
+    [1, 1, 'Piloto', 'https://luplaylu.com/d/paco1x01aaaa'], [1, 2, 'Segundo', 'https://luplaylu.com/d/paco1x02aaaa'], [1, 3, '', 'https://luplaylu.com/d/manual1x03xx'],
+    [2, 1, '', 'https://luplaylu.com/d/paco2x01bbbb'], [3, 1, undefined, 'https://luplaylu.com/d/paco3x01cccc']]);
   assert.deepEqual(result.added, { films: 2, shows: 1, episodes: 3, pending: 1 });
   // Not in TMDB: added anyway with the file's name, to be matched in the admin page.
-  assert.deepEqual(result.sections.documentaries, [{ id: 'uplaneta12345', kind: 'movie', title: 'Nuestro planeta', year: null, file: 'Nuestro planeta.mp4', url: 'https://www.luplaylu.com/planeta12345', status: 'unmatched', fromFolder: true, folderSources: { planeta12345: ['lulu:library:documentaries'] } }]);
+  assert.deepEqual(result.sections.documentaries, [{ id: 'uplaneta12345', kind: 'movie', title: 'Nuestro planeta', year: null, file: 'Nuestro planeta.mp4', url: 'https://luplaylu.com/d/planeta12345', status: 'unmatched', fromFolder: true, folderSources: { planeta12345: ['lulu:library:documentaries'] } }]);
   assert.ok(result.unknown.some((line) => /Nuestro planeta.*sin ficha de TMDB/.test(line)));
   assert.deepEqual(progress, ['1/4', '2/4', '3/4', '4/4']);
 });
@@ -153,16 +153,16 @@ test('titles TMDB does not find are added, matched by hand, and recognised by th
   const first = await libraryFromScan(await scanLulu('clave123456', { fetcher: fetchLulu }), { movies: [], series: [], documentaries: [] }, key, { fetcher: tmdb });
   assert.deepEqual(first.added, { films: 0, shows: 0, episodes: 0, pending: 2 });
   const [film] = first.sections.movies, [show] = first.sections.series;
-  assert.deepEqual([film.id, film.status, film.title, film.url], ['urara12345678', 'unmatched', 'Rarisima', 'https://www.luplaylu.com/rara12345678']);
+  assert.deepEqual([film.id, film.status, film.title, film.url], ['urara12345678', 'unmatched', 'Rarisima', 'https://luplaylu.com/d/rara12345678']);
   assert.deepEqual([show.id, show.status, show.folder, show.episodes.map((e) => [e.season, e.episode, e.url])],
-    ['userie-rara', 'unmatched', 'Serie rara', [[1, 1, 'https://www.luplaylu.com/serie1x01aaa'], [1, 2, 'https://www.luplaylu.com/serie1x02aaa']]]);
+    ['userie-rara', 'unmatched', 'Serie rara', [[1, 1, 'https://luplaylu.com/d/serie1x01aaa'], [1, 2, 'https://luplaylu.com/d/serie1x02aaa']]]);
 
   // In the admin page the right TMDB record is chosen: the links go with it.
   const movie = await matchUnmatched(film, 77, null, key, tmdb);
-  assert.deepEqual([movie.id, movie.tmdb.title, movie.url], ['m77', 'La rarísima', 'https://www.luplaylu.com/rara12345678']);
+  assert.deepEqual([movie.id, movie.tmdb.title, movie.url], ['m77', 'La rarísima', 'https://luplaylu.com/d/rara12345678']);
   const series = await matchUnmatched(show, 88, null, key, tmdb);
   assert.deepEqual([series.id, series.folder, series.episodes.map((e) => [e.episode, e.name, e.url])],
-    ['s88', 'Serie rara', [[1, 'Uno', 'https://www.luplaylu.com/serie1x01aaa'], [2, 'Dos', 'https://www.luplaylu.com/serie1x02aaa']]]);
+    ['s88', 'Serie rara', [[1, 'Uno', 'https://luplaylu.com/d/serie1x01aaa'], [2, 'Dos', 'https://luplaylu.com/d/serie1x02aaa']]]);
 
   // Reading the folders again keeps those records (by link and by folder) instead of adding them again.
   rare[4].files.push({ file_code: 'serie1x03aaa', title: '1x03.mp4' });

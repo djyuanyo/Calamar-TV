@@ -143,32 +143,61 @@ test('platform buttons and the platform page with every section together', () =>
 });
 
 import { luluPublicLinks, luluStorageLinks, luluWebLinks } from '../web/lulu-links.js';
-test('the LuluStream migration keeps slugs and all URL components apart from the domain', () => {
+test('all LuluStream catalogue links use the /d/ video page without changing other sources or the video code', () => {
   const direct = 'https://calamarmenciano.com/PELIS/C.mp4';
   const vidara = 'https://vidara.to/v/XYZ988654321';
-  const already = 'https://www.luplaylu.com/xyz987654321';
+  const already = 'https://luplaylu.com/d/xyz987654321';
   const movie = 'https://lulustream.com/abc123def456';
   const chapter = 'https://www.luluvdo.com/d/ep1code12345.html?track=es#t=15';
   const from = { movies: [{ id: 'a', url: movie, mirrors: [vidara, 'https://lplaygo.com/v/mirror123456'] }, { id: 'b', url: already }, { id: 'c', url: direct }],
     series: [{ id: 's', episodes: [{ id: 'e1', url: chapter }, { id: 'e2', url: 'https://luplaylu.com/e/ep2code12345' }] }],
-    documentaries: [{ id: 'd', url: 'https://lplaygo.com.evil.test/notours1234' }] };
+    documentaries: [{ id: 'd', url: 'https://lplaygo.com.evil.test/notours1234' }, { id: 'd2', url:'https://www.luplaylu.com/doc123456789' }] };
   const { sections, changed } = luluPublicLinks(from);
-  assert.equal(changed, 4);
-  assert.deepEqual(sections.movies.map(m => m.url), ['https://www.luplaylu.com/abc123def456', already, direct]);
-  assert.deepEqual(sections.movies[0].mirrors, [vidara, 'https://www.luplaylu.com/v/mirror123456']);
-  assert.deepEqual(sections.series[0].episodes.map(e => e.url), ['https://www.luplaylu.com/d/ep1code12345.html?track=es#t=15', 'https://www.luplaylu.com/e/ep2code12345']);
+  assert.equal(changed, 5);
+  assert.deepEqual(sections.movies.map(m => m.url), ['https://luplaylu.com/d/abc123def456', already, direct]);
+  assert.deepEqual(sections.movies[0].mirrors, [vidara, 'https://luplaylu.com/d/mirror123456']);
+  assert.deepEqual(sections.series[0].episodes.map(e => e.url), ['https://luplaylu.com/d/ep1code12345?track=es#t=15', 'https://luplaylu.com/d/ep2code12345']);
   assert.equal(sections.documentaries[0].url, from.documentaries[0].url);
+  assert.equal(sections.documentaries[1].url, 'https://luplaylu.com/d/doc123456789');
   assert.equal(from.movies[0].url, movie);
   assert.equal(luluPublicLinks(sections).changed, 0);
   const stored = luluStorageLinks(sections);
-  assert.equal(stored.movies[0].url, 'https://luluvido.com/abc123def456');
-  assert.equal(stored.series[0].episodes[0].url, 'https://luluvido.com/d/ep1code12345.html?track=es#t=15');
+  assert.equal(stored.movies[0].url, sections.movies[0].url);
+  assert.equal(stored.movies[0].luluUrl, sections.movies[0].url);
+  assert.equal(stored.series[0].episodes[0].url, sections.series[0].episodes[0].url);
   assert.equal(stored.movies[2].url, direct);
+  assert.equal(luluPublicLinks(stored).changed, 0);
   assert.equal(luluWebLinks(stored).movies[0].url, sections.movies[0].url);
-  assert.equal(luluWebLinks(stored).series[0].episodes[0].url, sections.series[0].episodes[0].url);
   const edited = { movies: [{ ...stored.movies[0], url: direct }] };
   assert.equal(luluWebLinks(edited).movies[0].url, direct);
   assert.equal(luluStorageLinks(edited).movies[0].luluUrl, undefined);
+  const old = { movies: [{ id:'old', url: 'https://luluvido.com/abc123def456', luluUrl:'https://www.luplaylu.com/abc123def456' }] };
+  assert.equal(luluWebLinks(old).movies[0].url, 'https://luplaylu.com/d/abc123def456');
+  assert.equal(luluPublicLinks(luluStorageLinks(old)).changed, 0);
+});
+
+test('loading an old publication repairs all LuluStream URLs on read and detects a missing part before any migration', async () => {
+  const { fetchLibrary, LIBRARY_DOCS } = await import('../web/library.js');
+  const docs = {
+    index: { updatedAt: '2026-12-17T12:00:00Z', sections: { movies:1, series:1, documentaries:1 } },
+    'movies-0': {items:[{id:'m',url:'https://www.luplaylu.com/11ef68t5dl11',mirrors:['https://example.com/movie.mp4']}]},
+    'series-0': {items:[{id:'s',episodes:[{id:'e',url:'https://luluvido.com/episode12345'}]}]},
+    'documentaries-0': {items:[{id:'d',url:'https://luplaylu.com/d/document1234'}]},
+  };
+  const fetcher = async url => {
+    const name = url.slice(LIBRARY_DOCS.length).split('?')[0];
+    return docs[name] ? { ok:true, status:200, json:async () => ({fields:{json:{stringValue:JSON.stringify(docs[name])}}}) }
+      : {ok:false,status:404};
+  };
+  const read = await fetchLibrary({fresh:true,fetcher});
+  assert.equal(read.luluMigrationCount,2);
+  assert.equal(read.sections.movies[0].url,'https://luplaylu.com/d/11ef68t5dl11');
+  assert.equal(read.sections.series[0].episodes[0].url,'https://luplaylu.com/d/episode12345');
+  assert.equal(read.sections.documentaries[0].url,'https://luplaylu.com/d/document1234');
+  assert.deepEqual(read.sections.movies[0].mirrors,['https://example.com/movie.mp4']);
+  assert.equal(luluPublicLinks(luluStorageLinks(read.luluMigrationSections)).changed,0);
+  delete docs['series-0'];
+  await assert.rejects(() => fetchLibrary({fresh:true,fetcher}), /no se ha descargado completo/);
 });
 
 import { validateCatalog } from '../web/shared-catalog.js';

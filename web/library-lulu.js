@@ -135,7 +135,7 @@ export function episodeOf(file, folder = '') {
 }
 
 const SECTION_FOLDERS = { peliculas: 'movies', pelis: 'movies', movies: 'movies', series: 'series', documentales: 'documentaries', documentaries: 'documentaries' };
-const link = (code) => `${LULU_PUBLIC_ORIGIN}/${code}`;
+const link = (code) => `${LULU_PUBLIC_ORIGIN}/d/${code}`;
 
 /**
  * Walks the section folders. Films: every video under Peliculas (or straight in Documentales).

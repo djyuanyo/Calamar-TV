@@ -85,7 +85,7 @@ export async function scanFolders(sources, settings, { fetcher = globalThis.fetc
       files: data.files.map(f => {
         if (folder.provider !== 'lulu') return f;
         const code = lulustreamEmbed(f.link)?.split('/').pop() || f.code;
-        return { ...f, link: code ? `${LULU_PUBLIC_ORIGIN}/${code}` : f.link };
+        return { ...f, link: code ? `${LULU_PUBLIC_ORIGIN}/d/${code}` : f.link };
       }) };
     cache.set(key, result); return result;
   };
