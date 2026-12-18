@@ -1,4 +1,4 @@
-const endpoint = 'https://video.calamarmenciano.com/ace-metrics';
+const endpoint = 'https://video.calamarmenciano.es/ace-metrics';
 const refreshMs = 3000;
 const timeFormat = new Intl.DateTimeFormat('es-ES', { timeZone: 'Europe/Madrid', hour: '2-digit', minute: '2-digit', second: '2-digit' });
 const number = new Intl.NumberFormat('es-ES', { maximumFractionDigits: 2 });
