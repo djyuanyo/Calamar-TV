@@ -16,6 +16,16 @@ public final class OwnedIptvRouteTest {
     assertEquals(NEW, OwnedIptvRoute.canonical(NEW));
   }
 
+  @Test public void recognizesOnlyExactManagedOverflowAddresses() {
+    String path = "/calamar-tv-relay.php?stream=1&backup=" + HASH;
+    assertTrue(IptvOriginal.isOverflow("https://calamarmenciano.es" + path));
+    assertTrue(IptvOriginal.isOverflow("https://calamarmenciano.com" + path));
+    assertFalse(IptvOriginal.isOverflow("https://calamarmenciano.es" + path + "&x=1"));
+    assertFalse(IptvOriginal.isOverflow("https://calamarmenciano.es.example.org" + path));
+    assertFalse(IptvOriginal.isOverflow("https://calamarmenciano.es" + path.replace(HASH, HASH.toUpperCase(java.util.Locale.ROOT))));
+    assertFalse(IptvOriginal.isOverflow(null));
+  }
+
   @Test public void doesNotRewriteExternalOriginsOrUnsignedRouteShapes() {
     for (String address : new String[] {
         "https://video.calamarmenciano.com.example.org" + PATH,
