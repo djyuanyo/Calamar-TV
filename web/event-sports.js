@@ -1,18 +1,17 @@
-/** Prefer the feed's explicit sport. Legacy events fall back to their known competition. */
+/** A selected catalogue competition takes precedence over the feed's sport. */
 export const sportKey = value => String(value || '').normalize('NFD').replace(/\p{M}/gu, '')
   .toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 export function eventSport(event, custom, definitions) {
   const league = (custom?.leagues || []).find(league => league.id === event.leagueId);
-  const explicit = event.sport || league?.sport;
-  if (explicit) {
-    const value = sportKey(explicit);
-    return definitions.sports.find(sport => [sport.id, sport.name, ...(sport.aliases || [])]
-      .some(alias => sportKey(alias) === value))?.id || 'other';
-  }
-  if (league?.espn || event.matchUrl) return 'soccer';
-  // Imported league IDs keep their source name even after the administrator renames the league.
+  const lookup = value => definitions.sports.find(sport => [sport.id, sport.name, ...(sport.aliases || [])]
+    .some(alias => sportKey(alias) === sportKey(value)))?.id;
   const sourceName = league?.id?.startsWith('zico-liga-') ? league.id.slice('zico-liga-'.length) : '';
-  return definitions.leagues?.[sportKey(sourceName)] || definitions.leagues?.[sportKey(league?.name)] || 'other';
+  const known = definitions.leagues?.[sportKey(league?.name)];
+  // A selected catalogue competition overrides the broadcaster's imported sport.
+  return lookup(league?.sport) || (known === 'futsal' ? known : null)
+    || (!sourceName ? known : null) || (league?.espn ? 'soccer' : null)
+    || lookup(event.sport) || known || definitions.leagues?.[sportKey(sourceName)]
+    || (event.matchUrl ? 'soccer' : 'other');
 }
 export function eventSportTabs(events, custom, definitions) {
   const counts = new Map();

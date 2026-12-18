@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { epgSource, epgId, xmltvTime, onAir } from '../web/epg.js';
+import { epgSource, epgId, xmltvTime, onAir, dayWindow } from '../web/epg.js';
 import { validateCatalog } from '../web/shared-catalog.js';
 import { merge } from '../web/catalog.js';
 const source = 'https://guide.example.org/tv.xml.gz';
@@ -70,4 +70,14 @@ test('the channel editor fills Ripper by ID without overriding other guides', as
   assert.deepEqual(channelGuideFields('', ''), { source: '', id: '' });
   assert.throws(() => channelGuideFields(source, ''));
   assert.throws(() => channelGuideFields('http://guide.example.org/tv.xml', 'custom.tv'));
+});
+
+test('guide day filters include all of tomorrow and respect Madrid summer and winter time', () => {
+  const now = Date.parse('2026-12-18T21:30:00Z');
+  assert.deepEqual(dayWindow(now).map(t => new Date(t).toISOString()), ['2026-12-17T23:00:00.000Z','2026-12-18T23:00:00.000Z']);
+  assert.deepEqual(dayWindow(now, 1).map(t => new Date(t).toISOString()), ['2026-12-18T23:00:00.000Z','2026-12-19T23:00:00.000Z']);
+  for (const [date,hours] of [['2026-03-29T12:00Z',23],['2026-10-25T12:00Z',25]]) {
+    const [start,end] = dayWindow(Date.parse(date));
+    assert.equal((end-start)/3600000, hours);
+  }
 });

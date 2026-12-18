@@ -140,8 +140,8 @@ try {
   await page.getByRole('button', { name: 'Volver', exact: true }).click();
   await mobileNav.getByRole('link', { name: 'TV' }).click();
   const row = page.getByRole('button', { name: /^Ver Canal de prueba/ });
-  await row.getByText('Actual de prueba', { exact: true }).waitFor();
-  assert.equal(await row.locator('progress').getAttribute('value'), '50');
+  await page.locator('.tv-guide-programme.airing').getByText('Actual de prueba', { exact: true }).waitFor();
+  assert.equal(await page.locator('.tv-guide-logo').count(), 1);
   assert.equal(await page.locator('.mobile-schedule').count(), 0);
   assert.equal(await page.getByRole('button', { name: /Canal sin señal/ }).count(), 0);
   assert.equal(await page.locator('.mobile-channel-card .card-viewers:visible').count(), 0);
@@ -159,7 +159,8 @@ try {
   await page.getByRole('region', { name: 'Eventos en directo' }).getByRole('button', { name: /Evento en directo no destacado/ }).waitFor();
   const headlines = await page.locator('main h2').allTextContents();
   assert.ok(headlines.indexOf('En emisión') < headlines.indexOf('Top 2 películas de la semana'));
-  assert.ok(headlines.indexOf('Liga de prueba') < headlines.indexOf('Recomendado para ti'));
+  assert.ok(headlines.indexOf('Recomendado para ti') < headlines.indexOf('Top 2 películas de la semana'));
+  assert.equal(await page.locator('.mobile-home-tabs').count(), 0);
   assert.ok((await page.locator('.mobile-title-kind').allTextContents()).every(kind => ['Película', 'Serie'].includes(kind)));
   const eventRail = page.getByRole('region', { name: 'Eventos en directo' });
   assert.equal(await eventRail.locator('.event-card').count(), 43);

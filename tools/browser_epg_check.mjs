@@ -18,7 +18,7 @@ const tdt = { channels: [
   { id: 'la1', name: 'La 1', group: 'Generalistas', streams: ['https://video.example.org/la1.m3u8'], epgId: 'La1.TV' },
   { id: 'local', name: 'Local sin EPG', group: 'Generalistas', streams: ['https://video.example.org/local.m3u8'] },
 ] };
-const xml = '<tv><channel id="La1.TV"/><programme channel="La1.TV" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Telediario</title></programme><programme channel="custom.tv" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Cine nocturno</title><sub-title>Temporada 1</sub-title></programme></tv>';
+const xml = '<tv><channel id="La1.TV"/><programme channel="La1.TV" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Telediario</title></programme><programme channel="custom.tv" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Cine nocturno</title><sub-title>Temporada 1</sub-title></programme><programme channel="La1.TV" start="20261217220000 +0100" stop="20261217230000 +0100"><title>Noticias mañana</title></programme></tv>';
 const firebase = fakeFirebase(fixture);
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
@@ -58,12 +58,21 @@ try {
     return url.origin === base ? route.continue() : route.abort();
   });
   await page.goto(base + '/#/canales');
-  const la1 = page.getByRole('button', { name: /La 1/ });
-  await la1.getByText('Telediario').waitFor();
+  const la1 = page.getByRole('button', { name: 'Ver La 1', exact: true });
+  await page.locator('.tv-guide-programme.airing').getByText('Telediario').waitFor();
   await page.getByText('Cine nocturno').waitFor();
   await page.getByText('Temporada 1').waitFor();
-  assert.equal(await la1.locator('progress').getAttribute('value'), '50');
-  assert.equal(await page.getByRole('button', { name: /Local sin EPG/ }).locator('progress').count(), 0);
+  assert.equal(await page.locator('.tv-guide-logo .name').count(), 0);
+  assert.equal(await page.locator('.tv-guide-logo').count(), 4);
+  await la1.click({button:'right'});
+  assert.equal(await la1.getAttribute('aria-pressed'), 'true');
+  await page.getByRole('button', {name:'Favoritos', exact:true}).click();
+  assert.equal(await page.locator('.tv-guide-logo').count(), 1);
+  await page.getByRole('button', {name:'Mañana', exact:true}).click();
+  await page.getByText('Noticias mañana', {exact:true}).waitFor({state:'attached'});
+  assert.equal(await page.getByText('Telediario', {exact:true}).count(), 0);
+  await page.getByRole('button', {name:'Hoy', exact:true}).click();
+  await page.getByRole('button', {name:'Favoritos', exact:true}).click();
   assert.equal(requests.length, 1, 'one fetch for both channels sharing the guide');
   await page.goto(base + '/#/canal/la-1');
   const overlay = page.locator('#player-programme');

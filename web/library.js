@@ -483,6 +483,7 @@ export function browseRows(section, items, { now = Date.now(), watchedIds = [], 
   const genre = (row, kind = 'poster') => { row.genres.forEach((g) => used.add(g)); add(row.key, row.title(section), items.filter((item) => (item.tmdb?.genres || []).some((g) => row.genres.includes(g))).sort(byInterest), kind); };
   add('spanish', SPANISH_ROW[section.key] || `${section.label} españolas`, items.filter(isSpanish).sort(byInterest));
   add('today', 'Recomendaciones de hoy para ti', todaysPicks(items, watchedIds, madridDay(now)));
+  add('continue', name ? `Seguir viendo para ${name}` : 'Seguir viendo', [], 'continue');
   const top = topItems(section.key, items);
   const topTitle = section.key === 'documentaries' ? documentaryTopTitle(top.length)
     : top.length > 1 ? `Las ${top.length} ${section.label.toLowerCase()} más populares de la semana` : `La ${section.one} más popular de la semana`;
@@ -494,7 +495,6 @@ export function browseRows(section, items, { now = Date.now(), watchedIds = [], 
   } else genre(GENRE_ROWS.terror, 'horror');
   // Large posters: what arrived lately («Recién llegada») and series with a new episode, the newest first.
   add('new', 'Novedades en Calamar TV', freshTitles(items, now), 'big');
-  add('continue', name ? `Seguir viendo para ${name}` : 'Seguir viendo', [], 'continue');
   genre(GENRE_ROWS.scifi);
   genre(GENRE_ROWS.comedy);
   for (const key of ['thriller', 'action', 'drama', 'crime', 'family', 'adventure', 'romance', 'mystery']) genre(GENRE_ROWS[key]);
@@ -577,7 +577,7 @@ export function browseCard(el, section, item, { big = false } = {}) {
  * filter, the poster grid of the titles that pass. `watching` are this browser's «Continuar viendo»
  * entries, `name` the signed-in user's first name.
  */
-export function libraryPage(el, section, library, { watching = [], name = '', open = () => {}, remove = () => {}, platforms: platformSettings = [] } = {}) {
+export function libraryPage(el, section, library, { watching = [], name = '', open = () => {}, remove = () => {}, platforms: platformSettings = [], recommendations = [] } = {}) {
   const items = library.sections[section.key] || [];
   const query = el('input', { type: 'search', placeholder: `Buscar en ${section.label.toLowerCase()}`, 'aria-label': `Buscar en ${section.label.toLowerCase()}` });
   const body = el('div', { class: 'browse-body' });
@@ -611,8 +611,11 @@ export function libraryPage(el, section, library, { watching = [], name = '', op
   const watchedIds = watching.filter((entry) => entry.page === section.page).map((entry) => entry.item);
   const rows = () => [...heroSlider(el, section, heroTitles(items)), ...platformButtons(el, platformsOf(items, platformSettings)), ...browseRows(section, items, { watchedIds, name }).flatMap((row) => {
     if (row.kind === 'continue') {
+      const picks = recommendations.filter(entry => entry.section.key === section.key).slice(0, 15);
+      const recommended = picks.length ? [el('div', { class: 'section-head' }, el('h2', {}, 'Recomendado para ti')),
+        el('div', { class: 'rail browse-rail' }, picks.map(({ item }) => browseCard(el, section, item)))] : [];
       const mine = watching.filter((entry) => entry.page === section.page);
-      return mine.length ? continueRow(el, mine, { open, remove }, row.title) : [];
+      return [...recommended, ...(mine.length ? continueRow(el, mine, { open, remove }, row.title) : [])];
     }
     if (row.kind === 'top') return topRow(el, row.items.map((item) => ({ section, item })), '', row.title);
     if (row.kind === 'christmas') return christmasBanner(el, section, row.items);

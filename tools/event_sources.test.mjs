@@ -458,3 +458,18 @@ test('assigns a channel to the existing match instead of importing a second even
   assert.equal(absent.events[0].channelId, undefined);
   validateCatalog(absent);
 });
+
+test('a saved futsal team keeps its logo and main league and the edited event keeps its competition', () => {
+  const prime = { id: 'prime-futsal', name: 'Liga Prime Futsal' };
+  const jimbee = { id: 'jimbee-cartagena', name: 'Jimbee Cartagena', leagueId: prime.id, logo: 'https://example.com/saved-crest.png' };
+  const feed = payload(row(1000, { title:'Jimbee vs rival', league:'DAZN', sport_category:'Other', home_team:'Jimbee Cartagena', home_team_badge:'https://example.com/other-crest.png' }));
+  const base = { ...catalog, leagues:[prime], teams:[jimbee] };
+  const initial = applyZicoAgenda(base, feed).data;
+  assert.equal(initial.events[0].homeTeamId, jimbee.id);
+  assert.deepEqual(initial.teams.find(team => team.id === jimbee.id), jimbee);
+  assert.equal(initial.teams.filter(team => team.name === jimbee.name).length, 1);
+  initial.events[0].leagueId = prime.id;
+  const refreshed = applyZicoAgenda(initial, feed).data;
+  assert.equal(refreshed.events[0].leagueId, prime.id);
+  assert.deepEqual(refreshed.teams.find(team => team.id === jimbee.id), jimbee);
+});

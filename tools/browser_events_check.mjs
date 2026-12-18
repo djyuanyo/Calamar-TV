@@ -305,13 +305,11 @@ try {
   await page.setViewportSize(fullCatalogViewport);
   assert.equal(await page.evaluate(() => window.__published.groupOrder), undefined);
   await page.goto(base + '/#/canales');
-  await page.locator('main .section-head h2').first().waitFor();
-  assert.deepEqual(await page.locator('main .section-head h2').allTextContents(), ['Cine', 'Fútbol']);
-  assert.deepEqual(await page.locator('.chips .chip').allTextContents(), ['Todos', 'Cine', 'Fútbol']);
-  // Every card of a category shares its colour.
-  assert.equal(await page.locator('.card', { hasText: 'Sports One' }).evaluate(card => card.style.getPropertyValue('--c')), '#aa0000');
-  assert.equal(await page.locator('.card .card-viewers').count(),await page.locator('.card').count());
-  assert.equal(await page.locator('.card-viewers svg circle').count(),await page.locator('.card').count());
+  await page.locator('.tv-guide-logo').first().waitFor();
+  assert.deepEqual(await page.locator('main > .chips .chip').allTextContents(), ['Todos', 'Cine', 'Fútbol']);
+  assert.ok(await page.getByRole('button', {name:'Ver Sports One',exact:true}).count());
+  assert.equal(await page.locator('.tv-guide-logo[style*="--c"]').count(), 0);
+  assert.equal(await page.locator('.tv-guide .card-viewers').count(), 0);
   // Add a Google share link to a fresh event; provider data is isolated from the live internet.
   let scoreFinished = false, scoreOffline = false;
   const matchFixture = () => ({ id: '401882870', date: '2026-11-30T12:00Z', competitions: [{ id: '401882870', status: { displayClock: "74'", type: { state: scoreFinished ? 'post' : 'in', name: scoreFinished ? 'STATUS_FULL_TIME' : 'STATUS_SECOND_HALF', completed: scoreFinished } }, competitors: [{ homeAway: 'home', score: '2', team: { displayName: 'Levante' } }, { homeAway: 'away', score: '1', team: { displayName: 'Athletic Club' } }] }] });

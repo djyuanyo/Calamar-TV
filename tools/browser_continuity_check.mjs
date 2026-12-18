@@ -60,7 +60,7 @@ try{
     });
     const onError=e=>errors.push(e.message);page.on('pageerror',onError);
     await page.goto(base+'/?mode='+hosted+'#/canales');
-    await page.locator('.card').filter({hasText:'Continuidad'}).click();
+    await page.getByRole('button',{name:'Ver Continuidad',exact:true}).click();
     await page.waitForFunction(()=>document.querySelector('#video')?.currentTime>.3,null,{timeout:20000});
     const before=await page.locator('#video').evaluate(v=>v.currentTime);
     const deadline=Date.now()+20000;
@@ -74,3 +74,4 @@ try{
     console.log('PASS: '+(hosted?'hosted':'direct')+' live token rotation uses fresh child playlists with the same decoder and advancing playback');
   }
 }finally{await browser?.close();await new Promise(ok=>server.close(ok));}
+

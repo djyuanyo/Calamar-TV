@@ -107,7 +107,7 @@
     },
     {
       "id": "futsal",
-      "name": "Fútbol sala",
+      "name": "Fútbol Sala",
       "icon": "⚽",
       "aliases": [
         "Futsal"
@@ -286,6 +286,8 @@
     "liga neerlandesa": "soccer",
     "liga portugal": "soccer",
     "liga portuguesa": "soccer",
+    "liga prime futsal": "futsal",
+    "prime futsal": "futsal",
     "liga profesional": "soccer",
     "liga profesional argentina": "soccer",
     "liga saudi": "soccer",
@@ -403,3 +405,4 @@
     "zea t10 league": "cricket"
   }
 }
+

@@ -29,11 +29,16 @@ public class EventSportsTest {
     JSONObject custom = new JSONObject("{\"leagues\":[{\"id\":\"basket\",\"name\":\"NBA\"},{\"id\":\"football\",\"name\":\"Mi liga\",\"espn\":\"esp.1\"}]}");
     assertEquals("basketball",sports.sport(event("1","","basket"),custom));
     assertEquals("soccer",sports.sport(event("2","","football"),custom));
-    assertEquals("soccer",sports.sport(event("3","Soccer","basket"),custom));
+    assertEquals("basketball",sports.sport(event("3","Soccer","basket"),custom));
     assertEquals("other",sports.sport(event("4","","unknown"),custom));
     List<EventSports.Tab> tabs = sports.tabs(Arrays.asList(event("1","","basket"),event("2","","football"),event("3","","unknown")),custom);
     assertEquals(4,tabs.size());
     assertEquals("all",tabs.get(0).id); assertEquals(3,tabs.get(0).count);
     assertEquals(1,tabs.get(1).count); assertEquals(1,tabs.get(2).count); assertEquals(1,tabs.get(3).count);
+  }
+  @Test public void primeFutsalLeagueOverridesImportedSport() throws Exception {
+    EventSports sports = new EventSports(new JSONObject("{\"sports\":[{\"id\":\"other\",\"name\":\"Other\"}],\"leagues\":{\"liga prime futsal\":\"futsal\"}}"));
+    JSONObject custom = new JSONObject("{\"leagues\":[{\"id\":\"prime\",\"name\":\"Liga Prime Futsal\"}]}");
+    assertEquals("futsal", sports.sport(event("1","Other","prime"), custom));
   }
 }

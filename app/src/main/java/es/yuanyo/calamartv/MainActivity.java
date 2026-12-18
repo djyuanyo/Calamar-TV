@@ -790,6 +790,9 @@ public class MainActivity extends Activity {
 
   private void mobileTvPage() {
     mobileHeading("TV en directo");
+    Button guide = Ui.pill(this, "Guía TV", Ui.Kind.SURFACE, true);
+    guide.setOnClickListener(v -> openTvGuide());
+    list.addView(guide, new LinearLayout.LayoutParams(-2, dp(42)));
     List<Catalog.Channel> playable = new ArrayList<>();
     for (Catalog.Channel c : channels) if (mobileGuideEligible(c)) playable.add(c);
     Map<String, List<Catalog.Channel>> groups = Catalog.groups(playable, custom);
@@ -856,15 +859,7 @@ public class MainActivity extends Activity {
     return recent;
   }
 
-  private List<Library.Item> mobileTop(String section) {
-    List<Library.Item> trending = new ArrayList<>(library.top(section));
-    for (Library.Item item : library.top("documentaries"))
-      if (section.equals(MobileLibrary.documentaryShelf(MobileLibrary.documentaryChapters(item.episodes)))) trending.add(item);
-    trending.sort(Comparator.comparingInt(item -> item.trend));
-    return trending.size() > 10 ? new ArrayList<>(trending.subList(0, 10)) : trending;
-  }
-
-  private void mobileRecommendations() {
+  private void recommendations(String shelf) {
     JSONObject profile = Profiles.data();
     List<JSONObject> watched = new ArrayList<>(ProfileData.entries(profile, "watched"));
     watched.addAll(Library.Progress.list(Library.Progress.load(this)));
@@ -887,7 +882,21 @@ public class MainActivity extends Activity {
       // A small library whose titles have all been watched can still offer editorial picks.
       groups.add(fresh.isEmpty() ? new ArrayList<>(ordered) : fresh);
     }
-    List<Library.Item> picks = MobileLibrary.mix(groups, 15);
+    List<Library.Item> picks;
+    if (shelf == null) picks = MobileLibrary.mix(groups, 15);
+    else {
+      List<Library.Item> eligible = new ArrayList<>();
+      for (List<Library.Item> group : groups) for (Library.Item item : group) {
+        String actual = library.sectionOf(item);
+        if (shelf.equals(actual) || (!television && "documentaries".equals(actual)
+            && shelf.equals(MobileLibrary.documentaryShelf(MobileLibrary.documentaryChapters(item.episodes))))) eligible.add(item);
+      }
+      picks = eligible.subList(0, Math.min(15, eligible.size()));
+    }
+    if (television) {
+      if (!picks.isEmpty()) posterRail("Recomendado para ti", picks, 140);
+      return;
+    }
     if (picks.isEmpty()) return;
     heading("Recomendado para ti", null);
     final int width = Math.min(140, Math.max(90, gridWidth(2) - 8));
@@ -1052,13 +1061,18 @@ public class MainActivity extends Activity {
 
   private Dialog tvGuideFromCatalog;
 
+  private void openTvGuide() {
+    if (tvGuideFromCatalog != null && tvGuideFromCatalog.isShowing()) return;
+    TvChannelGuide.remember(channels, custom);
+    tvGuideFromCatalog = TvGuideDialog.show(this, TvChannelGuide.snapshot(), null, this::open,
+        () -> { tvGuideFromCatalog = null; syncFavorites(); }, null, null);
+  }
+
   @Override public boolean dispatchKeyEvent(KeyEvent event) {
     if (television && contentAdmitted && event.getKeyCode() == KeyEvent.KEYCODE_GUIDE) {
       if (event.getAction() == KeyEvent.ACTION_DOWN && event.getRepeatCount() == 0
           && (tvGuideFromCatalog == null || !tvGuideFromCatalog.isShowing())) {
-        TvChannelGuide.remember(channels, custom);
-        tvGuideFromCatalog = TvGuideDialog.show(this, TvChannelGuide.snapshot(), null, this::open,
-            () -> tvGuideFromCatalog = null, null, null);
+        openTvGuide();
         contentDialogs.removeIf(d -> !d.isShowing());
         contentDialogs.add(tvGuideFromCatalog);
       }
@@ -1324,7 +1338,12 @@ public class MainActivity extends Activity {
       return;
     }
     if (mode.equals("TV")) {
-      if (television) grid(); else mobileTvPage();
+      if (television) {
+        Button guide = Ui.pill(this, "Guía TV", Ui.Kind.SURFACE, true);
+        guide.setOnClickListener(v -> openTvGuide());
+        list.addView(guide, new LinearLayout.LayoutParams(-2, dp(42)));
+        grid();
+      } else mobileTvPage();
     } else {
       if (libraryShown(custom)) handler.postDelayed(loadHomeLibrary, 300);
       List<Catalog.Channel> featured = homeHighlights();
@@ -1355,14 +1374,12 @@ public class MainActivity extends Activity {
       }
       // Films and episodes left half watched come right under the featured slider, then the weekly top.
       if (libraryShown(custom)) {
-        if (television) {
-          continueRow();
-          if (library != null) profileRows();
-        }
+        if (library != null && television) profileRows();
+        if (library != null) recommendations(null);
+        continueRow(null, "Seguir viendo");
         if (library != null) {
           for (String[] section : Library.SECTIONS) {
-            if (!television && "documentaries".equals(section[0])) continue;
-            List<Library.Item> top = television ? library.top(section[0]) : mobileTop(section[0]);
+            List<Library.Item> top = library.top(section[0]);
             String title = section[0].equals("documentaries") ? Library.documentaryTopTitle(top.size())
                 : "Top " + top.size() + " " + section[1].toLowerCase(java.util.Locale.ROOT) + " de la semana";
             topRow(top, title);
@@ -1388,11 +1405,7 @@ public class MainActivity extends Activity {
         }
       }
       if (!television && libraryShown(custom)) {
-        if (library != null) {
-          mobileRecommendations();
-          myListRow(Profiles.data());
-        }
-        continueRow(null, "Sigue viendo");
+        if (library != null) myListRow(Profiles.data());
       }
       if (events.isEmpty()) list.addView(label("Todavía no hay eventos. Abre TV para ver todos los canales.", 15, MUTED));
     }
@@ -3738,9 +3751,11 @@ public class MainActivity extends Activity {
       if (progressBelongsToSection(entry, section)) watched.add(entry.optString("item"));
     heroSlider(section, Library.heroTitles(items, System.currentTimeMillis(), 8));
     platformButtons(section, Library.platforms(items, custom == null ? null : custom.optJSONArray("platforms")));
+    boolean personalRows = false;
     for (Library.Row row : Library.browseRows(section, items, watched, userName(), System.currentTimeMillis())) {
       if (!television && MobileLibrary.isDocumentaryGenreRow(row.key)) continue;
-      if (row.kind.equals("continue")) continueRow(section, row.title);
+      if (row.kind.equals("continue")) continue;
+
       else if (row.kind.equals("christmas")) {
         List<Object[]> entries = new ArrayList<>();
         for (Library.Item item : row.items) entries.add(new Object[] {vodDetailSection(section, item), item});
@@ -3758,9 +3773,15 @@ public class MainActivity extends Activity {
         // «Descubrir todo»: every horror title of this section, as when «Terror» is chosen in the categories.
         collectionBanner(row.title, entries, () -> { genre = "Terror"; render(); }, false);
       }
-      else if (row.kind.equals("top")) topRow(row.items, row.title);
+      else if (row.kind.equals("top")) {
+        recommendations(section);
+        continueRow(section, "Seguir viendo");
+        personalRows = true;
+        topRow(row.items, row.title);
+      }
       else posterRail(row.title, row.items, row.kind.equals("big") ? (wide() ? 230 : 170) : (wide() ? 140 : 108));
     }
+    if (!personalRows) { recommendations(section); continueRow(section, "Seguir viendo"); }
   }
 
   /** A titled row of posters that scrolls sideways. */
@@ -4278,10 +4299,6 @@ public class MainActivity extends Activity {
   void profileRows() {
     JSONObject data = Profiles.data();
     myListRow(data);
-    List<JSONObject> seen = new ArrayList<>(ProfileData.entries(data, "watched"));
-    seen.addAll(Library.Progress.list(Library.Progress.load(this)));
-    List<Library.Item> picks = Library.recommended(library, seen, ProfileData.entries(data, "ratings"), 20);
-    if (!picks.isEmpty()) posterRail("Recomendado para ti", picks, wide() ? 140 : 108);
     JSONObject liked = ProfileData.lastLiked(data);
     String[] at = liked == null ? null : library.locate(liked);
     if (at != null) {

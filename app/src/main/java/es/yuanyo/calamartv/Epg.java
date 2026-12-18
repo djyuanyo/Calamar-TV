@@ -97,6 +97,20 @@ final class Epg {
     catch (ParseException ignored) { return -1; }
   }
 
+  /** Madrid calendar days, including daylight-saving changes. */
+  static long[] dayWindow(long now, int offset) {
+    java.util.Calendar day = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("Europe/Madrid"));
+    day.setTimeInMillis(now);
+    day.set(java.util.Calendar.HOUR_OF_DAY, 0);
+    day.set(java.util.Calendar.MINUTE, 0);
+    day.set(java.util.Calendar.SECOND, 0);
+    day.set(java.util.Calendar.MILLISECOND, 0);
+    day.add(java.util.Calendar.DATE, offset);
+    long start = day.getTimeInMillis();
+    day.add(java.util.Calendar.DATE, 1);
+    return new long[]{start, day.getTimeInMillis()};
+  }
+
   static Map<String, List<Programme>> parse(BufferedInputStream stream, long time) throws Exception {
     stream.mark(2);
     boolean gzip = stream.read() == 0x1f && stream.read() == 0x8b;
@@ -109,6 +123,7 @@ final class Epg {
       Map<String, List<Programme>> guide = new HashMap<>();
       boolean tv = false;
       int retained = 0;
+      long begin = dayWindow(time, 0)[0], horizon = dayWindow(time, 1)[1];
       String id = null, title = "", subtitle = "";
       long start = 0, end = 0;
       boolean readingTitle = false, readingSubtitle = false;
@@ -128,8 +143,8 @@ final class Epg {
             end = timestamp(parser.getAttributeValue(null, "stop"));
             title = "";
             subtitle = "";
-            if (id == null || id.length() > 160 || start < 0 || end <= start || end <= time
-                || start > time + TimeUnit.HOURS.toMillis(24)) id = null;
+            if (id == null || id.length() > 160 || start < 0 || end <= start || end <= begin
+                || start >= horizon) id = null;
           } else if (parser.getDepth() == 3 && id != null && title.isEmpty() && "title".equals(parser.getName())) {
             readingTitle = true;
           } else if (parser.getDepth() == 3 && id != null && subtitle.isEmpty() && "sub-title".equals(parser.getName())) {
@@ -148,7 +163,7 @@ final class Epg {
           if (parser.getDepth() == 3 && "sub-title".equals(parser.getName())) readingSubtitle = false;
           if (parser.getDepth() == 2 && "programme".equals(parser.getName())) {
             if (id != null && !title.trim().isEmpty()) {
-              if (++retained > 30000) throw new IOException("Demasiados programas");
+              if (++retained > 60000) throw new IOException("Demasiados programas");
               guide.computeIfAbsent(id, key -> new ArrayList<>()).add(new Programme(title.trim(), subtitle.trim(), start, end));
             }
             id = null;

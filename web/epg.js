@@ -1,3 +1,4 @@
+import { madridInstant, localDateTime } from './sports.js';
 export const TDT_EPG = 'https://www.tdtchannels.com/epg/TV.xml.gz';
 const LIMIT_IN = 8 * 1024 * 1024;
 const LIMIT_OUT = 48 * 1024 * 1024;
@@ -27,15 +28,25 @@ export function xmltvTime(value) {
   return +date - (sign === '-' ? -1 : 1) * (+oh * 60 + +om) * 60000;
 }
 
+/** Calendar days in Madrid (23/25-hour DST days are represented accurately). */
+export function dayWindow(now = Date.now(), offset = 0) {
+  const date = localDateTime(new Date(now).toISOString()).slice(0, 10);
+  const midnight = delta => {
+    const day = new Date(Date.parse(date + 'T00:00:00Z') + delta * 86400000).toISOString().slice(0, 10);
+    return Date.parse(madridInstant(day + 'T00:00'));
+  };
+  return [midnight(offset), midnight(offset + 1)];
+}
+
 export function parseProgrammes(text, now = Date.now(), Parser = globalThis.DOMParser) {
   if (!Parser || /<!ENTITY\b|<!DOCTYPE[^>]*\[/i.test(text)) throw new Error('Guía XMLTV no válida');
   const xml = new Parser().parseFromString(text, 'application/xml');
   if (xml.documentElement?.localName !== 'tv') throw new Error('Guía XMLTV no válida');
-  const programmes = new Map(), horizon = now + 24 * 3600000;
+  const programmes = new Map(), [begin] = dayWindow(now), [, horizon] = dayWindow(now, 1);
   for (const p of xml.getElementsByTagName('programme')) {
     const id = epgId(p.getAttribute('channel'));
     const start = xmltvTime(p.getAttribute('start')), stop = xmltvTime(p.getAttribute('stop'));
-    if (!id || !Number.isFinite(start) || !Number.isFinite(stop) || stop <= start || stop <= now || start > horizon) continue;
+    if (!id || !Number.isFinite(start) || !Number.isFinite(stop) || stop <= start || stop <= begin || start >= horizon) continue;
     const title = p.getElementsByTagName('title')[0]?.textContent?.trim().slice(0, 180);
     if (!title) continue;
     const subtitle = p.getElementsByTagName('sub-title')[0]?.textContent?.trim().slice(0, 150) || '';

@@ -1,3 +1,4 @@
+import { tvGuide } from './tv-guide.js';
 import { documentaryChapters, mobileLibraryPage, mobileRecommendations, mobileRecommendationRow, recentTvChannels } from './mobile-catalog.js';
 import { matchChannelText } from './search-text.js';
 import { loadGuide, onAir } from './epg.js';
@@ -31,7 +32,7 @@ import { openMulti, closeMulti, multiPlayable, MULTI_MAX } from './multi-view.js
 import { pickMultiEvent, closeMultiPicker } from './multi-picker.js';
 import { LIBRARY_SECTIONS, sectionByPage, libraryVisible, fetchLibrary, libraryPage, libraryDetail, libraryEpisode, playable, continueRow,
   cachedLibrary, libraryFeatured, libraryTop, topRow, itemTitle, itemLine, itemPath, halloweenOn, halloweenRow, halloweenPage, HALLOWEEN_PAGE, platformPage, PLATFORM_PAGE, christmasPage, CHRISTMAS_PAGE, CHRISTMAS_TITLE,
-  loadProgress, saveProgress, recordProgress, removeProgress, progressList, skipButton, withIntroDb, episodeAvailable, listedEpisodes, finished, librarySearch, browseCard, similarTitles, recommendedTitles, gateSlides } from './library.js';
+  loadProgress, saveProgress, recordProgress, removeProgress, progressList, skipButton, withIntroDb, episodeAvailable, listedEpisodes, finished, librarySearch, browseCard, similarTitles, gateSlides } from './library.js';
 import { startProfiles, onProfilesChanged, needsProfile, pickedThisVisit, profileData, listEntries, lastLiked, toggleMyList, rateTitle, inMyList, ratingOf, isFavorite, toggleFavoriteChannel, rememberWatched, watchedEntries, recentChannelIds, signedUser, accountProfiles, activeProfile } from './profiles.js';
 import { accountPage, paintAccountButton, profileGate, signIn } from './account.js';
 import { initCast } from './cast-player.js';
@@ -467,18 +468,15 @@ function mobileHome(matches, featured, library) {
     const top = libraryTop(library, section.key);
     return top.length ? topRow(el, top, section.label.toLowerCase()) : [];
   });
-  return [el('nav', { class: 'mobile-home-tabs', 'aria-label': 'Destacados' },
-    el('a', { class: 'chip', href: '#/', 'aria-current': 'page' }, 'Para ti'),
-    el('a', { class: 'chip', href: '#/directo' }, 'En directo')),
-    hero.length ? highlightSlider(hero) : null,
+  return [hero.length ? highlightSlider(hero) : null,
     sectionHead('En emisión', el('a', { href: '#/directo' }, 'Ver todos')),
     eventRail || el('p', { class: 'status' }, 'Ahora mismo no hay eventos en directo.'),
+    ...mobileRecommendationRow(el, mobileRecommendations(library, personal)),
+    ...(entries.length ? continueRow(el, entries, { open: resumeEntry,
+      remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } }, 'Seguir viendo') : []),
     ...tops, ...homeLeagueRows(matches),
     ...(channels.length ? [sectionHead('Últimos canales vistos'),
       el('div', { class: 'mobile-channel-list' }, channels.map(c => channelWithGuide(c, { compact: true })))] : []),
-    ...mobileRecommendationRow(el, mobileRecommendations(library, personal)),
-    ...(entries.length ? continueRow(el, entries, { open: resumeEntry,
-      remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } }, 'Sigue viendo') : []),
     !hero.length && !live.length && !channels.length ? el('p', { class: 'status' }, el('a', { href: '#/canales' }, 'Ver los canales')) : null].filter(Boolean);
 }
 
@@ -506,10 +504,14 @@ function home() {
   const unfinished = libraryShown() ? progressList(loadProgress()) : [];
   if (libraryShown()) refreshProgress();
   const tops = LIBRARY_SECTIONS.map(({ key, label }) => [libraryTop(library, key), label.toLowerCase()]);
+  if (libraryShown() && library) {
+    nodes.push(...profileRows(library));
+    nodes.push(...mobileRecommendationRow(el, mobileRecommendations(library, {
+      seen: [...watchedEntries(profileData()), ...unfinished], rated: Object.values(profileData().ratings || {})
+    })));
+  }
   if (unfinished.length) nodes.push(...continueRow(el, unfinished, { open: resumeEntry,
-    remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } }));
-  // The profile's own rows: «Mi lista» and «Porque te gustó…», as in Netflix.
-  if (libraryShown() && library) nodes.push(...profileRows(library));
+    remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } }, 'Seguir viendo'));
   // One top per library section, in menu order.
   for (const [top, what] of tops) if (top.length) nodes.push(...topRow(el, top, what));
   // «Especial Halloween» until 2 November: every horror title, with «Descubrir todo».
@@ -547,11 +549,6 @@ function profileRows(library) {
   const mine = listEntries(profileData()).map(find).filter(Boolean);
   if (mine.length) nodes.push(sectionHead('Mi lista', el('span', {}, mine.length === 1 ? '1 título' : `${mine.length} títulos`)),
     el('div', { class: 'rail browse-rail' }, mine.map(({ section, item }) => browseCard(el, section, item))));
-  // «Recomendado para ti»: the categories of what this profile watches and likes.
-  const picks = recommendedTitles(library, { seen: [...watchedEntries(profileData()), ...progressList(loadProgress())],
-    rated: Object.values(profileData().ratings || {}) });
-  if (picks.length) nodes.push(sectionHead('Recomendado para ti'),
-    el('div', { class: 'rail browse-rail' }, picks.map(({ section, item }) => browseCard(el, section, item))));
   const liked = lastLiked(profileData()), title = liked && find(liked);
   const like = title ? similarTitles(library, title.section, title.item).filter((i) => ratingOf(title.section.page, i.id) >= 0) : [];
   if (like.length) nodes.push(sectionHead(`Porque te gustó «${itemTitle(title.item)}»`),
@@ -740,24 +737,13 @@ function channelsPage(selected) {
       el('a', { class: 'chip', href: g === 'Todos' ? '#/canales' : `#/canales/${encodeURIComponent(g)}`, 'aria-pressed': String(g === (selected || 'Todos')) }, g),
     ),
   );
-  if (mobileLayout.matches) {
-    const seen = new Set();
-    const lineup = [];
-    for (const [group, channels] of map) {
-      if (selected && selected !== group) continue;
-      for (const channel of channels) if (!seen.has(channel.id) && mobileTvPlayable(channel)) { seen.add(channel.id); lineup.push(channel); }
-    }
-    const cards = lineup.map(c => channelWithGuide(c, { compact: true }));
-    return [el('h1', { class: 'mobile-page-title' }, 'TV en directo'), chips,
-      el('div', { class: 'mobile-channel-list' }, cards)];
-  }
-  const nodes = [chips];
+  const seen = new Set(), lineup = [];
   for (const [group, channels] of map) {
     if (selected && selected !== group) continue;
-    nodes.push(sectionHead(group, el('span', {}, channels.length === 1 ? '1 canal' : `${channels.length} canales`)));
-    nodes.push(el('div', { class: 'grid' }, channels.map(channelWithGuide)));
+    for (const channel of channels) if (!seen.has(channel.id) && mobileTvPlayable(channel)) { seen.add(channel.id); lineup.push(channel); }
   }
-  return nodes;
+  return [el('h1', { class: 'mobile-page-title' }, 'TV en directo'), chips,
+    tvGuide(el, lineup, { open, isFavorite, toggleFavorite: toggleFavoriteChannel, logo })];
 }
 
 // ---- Multi-screen ------------------------------------------------------------------------------
@@ -1763,7 +1749,7 @@ function syncLibraryNav() {
   for (const link of document.querySelectorAll('[data-library]')) link.hidden = !libraryShown();
 }
 // What a section page needs for «Seguir viendo para …»: this browser's unfinished titles and the user's name.
-const browseOptions = () => ({ watching: progressList(loadProgress()), name: userName, open: resumeEntry, platforms: state.custom?.platforms || [],
+const browseOptions = (library) => ({ recommendations: mobileRecommendations(library, { seen: [...watchedEntries(profileData()), ...progressList(loadProgress())], rated: Object.values(profileData().ratings || {}) }, 90), watching: progressList(loadProgress()), name: userName, open: resumeEntry, platforms: state.custom?.platforms || [],
   remove: (entry) => { saveProgress(removeProgress(loadProgress(), entry.key)); route(); } });
 async function christmasRoute(version) {
   if (!libraryShown()) { view.replaceChildren(el('p', { class: 'status' }, 'Películas no está disponible ahora.')); return; }
@@ -1803,7 +1789,7 @@ async function libraryRoute(page, [itemId, sub, episodeId], version) {
     : el('p', { class: 'note library-hidden-note' }, 'Oculto para los usuarios: solo lo ves tú, como administrador. Actívalo en Administración → Pelis y series.');
   if (!itemId) {
     const nodes = mobileLayout.matches && section.key !== 'documentaries'
-      ? mobileLibraryPage(el, section, library, browseOptions()) : libraryPage(el, section, library, browseOptions());
+      ? mobileLibraryPage(el, section, library, browseOptions(library)) : libraryPage(el, section, library, browseOptions(library));
     view.replaceChildren(...[hiddenNote, ...nodes].filter(Boolean));
     return;
   }
@@ -1877,6 +1863,7 @@ onProfilesChanged(() => {
   showGate();
   if (gate) return;
   if (needsProfile() && page !== 'cuenta' && page !== 'admin') { location.hash = '#/cuenta'; return; }
+  if (page === 'canales') queueMicrotask(() => view.querySelector('.tv-guide')?.refreshFavorites?.());
   if (page === 'cuenta' || (!page && !search.value.trim())) { clearTimeout(profileRedraw); profileRedraw = setTimeout(route, 50); }
 });
 webAccess.start();

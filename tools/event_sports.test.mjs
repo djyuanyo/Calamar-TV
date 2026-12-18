@@ -5,14 +5,14 @@ import { eventSport, eventSportTabs } from '../web/event-sports.js';
 const definitions = JSON.parse(readFileSync(new URL('../data/sports.json', import.meta.url)));
 const custom = { leagues: [{id:'football',name:'LaLiga EA Sports',espn:'esp.1'}, {id:'basket',name:'NBA'},
   {id:'unknown',name:'Mi competición'}, {id:'misleading',name:'NBA',sport:'Tennis'}] };
-test('explicit source sports take precedence over league names and legacy events keep known classifications', () => {
+test('selected competitions take precedence and legacy events keep known classifications', () => {
   assert.equal(eventSport({leagueId:'basket'},custom,definitions),'basketball');
   assert.equal(eventSport({leagueId:'football'},custom,definitions),'soccer');
   assert.equal(eventSport({leagueId:'misleading'},custom,definitions),'tennis');
-  assert.equal(eventSport({sport:'American Football',leagueId:'basket'},custom,definitions),'american-football');
+  assert.equal(eventSport({sport:'American Football',leagueId:'basket'},custom,definitions),'basketball');
   assert.equal(eventSport({sport:'FÚTBOL'},custom,definitions),'soccer');
   assert.equal(eventSport({leagueId:'unknown'},custom,definitions),'other');
-  assert.equal(eventSport({sport:'Other',leagueId:'football'},custom,definitions),'other');
+  assert.equal(eventSport({sport:'Other',leagueId:'football'},custom,definitions),'soccer');
 });
 test('tabs count the supplied events and include only represented sports, with an All total', () => {
   const events = [{leagueId:'football'}, {sport:'Soccer'}, {leagueId:'basket'}, {leagueId:'unknown'}];
@@ -41,4 +41,11 @@ test('3ª División Futsal adds its events to the Fútbol sala count', () => {
   assert.equal(eventSport(events[0], { leagues }, definitions), 'futsal');
   assert.deepEqual(eventSportTabs(events, { leagues }, definitions).map(({ id, count }) => [id, count]),
     [['all', 3], ['soccer', 1], ['futsal', 2]]);
+});
+
+test('manual Liga Prime Futsal always overrides the imported DAZN sport', () => {
+  const leagues = [{id:'prime',name:'Liga Prime Futsal'}, {id:'zico-liga-dazn',name:'DAZN'}];
+  assert.equal(eventSport({ leagueId:'prime', sport:'Other' }, { leagues }, definitions), 'futsal');
+  assert.equal(eventSport({ leagueId:'prime', sport:'Soccer' }, { leagues }, definitions), 'futsal');
+  assert.equal(eventSport({ leagueId:'zico-liga-dazn', sport:'Other' }, { leagues }, definitions), 'other');
 });

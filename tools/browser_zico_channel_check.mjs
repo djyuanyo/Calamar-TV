@@ -121,7 +121,7 @@ try {
   await page.waitForFunction(()=>window.__published?.channels.length===1);
   assert.deepEqual(await page.evaluate(()=>window.__published.channels[0].streams),[direct,'https://bp.zicotv.cc/api/player/4']);
   await page.goto(base+'/#/canales');
-  await page.locator('.card').filter({hasText:'Prueba Zico'}).click();
+  await page.getByRole('button',{name:'Ver Prueba Zico',exact:true}).click();
   await waitForVideo();
   await page.getByLabel('Cambiar fuente').selectOption({label:'ZicoTV'});
   await embedded(4);
@@ -134,7 +134,7 @@ try {
   console.log('PASS: channel switches between direct HLS and the signed official iframe');
   await page.locator('#player-close').click();
   rejectPremium = true;
-  await page.locator('.card').filter({hasText:'Prueba Zico'}).click();
+  await page.getByRole('button',{name:'Ver Prueba Zico',exact:true}).click();
   await page.getByLabel('Cambiar fuente').selectOption({label:'ZicoTV'});
   await page.getByText(rejection).waitFor();
   assert.equal(await page.locator('#player iframe').count(),0);
@@ -225,7 +225,7 @@ try {
   }, pilotKey);
   await page.evaluate(() => sessionStorage.removeItem('catalog'));
   await page.goto(base+'/?pilot=fixture#/canales');
-  const pilotCard = page.locator('.card').filter({hasText:'Canal CDN de prueba'});
+  const pilotCard = page.getByRole('button',{name:'Ver Canal CDN de prueba',exact:true});
   await pilotCard.click();
   await waitForVideo();
   assert.deepEqual(requests.filter(url => url === pilotCdn || url === pilotOrigin), [pilotCdn]);
@@ -238,3 +238,4 @@ try {
   assert.deepEqual(errors,[]);
   console.log('PASS: IPTV pilot plays through Bunny and falls back to its origin');
 } finally {await browser?.close();await new Promise(ok=>server.close(ok));}
+

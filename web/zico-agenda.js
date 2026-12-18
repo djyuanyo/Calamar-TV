@@ -181,6 +181,23 @@ const teamKey = (name, league) => {
 };
 const teamLevel = name => name.match(/\b(?:youth|primavera|reserves?|juniors?|women|femenin[oa]|u ?[0-9]{2}|b|ii)\b/g)?.join(' ') || '';
 
+// Reuse saved catalogue identities; never replace their badge or primary competition.
+function agendaTeam(teams, oldId, name, badge, leagueId) {
+  const prior = teams.find(team => team.id === oldId);
+  if (prior && (!prior.id.startsWith('zico-equipo-') || prior.leagueId || prior.espnId)) return prior.id;
+  const normalized = normalizedTeam(name);
+  if (normalized) {
+    const matches = teams.filter(team => normalizedTeam(team.name) === normalized &&
+      (!team.id.startsWith('zico-equipo-') || team.leagueId || team.espnId));
+    const sameLeague = matches.filter(team => team.leagueId === leagueId);
+    if (sameLeague.length === 1) return sameLeague[0].id;
+    if (matches.length === 1) return matches[0].id;
+    const imported = teams.filter(team => normalizedTeam(team.name) === normalized);
+    if (!matches.length && imported.length === 1) return imported[0].id;
+  }
+  return prior?.id || addEntity(teams, name, badge, 'zico-equipo-');
+}
+
 function teamScore(a, b, sameLeague) {
   if (!a || !b) return 0;
   if (a === b) return 2;
@@ -270,9 +287,13 @@ export function applyZicoAgenda(catalog, payload, { maxBytes = Infinity, reserve
     // Undo previous automatic matches that used the division name and ignored a foreign country.
     const oldLeague = row.sport_category === 'Soccer' && formerAlias && leaguesById.get(old?.leagueId) === formerAlias
       ? '' : old?.leagueId;
-    const leagueId = existingLeague?.id || oldLeague || addEntity(leagues, competition, null, 'zico-liga-', true);
-    const homeTeamId = old?.homeTeamId || addEntity(teams, clean(row.home_team), httpsUrl(row.home_team_badge), 'zico-equipo-');
-    const awayTeamId = old?.awayTeamId || addEntity(teams, clean(row.away_team), httpsUrl(row.away_team_badge), 'zico-equipo-');
+    const savedLeague = leagues.find(item => item.id === oldLeague);
+    const exactLeague = leagues.filter(item => !ambiguousLeagueNames.has(key(competition)) && !item.id.startsWith('zico-liga-') && key(item.name) === key(competition));
+    const leagueId = (savedLeague && !savedLeague.id.startsWith('zico-liga-') ? savedLeague.id : null)
+      || existingLeague?.id || (exactLeague.length === 1 ? exactLeague[0].id : null)
+      || savedLeague?.id || addEntity(leagues, competition, null, 'zico-liga-', true);
+    const homeTeamId = agendaTeam(teams, old?.homeTeamId, clean(row.home_team), httpsUrl(row.home_team_badge), leagueId);
+    const awayTeamId = agendaTeam(teams, old?.awayTeamId, clean(row.away_team), httpsUrl(row.away_team_badge), leagueId);
     events.push(assignAgendaChannel(editedZicoEventStreams({
       ...old, id, name: old?.name || name, startAt, leagueId, homeTeamId, sport: clean(row.sport_category).slice(0, 80),
       awayTeamId: awayTeamId === homeTeamId ? '' : awayTeamId,
@@ -301,7 +322,7 @@ export function applyZicoAgenda(catalog, payload, { maxBytes = Infinity, reserve
     // Remove unused generated entries, preserving teams and leagues adopted by ESPN.
     const matches = [...data.events, ...existingFixtures];
     const usedTeams = new Set(matches.flatMap(item => [item.homeTeamId, item.awayTeamId]));
-    data.teams = teams.filter(team => !team.id.startsWith('zico-equipo-') || team.espnId || usedTeams.has(team.id));
+    data.teams = teams.filter(team => !team.id.startsWith('zico-equipo-') || team.espnId || usedTeams.has(team.id) || leagues.some(league => league.id === team.leagueId && (!league.id.startsWith('zico-liga-') || league.espn)));
     if (trimLogos) data.teams = data.teams.map(team => {
       if (!team.logo || previousTeamIds.has(team.id)) return team;
       const { logo, ...rest } = team;

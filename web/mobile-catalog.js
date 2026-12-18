@@ -58,7 +58,7 @@ export function mobileRecommendationRow(el, entries) {
 }
 
 export function mobileLibraryPage(el, section, library, options = {}) {
-  const { watching = [], name = '', open, remove, platforms = [] } = options;
+  const { watching = [], name = '', open, remove, platforms = [], recommendations = [] } = options;
   // Android 2.21.48 uses the catalogue's original order before the user chooses a sort.
   const entries = mobileEntries(library, section.key, { originalOrder: true });
   const items = entries.map(({ item }) => item);
@@ -98,7 +98,9 @@ export function mobileLibraryPage(el, section, library, options = {}) {
   const top = el('div', { class: 'mobile-library-heading' }, heading, count);
   const pickGenre = value => { genre.value = value; draw(); top.scrollIntoView({ block: 'start' }); genre.focus({ preventScroll: true }); };
   const rowNodes = () => browseRows(section, items, { watchedIds: mine.map(entry => entry.item), name }).flatMap(row => {
-    if (row.kind === 'continue') return mine.length ? continueRow(el, mine, { open, remove }, row.title) : [];
+    if (row.kind === 'continue') return [
+      ...mobileRecommendationRow(el, recommendations.filter(pick => entries.some(entry => entry.section.key === pick.section.key && entry.item.id === pick.item.id)).slice(0, 15)),
+      ...(mine.length ? continueRow(el, mine, { open, remove }, row.title) : [])];
     if (row.kind === 'top') return topRow(el, row.items.map(item => ({ section: originOf(item), item })), '', row.title);
     const collection = row.kind === 'christmas' || row.kind === 'horror';
     return [el('section', { class: collection ? 'mobile-2148-collection' : '' },

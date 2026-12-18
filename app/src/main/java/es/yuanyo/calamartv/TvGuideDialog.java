@@ -2,11 +2,12 @@ package es.yuanyo.calamartv;
 
 import android.app.Activity;
 import android.app.Dialog;
-import android.graphics.Color;
+import android.graphics.Bitmap;
 import android.graphics.Typeface;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.TextUtils;
+import android.util.LruCache;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
@@ -14,9 +15,13 @@ import android.view.ViewGroup;
 import android.view.Window;
 import android.widget.BaseAdapter;
 import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -33,7 +38,7 @@ import java.util.concurrent.Executors;
 import java.util.function.Consumer;
 import okhttp3.HttpUrl;
 
-/** A remote-friendly programme guide navigated relative to the live broadcast, never into history. */
+/** A virtualized, remote-friendly TV grid sharing one timeline across channel rows. */
 final class TvGuideDialog {
   private final Activity host;
   private final Dialog dialog;
@@ -41,30 +46,30 @@ final class TvGuideDialog {
   private final Consumer<Catalog.Channel> tune;
   private final Handler handler = new Handler(Looper.getMainLooper());
   private final ExecutorService worker = Executors.newFixedThreadPool(2);
+  private final ExecutorService images = Executors.newFixedThreadPool(2);
+  private final LruCache<String, Bitmap> logos = new LruCache<String, Bitmap>(8 * 1024 * 1024) {
+    @Override protected int sizeOf(String key, Bitmap bitmap) { return bitmap.getByteCount(); }
+  };
   private final Map<HttpUrl, Map<String, List<Epg.Programme>>> guides =
       new LinkedHashMap<HttpUrl, Map<String, List<Epg.Programme>>>(8, .75f, true) {
         @Override protected boolean removeEldestEntry(Map.Entry<HttpUrl, Map<String, List<Epg.Programme>>> eldest) {
-          return size() > 5;
+          return size() > 12;
         }
       };
   private final Set<HttpUrl> loading = new HashSet<>(), failed = new HashSet<>();
-  private final List<String> schedule = new ArrayList<>();
-  private final ListView channels, hours;
-  private final TextView label, notice;
-  private final BaseAdapter programmes;
+  private final List<TvChannelGuide.Entry> entries = new ArrayList<>();
+  private final ListView list;
+  private final HorizontalScrollView axisScroll;
+  private final FrameLayout axis;
+  private final Button today, tomorrow, favorite;
+  private final TextView empty;
+  private final BaseAdapter adapter;
   private final SimpleDateFormat hour = new SimpleDateFormat("HH:mm", Locale.forLanguageTag("es-ES"));
-  private final SimpleDateFormat day = new SimpleDateFormat("EEE HH:mm", Locale.forLanguageTag("es-ES"));
-  private final SimpleDateFormat date = new SimpleDateFormat("yyyy-MM-dd", Locale.ROOT);
-  private TvChannelGuide.Entry selected;
-  private boolean closed;
-  private final Runnable load = this::loadSelected;
-  private final Runnable tick = new Runnable() {
-    @Override public void run() {
-      if (closed) return;
-      paintSelected();
-      handler.postDelayed(this, 30_000);
-    }
-  };
+  private long start, end;
+  private int dayOffset = 0, scrollX, hourWidth, logoWidth;
+  private boolean onlyFavorites, syncing, closed;
+  private static final long HOUR = 3600000L;
+  private final Runnable load = this::loadVisible;
 
   static Dialog show(Activity host, TvChannelGuide.Snapshot catalog, String currentId,
       Consumer<Catalog.Channel> tune, Runnable onDismiss, HttpUrl seedUrl,
@@ -75,88 +80,75 @@ final class TvGuideDialog {
   private TvGuideDialog(Activity host, TvChannelGuide.Snapshot catalog, String currentId,
       Consumer<Catalog.Channel> tune, Runnable onDismiss, HttpUrl seedUrl,
       Map<String, List<Epg.Programme>> seed) {
-    this.host = host;
-    this.catalog = catalog;
-    this.tune = tune;
-    TimeZone madrid = TimeZone.getTimeZone("Europe/Madrid");
-    for (SimpleDateFormat format : new SimpleDateFormat[] {hour, day, date}) format.setTimeZone(madrid);
+    this.host = host; this.catalog = catalog; this.tune = tune;
+    hour.setTimeZone(TimeZone.getTimeZone("Europe/Madrid"));
     if (seedUrl != null && seed != null && !seed.isEmpty()) guides.put(seedUrl, seed);
-
+    hourWidth = dp(180);
+    logoWidth = dp(100);
     dialog = new Dialog(host, android.R.style.Theme_Material_NoActionBar);
     dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
     LinearLayout root = new LinearLayout(host);
     root.setOrientation(LinearLayout.VERTICAL);
     root.setBackgroundColor(0xff101621);
-    root.setPadding(dp(36), dp(24), dp(36), dp(24));
+    root.setPadding(dp(16), dp(12), dp(16), dp(12));
     LinearLayout header = new LinearLayout(host);
     header.setGravity(Gravity.CENTER_VERTICAL);
-    TextView title = line("Guía de TV", 28, Ui.FG);
+    TextView title = line("Guía de TV", 24, Ui.FG);
     title.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
     header.addView(title, new LinearLayout.LayoutParams(0, -2, 1));
     Button close = Ui.pill(host, "Cerrar", Ui.Kind.SURFACE, true);
     close.setOnClickListener(v -> dialog.dismiss());
-    header.addView(close, new LinearLayout.LayoutParams(-2, dp(44)));
-    root.addView(header, new LinearLayout.LayoutParams(-1, -2));
-    TextView intro = line("Desde la emisión actual · Próximas 24 h · Horario peninsular", 14, Ui.MUTED);
-    intro.setPadding(0, 0, 0, dp(16));
-    root.addView(intro, new LinearLayout.LayoutParams(-1, -2));
+    header.addView(close, new LinearLayout.LayoutParams(-2, dp(42)));
+    root.addView(header);
+    LinearLayout filters = new LinearLayout(host);
+    today = Ui.pill(host, "Hoy", Ui.Kind.SURFACE, true);
+    tomorrow = Ui.pill(host, "Mañana", Ui.Kind.SURFACE, true);
+    favorite = Ui.pill(host, "Favoritos", Ui.Kind.SURFACE, true);
+    for (Button button : new Button[]{today, tomorrow, favorite}) {
+      LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(-2, dp(42));
+      p.setMargins(0, dp(4), dp(7), dp(4));
+      filters.addView(button, p);
+    }
+    today.setOnClickListener(v -> { dayOffset = 0; rebuild(true); });
+    tomorrow.setOnClickListener(v -> { dayOffset = 1; rebuild(true); });
+    favorite.setOnClickListener(v -> { onlyFavorites = !onlyFavorites; rebuild(false); });
+    root.addView(filters);
+    TextView hint = line("Mantén pulsado el logo para marcar un favorito · Horario peninsular", 12, Ui.MUTED);
+    hint.setPadding(0, 0, 0, dp(5));
+    root.addView(hint);
+    LinearLayout ruler = new LinearLayout(host);
+    ruler.addView(new View(host), new LinearLayout.LayoutParams(logoWidth, dp(32)));
+    axisScroll = scroll();
+    axis = new FrameLayout(host);
+    axisScroll.addView(axis);
+    ruler.addView(axisScroll, new LinearLayout.LayoutParams(0, dp(32), 1));
+    root.addView(ruler);
 
-    LinearLayout panes = new LinearLayout(host);
-    LinearLayout left = column();
-    LinearLayout right = column();
-    TextView channelHeader = line("CANALES", 14, Ui.ACC);
-    channelHeader.setPadding(0, 0, 0, dp(8));
-    left.addView(channelHeader);
-    channels = new ListView(host);
-    channels.setId(View.generateViewId());
-    hours = new ListView(host);
-    hours.setId(View.generateViewId());
-    hours.setNextFocusLeftId(channels.getId());
-    label = line("", 20, Ui.FG);
-    label.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-    right.addView(label);
-    notice = line("", 14, Ui.MUTED);
-    notice.setPadding(0, dp(5), 0, dp(5));
-    right.addView(notice);
-    Button watch = Ui.pill(host, "Ver canal en directo", Ui.Kind.SURFACE, true);
-    watch.setOnClickListener(v -> tune(selected));
-    LinearLayout.LayoutParams watchSize = new LinearLayout.LayoutParams(-2, dp(42));
-    watchSize.bottomMargin = dp(8);
-    right.addView(watch, watchSize);
-    watch.setId(View.generateViewId());
-    watch.setNextFocusLeftId(channels.getId());
-    channels.setNextFocusRightId(watch.getId());
-    watch.setNextFocusDownId(hours.getId());
-    close.setNextFocusDownId(watch.getId());
-
-    channels.setAdapter(new Rows() {
-      @Override public int getCount() { return catalog.entries.size(); }
-      @Override public String getItem(int i) {
-        TvChannelGuide.Entry entry = catalog.entries.get(i);
-        return entry.label() + (entry.channel.id.equals(currentId) ? "  ·  Viendo" : "");
+    empty = line("", 15, Ui.MUTED);
+    empty.setPadding(dp(8), dp(14), 0, dp(8));
+    root.addView(empty);
+    list = new ListView(host);
+    list.setItemsCanFocus(true);
+    list.setDivider(null);
+    list.setClipToPadding(false);
+    list.setDescendantFocusability(ViewGroup.FOCUS_AFTER_DESCENDANTS);
+    adapter = new BaseAdapter() {
+      @Override public int getCount() { return entries.size(); }
+      @Override public TvChannelGuide.Entry getItem(int position) { return entries.get(position); }
+      @Override public long getItemId(int position) { return getItem(position).number; }
+      @Override public boolean hasStableIds() { return true; }
+      @Override public View getView(int position, View recycled, ViewGroup parent) {
+        GuideRow row = recycled instanceof GuideRow ? (GuideRow) recycled : new GuideRow();
+        row.bind(getItem(position));
+        return row;
       }
-    });
-    programmes = new Rows() {
-      @Override public int getCount() { return schedule.size(); }
-      @Override public String getItem(int i) { return schedule.get(i); }
     };
-    hours.setAdapter(programmes);
-    hours.setOnItemClickListener((parent, view, position, id) -> tune(selected));
-    channels.setOnItemClickListener((parent, view, position, id) -> tune(catalog.entries.get(position)));
-    channels.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-      @Override public void onItemSelected(android.widget.AdapterView<?> list, View view, int position, long id) {
-        showSelected(catalog.entries.get(position));
-      }
-      @Override public void onNothingSelected(android.widget.AdapterView<?> list) {}
+    list.setAdapter(adapter);
+    list.setOnScrollListener(new android.widget.AbsListView.OnScrollListener() {
+      public void onScrollStateChanged(android.widget.AbsListView view, int state) { scheduleLoad(); }
+      public void onScroll(android.widget.AbsListView view, int first, int visible, int total) { scheduleLoad(); }
     });
-    left.addView(channels, new LinearLayout.LayoutParams(-1, 0, 1));
-    right.addView(hours, new LinearLayout.LayoutParams(-1, 0, 1));
-    LinearLayout.LayoutParams leftParams = new LinearLayout.LayoutParams(0, -1, 2);
-    leftParams.rightMargin = dp(26);
-    panes.addView(left, leftParams);
-    panes.addView(right, new LinearLayout.LayoutParams(0, -1, 3));
-    root.addView(panes, new LinearLayout.LayoutParams(-1, 0, 1));
-
+    root.addView(list, new LinearLayout.LayoutParams(-1, 0, 1));
     dialog.setContentView(root);
     dialog.setOnKeyListener((d, key, event) -> {
       if (key != KeyEvent.KEYCODE_GUIDE) return false;
@@ -164,9 +156,7 @@ final class TvGuideDialog {
       return true;
     });
     dialog.setOnDismissListener(d -> {
-      closed = true;
-      handler.removeCallbacksAndMessages(null);
-      worker.shutdownNow();
+      closed = true; handler.removeCallbacksAndMessages(null); worker.shutdownNow(); images.shutdownNow();
       if (onDismiss != null) onDismiss.run();
     });
     dialog.show();
@@ -175,107 +165,249 @@ final class TvGuideDialog {
       window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
       window.setBackgroundDrawableResource(android.R.color.transparent);
     }
+    rebuild(true);
     TvChannelGuide.Entry current = catalog.find(currentId);
-    if (!catalog.entries.isEmpty()) {
-      if (current == null) current = catalog.entries.get(0);
-      showSelected(current);
-      int position = current.number - 1;
-      channels.requestFocus();
-      channels.setSelection(position);
-      channels.post(() -> { if (!closed && channels.hasFocus()) channels.setSelection(position); });
-      handler.postDelayed(tick, 30_000);
-    } else {
-      label.setText("No hay canales disponibles");
-      watch.setVisibility(View.GONE);
-      close.requestFocus();
-    }
-  }
-
-  private abstract class Rows extends BaseAdapter {
-    @Override public abstract String getItem(int position);
-    @Override public long getItemId(int position) { return position; }
-    @Override public View getView(int position, View recycled, ViewGroup parent) {
-      TextView text = recycled instanceof TextView ? (TextView) recycled : line("", 16, Ui.FG);
-      text.setText(getItem(position));
-      text.setMinHeight(dp(48));
-      text.setGravity(Gravity.CENTER_VERTICAL);
-      text.setPadding(dp(9), dp(6), dp(9), dp(6));
-      text.setMaxLines(2);
-      text.setEllipsize(TextUtils.TruncateAt.END);
-      return text;
-    }
+    if (!entries.isEmpty()) {
+      list.setSelection(Math.max(0, entries.indexOf(current)));
+      list.requestFocus();
+    } else close.requestFocus();
   }
 
   private int dp(int n) { return Ui.dp(host, n); }
-  private LinearLayout column() {
-    LinearLayout layout = new LinearLayout(host);
-    layout.setOrientation(LinearLayout.VERTICAL);
-    return layout;
-  }
+  private int pixels(long duration) { return (int) Math.round((double) duration / HOUR * hourWidth); }
+  private int width() { return pixels(end - start); }
   private TextView line(String title, int size, int color) {
     TextView text = new TextView(host);
     text.setText(title); text.setTextSize(size); text.setTextColor(color);
     return text;
   }
-
+  private Set<String> favoriteIds() {
+    if (Profiles.signedIn() && Profiles.active() != null) return new HashSet<>(ProfileData.favorites(Profiles.data()));
+    return new HashSet<>(host.getSharedPreferences("favorites", Activity.MODE_PRIVATE).getStringSet("ids", Collections.emptySet()));
+  }
+  private void toggle(TvChannelGuide.Entry entry) {
+    Set<String> ids = favoriteIds();
+    boolean added = !ids.remove(entry.channel.id);
+    if (added) ids.add(entry.channel.id);
+    if (Profiles.signedIn() && Profiles.active() != null) Profiles.toggleFavorite(host, entry.channel.id);
+    else host.getSharedPreferences("favorites", Activity.MODE_PRIVATE).edit().putStringSet("ids", ids).apply();
+    Toast.makeText(host, added ? "Añadido a favoritos" : "Quitado de favoritos", Toast.LENGTH_SHORT).show();
+    if (onlyFavorites) rebuild(false);
+    else for (int i = 0; i < list.getChildCount(); i++) {
+      View child = list.getChildAt(i);
+      if (child instanceof GuideRow) ((GuideRow) child).paintFavorite(ids);
+    }
+  }
+  private void selectButton(Button button, boolean selected) {
+    button.setSelected(selected);
+    button.setTextColor(selected ? Ui.ACC : Ui.FG);
+    button.setContentDescription(button.getText() + (selected ? ", seleccionado" : ""));
+  }
+  private void rebuild(boolean resetTime) {
+    long now = System.currentTimeMillis();
+    long[] bounds = Epg.dayWindow(now, dayOffset);
+    start = bounds[0]; end = bounds[1];
+    if (resetTime) scrollX = dayOffset == 0 ? Math.max(0, pixels(now - start) - hourWidth / 2) : 0;
+    selectButton(today, dayOffset == 0); selectButton(tomorrow, dayOffset == 1); selectButton(favorite, onlyFavorites);
+    entries.clear();
+    Set<String> ids = favoriteIds();
+    for (TvChannelGuide.Entry entry : catalog.entries)
+      if (!onlyFavorites || ids.contains(entry.channel.id)) entries.add(entry);
+    empty.setText(onlyFavorites ? "No tienes canales favoritos." : "No hay canales disponibles.");
+    empty.setVisibility(entries.isEmpty() ? View.VISIBLE : View.GONE);
+    axis.removeAllViews();
+    axis.setLayoutParams(new FrameLayout.LayoutParams(width(), -1));
+    for (long time = start; time < end; time += HOUR / 2) {
+      TextView timeLabel = line(hour.format(new Date(time)), 12, Ui.MUTED);
+      timeLabel.setGravity(Gravity.CENTER_VERTICAL);
+      FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(hourWidth / 2, -1);
+      p.leftMargin = pixels(time - start);
+      axis.addView(timeLabel, p);
+    }
+    markNow(axis);
+    adapter.notifyDataSetChanged();
+    axisScroll.post(() -> { if (!closed) sync(null, scrollX); });
+    scheduleLoad();
+  }
+  private HorizontalScrollView scroll() {
+    HorizontalScrollView lane = new HorizontalScrollView(host);
+    lane.setHorizontalScrollBarEnabled(false);
+    lane.setFillViewport(false);
+    lane.setFocusable(false);
+    lane.setOnScrollChangeListener((v, x, y, oldX, oldY) -> {
+      // A newly attached row may temporarily measure at zero; don't reset all other rows.
+      if (!syncing && lane.isLaidOut() && lane.getChildCount() != 0 && lane.getChildAt(0).getWidth() >= lane.getWidth()) sync(lane, x);
+    });
+    return lane;
+  }
+  private void sync(HorizontalScrollView origin, int x) {
+    if (closed || syncing) return;
+    syncing = true;
+    scrollX = Math.max(0, Math.min(x, Math.max(0, width() - axisScroll.getWidth())));
+    if (axisScroll != origin) axisScroll.scrollTo(scrollX, 0);
+    for (int i = 0; i < list.getChildCount(); i++) {
+      View view = list.getChildAt(i);
+      if (view instanceof GuideRow && ((GuideRow) view).scroll != origin) ((GuideRow) view).scroll.scrollTo(scrollX, 0);
+    }
+    syncing = false;
+  }
   private void tune(TvChannelGuide.Entry entry) {
     if (entry == null || closed) return;
     dialog.dismiss();
     tune.accept(entry.channel);
   }
-
-  private void showSelected(TvChannelGuide.Entry entry) {
-    if (closed || selected == entry) return;
-    selected = entry;
-    label.setText(entry.label());
-    handler.removeCallbacks(load);
-    paintSelected();
-    handler.postDelayed(load, 180);
+  private void markNow(FrameLayout track) {
+    long now = System.currentTimeMillis();
+    if (dayOffset != 0 || now < start || now >= end) return;
+    View marker = new View(host);
+    marker.setBackgroundColor(Ui.ACC);
+    FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(2), -1);
+    p.leftMargin = pixels(now - start);
+    track.addView(marker, p);
   }
 
-  private void loadSelected() {
-    HttpUrl url = selected == null ? null : selected.guide;
-    if (closed || url == null || guides.containsKey(url) || failed.contains(url)
-        || loading.size() >= 2 || !loading.add(url)) return;
-    worker.execute(() -> {
-      Map<String, List<Epg.Programme>> data = null;
-      try { data = Epg.fetch(url, System.currentTimeMillis()); }
-      catch (Exception ignored) { /* One feed does not prevent browsing or tuning other channels. */ }
-      final Map<String, List<Epg.Programme>> loaded = data;
-      handler.post(() -> {
-        if (closed) return;
-        loading.remove(url);
-        if (loaded == null) failed.add(url);
-        else guides.put(url, loaded);
-        if (selected != null && url.equals(selected.guide)) paintSelected();
-        // Keep only the latest deferred selection, never an unbounded queue of old highlights.
-        loadSelected();
+  private final class GuideRow extends LinearLayout {
+    TvChannelGuide.Entry entry;
+    final FrameLayout logo;
+    final ImageView picture;
+    final TextView star;
+    final HorizontalScrollView scroll;
+    final FrameLayout track;
+    GuideRow() {
+      super(host);
+      setOrientation(HORIZONTAL);
+      setLayoutParams(new android.widget.AbsListView.LayoutParams(-1, dp(68)));
+      logo = new FrameLayout(host);
+      logo.setFocusable(true); logo.setClickable(true);
+      logo.setPadding(dp(8), dp(8), dp(8), dp(8));
+      logo.setBackgroundColor(0xff101621);
+      logo.setForeground(Ui.focusOutline(host, 8));
+      picture = new ImageView(host);
+      picture.setScaleType(ImageView.ScaleType.FIT_CENTER);
+      logo.addView(picture, new FrameLayout.LayoutParams(-1, -1));
+      star = line("★", 14, Ui.ACC);
+      logo.addView(star, new FrameLayout.LayoutParams(-2, -2, Gravity.TOP | Gravity.RIGHT));
+      logo.setOnClickListener(v -> tune(entry));
+      logo.setOnLongClickListener(v -> { toggle(entry); return true; });
+      addView(logo, new LinearLayout.LayoutParams(logoWidth, -1));
+      scroll = scroll();
+      track = new FrameLayout(host);
+      scroll.addView(track, new FrameLayout.LayoutParams(width(), -1));
+      addView(scroll, new LinearLayout.LayoutParams(0, -1, 1));
+      logo.setOnKeyListener((v, k, e) -> {
+        if (k == KeyEvent.KEYCODE_DPAD_RIGHT && e.getAction() == KeyEvent.ACTION_DOWN) {
+          for (int i = 0; i < track.getChildCount(); i++) {
+            View child = track.getChildAt(i);
+            if (child.isFocusable() && child.getRight() > scrollX && child.getLeft() < scrollX + scroll.getWidth()) {
+              child.requestFocus(); return true;
+            }
+          }
+        }
+        return false;
+      });
+    }
+    void bind(TvChannelGuide.Entry next) {
+      boolean changed = entry != next;
+      entry = next;
+      logo.setContentDescription("Ver " + next.channel.name + ". Mantén pulsado para favoritos");
+      if (changed) {
+        picture.setImageResource(android.R.drawable.ic_media_play);
+        loadLogo(next.channel.logo, picture);
+      }
+      paintFavorite(favoriteIds());
+      paint();
+      scroll.post(() -> { if (!closed) { syncing = true; scroll.scrollTo(scrollX, 0); syncing = false; } });
+    }
+    void paintFavorite(Set<String> ids) { star.setVisibility(entry != null && ids.contains(entry.channel.id) ? View.VISIBLE : View.INVISIBLE); }
+    void paint() {
+      if (entry == null) return;
+      track.removeAllViews();
+      track.setLayoutParams(new FrameLayout.LayoutParams(width(), -1));
+      Map<String, List<Epg.Programme>> guide = guides.get(entry.guide);
+      List<Epg.Programme> programmes = guide == null ? null : guide.get(entry.channel.epgId);
+      int count = 0;
+      if (programmes != null) for (Epg.Programme p : programmes) {
+        if (p.start >= end || p.end <= start) continue;
+        long from = Math.max(start, p.start), to = Math.min(end, p.end);
+        String hours = hour.format(new Date(p.start)) + " – " + hour.format(new Date(p.end));
+        TextView cell = line(p.title + "\n" + hours, 13, Ui.FG);
+        cell.setMaxLines(2); cell.setEllipsize(TextUtils.TruncateAt.END);
+        cell.setPadding(dp(5), dp(4), dp(4), dp(4));
+        cell.setGravity(Gravity.CENTER_VERTICAL);
+        cell.setBackgroundColor(p.airs(System.currentTimeMillis()) ? 0xff344421 : 0xff202630);
+        cell.setForeground(Ui.focusOutline(host, 6));
+        cell.setFocusable(true); cell.setClickable(true);
+        cell.setContentDescription(p.title + ", " + hours + ". Ver " + entry.channel.name + " en directo");
+        cell.setOnClickListener(v -> tune(entry));
+        FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(Math.max(1, pixels(to - from) - dp(2)), -1);
+        pos.leftMargin = pixels(from - start); pos.topMargin = dp(3); pos.bottomMargin = dp(3);
+        track.addView(cell, pos); count++;
+      }
+      if (count == 0) {
+        String message = guide == null && entry.guide != null && !failed.contains(entry.guide) ? "Cargando programación…" : "Sin programación disponible";
+        TextView info = line(message, 13, Ui.MUTED);
+        info.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(dp(220), -1);
+        params.leftMargin = Math.max(0, Math.min(scrollX + dp(5), width() - dp(220)));
+        track.addView(info, params);
+      }
+      markNow(track);
+    }
+  }
+  private void loadLogo(String address, ImageView view) {
+    view.setTag(address);
+    if (address == null || address.isEmpty()) return;
+    if (host instanceof MainActivity) { ((MainActivity) host).logo(view, address); return; }
+    Bitmap cached = logos.get(address);
+    if (cached != null) { view.setImageBitmap(cached); return; }
+    images.execute(() -> {
+      Bitmap bitmap = null;
+      try {
+        if (address.startsWith("data:image/")) bitmap = MainActivity.decodeBitmap(android.util.Base64.decode(address.substring(address.indexOf(',') + 1), android.util.Base64.DEFAULT));
+        else if (address.startsWith("https://")) {
+          String mirror = Catalog.mirror(address);
+          if (mirror != null) bitmap = MainActivity.readBitmap(mirror);
+          if (bitmap == null) bitmap = MainActivity.readBitmap(address);
+        }
+      } catch (Exception ignored) {}
+      final Bitmap loaded = bitmap;
+      if (loaded != null) handler.post(() -> {
+        if (!closed) { logos.put(address, loaded); if (address.equals(view.getTag())) view.setImageBitmap(loaded); }
       });
     });
   }
-
-  private void paintSelected() {
-    if (selected == null) return;
-    HttpUrl url = selected.guide;
-    long now = System.currentTimeMillis();
-    Map<String, List<Epg.Programme>> guide = url == null ? null : guides.get(url);
-    List<Epg.Programme> items = guide == null ? Collections.emptyList() : Epg.upcoming(guide, selected.channel.epgId, now);
-    List<String> updated = new ArrayList<>();
-    for (Epg.Programme item : items) {
-      boolean airing = item.airs(now);
-      Date from = new Date(item.start), to = new Date(item.end);
-      SimpleDateFormat startFormat = date.format(from).equals(date.format(new Date(now))) ? hour : day;
-      updated.add((airing ? "AHORA · " : "") + startFormat.format(from) + "–" + hour.format(to) + "  " + item.title);
+  private void scheduleLoad() {
+    if (closed) return;
+    handler.removeCallbacks(load);
+    handler.postDelayed(load, 120);
+  }
+  private void loadVisible() {
+    if (closed) return;
+    for (int i = 0; i < list.getChildCount() && loading.size() < 2; i++) {
+      View child = list.getChildAt(i);
+      if (!(child instanceof GuideRow)) continue;
+      TvChannelGuide.Entry entry = ((GuideRow) child).entry;
+      HttpUrl url = entry == null ? null : entry.guide;
+      if (url == null || guides.containsKey(url) || failed.contains(url) || !loading.add(url)) continue;
+      worker.execute(() -> {
+        Map<String, List<Epg.Programme>> data = null;
+        try { data = Epg.fetch(url, System.currentTimeMillis()); }
+        catch (Exception ignored) {}
+        final Map<String, List<Epg.Programme>> loaded = data;
+        handler.post(() -> {
+          if (closed) return;
+          loading.remove(url);
+          if (loaded == null) failed.add(url); else guides.put(url, loaded);
+          for (int j = 0; j < list.getChildCount(); j++) {
+            View view = list.getChildAt(j);
+            if (view instanceof GuideRow) {
+              GuideRow row = (GuideRow) view;
+              if (row.entry != null && url.equals(row.entry.guide)) row.paint();
+            }
+          }
+          scheduleLoad();
+        });
+      });
     }
-    if (!updated.equals(schedule)) {
-      schedule.clear();
-      schedule.addAll(updated);
-      programmes.notifyDataSetChanged();
-      if (!hours.hasFocus()) hours.setSelection(0);
-    }
-    notice.setText(url == null ? "Este canal no tiene guía configurada."
-        : guide == null ? failed.contains(url) ? "La guía de este canal no está disponible." : "Cargando programación…"
-        : items.isEmpty() ? "No hay emisiones próximas en la guía." : "");
-    notice.setVisibility(notice.length() > 0 ? View.VISIBLE : View.GONE);
   }
 }

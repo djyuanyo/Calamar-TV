@@ -45,18 +45,20 @@ final class EventSports {
 
   String sport(Catalog.Channel event, JSONObject custom) {
     JSONObject league = SportsCatalog.find(custom == null ? null : custom.optJSONArray("leagues"), event.leagueId);
-    String explicit = event.sport.isEmpty() && league != null ? league.optString("sport") : event.sport;
-    if (!explicit.isEmpty()) {
-      String id = aliases.get(key(explicit));
-      return id == null ? "other" : id;
-    }
-    if ((league != null && !league.optString("espn").isEmpty()) || !event.matchUrl.isEmpty()) return "soccer";
+    String explicit = league == null ? null : aliases.get(key(league.optString("sport")));
+    if (explicit != null) return explicit;
     String sourceId = league == null ? "" : league.optString("id");
+    String known = leagues.optString(key(league == null ? "" : league.optString("name")));
+    if ("futsal".equals(known) || (!sourceId.startsWith("zico-liga-") && !known.isEmpty())) return known;
+    if (league != null && !league.optString("espn").isEmpty()) return "soccer";
+    String source = aliases.get(key(event.sport));
+    if (source != null) return source;
+    if (!known.isEmpty()) return known;
     if (sourceId.startsWith("zico-liga-")) {
-      String known = leagues.optString(key(sourceId.substring("zico-liga-".length())));
+      known = leagues.optString(key(sourceId.substring("zico-liga-".length())));
       if (!known.isEmpty()) return known;
     }
-    return leagues.optString(key(league == null ? "" : league.optString("name")), "other");
+    return event.matchUrl.isEmpty() ? "other" : "soccer";
   }
 
   List<Tab> tabs(List<Catalog.Channel> events, JSONObject custom) {
