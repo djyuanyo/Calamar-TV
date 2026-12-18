@@ -25,7 +25,7 @@ public final class UserChannels {
       if (!scheme.equals("http") && !scheme.equals("https")) return null;
       if (uri.getHost() == null || uri.getHost().isEmpty()) return null;
       String player = VideoResolver.channelPlayer(trimmed);
-      return player == null ? trimmed : player;
+      return player == null ? OwnedIptvRoute.canonical(trimmed) : player;
     } catch (Exception invalid) {
       return null;
     }
@@ -42,7 +42,7 @@ public final class UserChannels {
       URI uri = URI.create(encoded);
       if (uri.getHost() == null || uri.getUserInfo() != null) return null;
       String player = VideoResolver.channelPlayer(encoded);
-      return player == null ? encoded : player;
+      return player == null ? OwnedIptvRoute.canonical(encoded) : player;
     } catch (IllegalArgumentException invalid) {
       return null;
     }
