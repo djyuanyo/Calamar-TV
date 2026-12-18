@@ -5,8 +5,8 @@ ini_set('display_errors', '0');
 umask(0077);
 require_once __DIR__ . '/calamar-http-source.php';
 
-const CAST_PUBLIC_URL = 'https://calamarmenciano.com/calamar-cast.php';
-const CAST_INPUT_URL = 'https://calamarmenciano.com/calamar-tv-relay.php?stream=1';
+const CAST_PUBLIC_URL = 'https://calamarmenciano.es/calamar-cast.php';
+const CAST_INPUT_URL = 'https://calamarmenciano.es/calamar-tv-relay.php?stream=1';
 
 function castSourceAllowed(string $source): bool {
     return tsSourceAllowed($source);
@@ -49,7 +49,7 @@ function castArguments(string $binary, string $source, string $folder, string $w
     $args = [$binary, '-hide_banner', '-loglevel', $mode === 'probe' ? 'info' : 'quiet', '-nostdin', '-y',
         '-threads', '2', '-rw_timeout', '15000000', '-reconnect', '1', '-reconnect_at_eof', '1',
         '-reconnect_streamed', '1', '-reconnect_delay_max', '3', '-tls_verify', '1',
-        '-verifyhost', 'calamarmenciano.com',
+        '-verifyhost', 'calamarmenciano.es',
         // The worker key keeps this one connection to the provider open (the relay cuts others at 120 s).
         '-headers', 'X-Calamar-Source: ' . base64_encode($source) . "\r\n" . ($worker !== '' && $mode !== 'probe' ? 'X-Calamar-Worker: ' . $worker . "\r\n" : ''),
         '-i', CAST_INPUT_URL];
