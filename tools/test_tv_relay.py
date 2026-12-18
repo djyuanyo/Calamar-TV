@@ -44,23 +44,45 @@ class SpliceTest(unittest.TestCase):
     def test_overflow_requires_opt_in_and_bounds_concurrent_connections(self):
         key = 'a' * 32
         same_vps = 'b' * 32
+        new_vps = 'd' * 32
+        new_bare = 'e' * 32
+        new_dns_fqdn = 'f' * 32
+        legacy_bare_fqdn = '8' * 32
+        cdn_fqdn = '9' * 32
+        despite_suffix = '1' * 32
+        despite_prefix = '2' * 32
         with tempfile.TemporaryDirectory() as folder:
             config = {'maxViewers': 1, 'sources': {
                 key: 'https://media.example/live.ts',
                 same_vps: 'https://video.calamarmenciano.com/live.ts',
+                new_vps: 'https://video.calamarmenciano.es/live.ts',
+                new_bare: 'https://calamarmenciano.es/live.ts',
+                new_dns_fqdn: 'https://video.calamarmenciano.es./live.ts',
+                legacy_bare_fqdn: 'https://calamarmenciano.com./live.ts',
+                cdn_fqdn: 'https://calamartv.b-cdn.net./live.ts',
+                despite_suffix: 'https://video.calamarmenciano.es.example.org/live.ts',
+                despite_prefix: 'https://notcalamarmenciano.es/live.ts',
             }}
             (pathlib.Path(folder) / 'overflow.json').write_text(json.dumps(config))
             program = ('define("CALAMAR_RELAY_TEST_ONLY", true); require ' + json.dumps(str(PHP)) + ';'
                        '$ready=relayBackupConfig(str_repeat("a",32));'
                        '$sameVps=relayBackupConfig(str_repeat("b",32));'
                        '$missing=relayBackupConfig(str_repeat("c",32));'
+                       '$vpsEs=relayBackupConfig(str_repeat("d",32));'
+                       '$bareEs=relayBackupConfig(str_repeat("e",32));'
+                       '$fqdnEs=relayBackupConfig(str_repeat("f",32));'
+                       '$bareCom=relayBackupConfig(str_repeat("8",32));'
+                       '$cdn=relayBackupConfig(str_repeat("9",32));'
+                       '$suffix=relayBackupConfig(str_repeat("1",32));'
+                       '$prefix=relayBackupConfig(str_repeat("2",32));'
                        '$slot=relayBackupSlot($ready[1],$ready[2]);'
                        '$full=relayBackupSlot($ready[1],$ready[2]);'
                        'fclose($slot); $free=relayBackupSlot($ready[1],$ready[2]);'
-                       'echo json_encode([$ready[0]!==null,$sameVps[0],$missing[0],$full,is_resource($free)]);')
+                       'echo json_encode([$ready[0]!==null,$sameVps[0],$missing[0],$vpsEs[0],$bareEs[0],$fqdnEs[0],$bareCom[0],$cdn[0],$suffix[0]!==null,$prefix[0]!==null,$full,is_resource($free),relayAdmissionEndpoint(str_repeat("a",32))]);')
             result = subprocess.check_output(['php', '-r', program], text=True,
                 env={**os.environ, 'CALAMAR_IPTV_STATE': folder})
-        self.assertEqual(json.loads(result), [True, None, None, None, True])
+        self.assertEqual(json.loads(result), [True, None, None, None, None, None, None, None, True, True, None, True,
+                                             f"https://video.calamarmenciano.es/iptv-hls/{key}/index.m3u8?admission=1"])
 
     def test_public_endpoint_accepts_iptv_without_missing_validator(self):
         # Exercise relayMain, not only the splice helpers: the version endpoint never called

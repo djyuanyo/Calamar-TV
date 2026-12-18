@@ -68,7 +68,7 @@ function relayBackupConfig($key) {
     $limit = $config['maxViewers'] ?? 0;
     if (!is_int($limit) || $limit < 1 || $limit > 20 || !tsSourceAllowed($source)) return [null, null, 0];
     $host = strtolower(parse_url($source, PHP_URL_HOST));
-    if ($host === 'calamarmenciano.com' || str_ends_with($host, '.calamarmenciano.com') || $host === 'calamartv.b-cdn.net') {
+    if (preg_match('/(?:^|\.)calamarmenciano\.(?:com|es)$/D', rtrim($host, '.')) || rtrim($host, '.') === 'calamartv.b-cdn.net') {
         return [null, null, 0];
     }
     return [$source, $dir, $limit];
@@ -85,12 +85,17 @@ function relayBackupSlot($dir, $limit) {
     return null;
 }
 
+/** Internal VPS HEAD probe; relayBackupConfig validates the channel key before use. */
+function relayAdmissionEndpoint($key) {
+    return "https://video.calamarmenciano.es/iptv-hls/$key/index.m3u8?admission=1";
+}
+
 function relayAdmission($key) {
     [$source, $dir, $limit] = relayBackupConfig($key);
     $hosting = false;
     if ($source && function_exists('curl_init') && ($slot = relayBackupSlot($dir, $limit))) {
         fclose($slot);
-        $curl = curl_init("https://video.calamarmenciano.com/iptv-hls/$key/index.m3u8?admission=1");
+        $curl = curl_init(relayAdmissionEndpoint($key));
         $busy = false;
         curl_setopt_array($curl, [
             CURLOPT_NOBODY => true, CURLOPT_RETURNTRANSFER => true, CURLOPT_FOLLOWLOCATION => false,
