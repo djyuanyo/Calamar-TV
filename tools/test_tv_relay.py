@@ -41,6 +41,26 @@ def pcrs(data):
 
 @unittest.skipUnless(shutil.which('php'), 'Requires PHP CLI')
 class SpliceTest(unittest.TestCase):
+    @unittest.skipUnless(shutil.which('php'), 'Requires PHP CLI')
+    def test_cast_uses_es_for_output_input_and_tls_in_every_mode(self):
+        php = ROOT / 'hosting/calamar-cast.php'
+        code = ("define('CALAMAR_CAST_TEST_ONLY', true); require $argv[1]; "
+                "echo json_encode([CAST_PUBLIC_URL, array_map("
+                "fn($mode) => castArguments('ffmpeg', 'https://example.invalid/fixture.ts', "
+                "'/fixture', 'synthetic-worker', $mode), ['encode', 'copy', 'probe'])]);")
+        output, modes = json.loads(subprocess.check_output(['php', '-r', code, str(php)]))
+        self.assertEqual(output, 'https://calamarmenciano.es/calamar-cast.php')
+        for mode, args in zip(('encode', 'copy', 'probe'), modes):
+            with self.subTest(mode=mode):
+                self.assertEqual(args[args.index('-i') + 1],
+                                 'https://calamarmenciano.es/calamar-tv-relay.php?stream=1')
+                self.assertEqual(args[args.index('-tls_verify') + 1], '1')
+                self.assertEqual(args[args.index('-verifyhost') + 1], 'calamarmenciano.es')
+                headers = args[args.index('-headers') + 1]
+                self.assertIn('X-Calamar-Source: ' + base64.b64encode(
+                    b'https://example.invalid/fixture.ts').decode(), headers)
+                self.assertEqual('X-Calamar-Worker: synthetic-worker' in headers, mode != 'probe')
+
     def test_overflow_requires_opt_in_and_bounds_concurrent_connections(self):
         key = 'a' * 32
         same_vps = 'b' * 32
