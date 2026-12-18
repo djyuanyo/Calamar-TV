@@ -8,8 +8,6 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.util.concurrent.TimeUnit;
-import java.util.regex.Matcher;
-import java.util.regex.Pattern;
 import okhttp3.MediaType;
 import okhttp3.OkHttpClient;
 import okhttp3.Request;
@@ -21,19 +19,17 @@ import org.json.JSONObject;
 final class IptvOriginal {
   private IptvOriginal() {}
 
-  private static final String BASE = "https://video.calamarmenciano.com/iptv-hls/";
+  private static final String BASE = OwnedIptvRoute.BASE;
   private static final String BUNNY = "https://calamartv.b-cdn.net/iptv-hls/";
   private static final String HOSTING = "https://calamarmenciano.com/calamar-tv-relay.php";
   private static final String OVERFLOW = HOSTING + "?stream=1&backup=";
   private static final String PILOT_FINGERPRINT = "c81ed917604c0f1a8e1a77ccac8fbb1763dab796eebf7f374ac6ab31852f3256";
-  private static final Pattern LINK = Pattern.compile(Pattern.quote(BASE) + "([a-f0-9]{32})/index\\.m3u8");
   private static final OkHttpClient CLIENT = new OkHttpClient.Builder().followRedirects(false)
       .followSslRedirects(false).callTimeout(5, TimeUnit.SECONDS).build();
   private static final OkHttpClient ADMISSION = CLIENT.newBuilder().callTimeout(1400, TimeUnit.MILLISECONDS).build();
 
   static String key(String source) {
-    Matcher match = LINK.matcher(source == null ? "" : source);
-    return match.matches() ? match.group(1) : null;
+    return OwnedIptvRoute.key(source);
   }
 
   /** The fingerprint limits playback to the configured Bunny pilot. */
@@ -91,7 +87,7 @@ final class IptvOriginal {
           .build();
       try (Response response = CLIENT.newCall(request).execute()) {
         if (!response.isSuccessful() || response.body() == null) return null;
-        String address = new JSONObject(response.body().string()).optString("url");
+        String address = OwnedIptvRoute.canonical(new JSONObject(response.body().string()).optString("url"));
         return playableSignal(address) ? address : null;
       }
     } catch (InterruptedException interrupted) {

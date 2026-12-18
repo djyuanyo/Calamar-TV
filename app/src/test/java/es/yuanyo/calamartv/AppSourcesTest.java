@@ -24,7 +24,11 @@ public class AppSourcesTest {
   String bridge = "https://video.calamarmenciano.com/iptv-hls/0123456789abcdef0123456789abcdef/index.m3u8";
   assertNull(IptvOriginal.pilotCdn(bridge));
   assertTrue(IptvOriginal.preferOriginal(bridge));
-  assertEquals(Collections.singletonList(bridge), AppSources.forAndroid(Collections.singletonList(bridge)));
+  String canonical = bridge.replace("calamarmenciano.com", "calamarmenciano.es");
+  assertEquals(canonical, UserChannels.normalize(bridge));
+  assertEquals(canonical, UserChannels.normalizeEventSource(bridge));
+  assertEquals(Collections.singletonList(canonical), AppSources.forAndroid(Arrays.asList(bridge, canonical)));
+  assertEquals(Collections.singletonList(canonical), AppSources.configured(Arrays.asList(bridge, canonical)));
  }
  @Test public void hostingOverflowIsNativeMediaForRegisteredChannels() {
   String key = "0123456789abcdef0123456789abcdef";
