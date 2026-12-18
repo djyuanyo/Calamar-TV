@@ -44,6 +44,7 @@ test('IPTV presence requires a matching VPS session and deduplicates reconnects'
   ];
   const found = await activeIptvViewers('token', async (url, options) => {
     assert.equal(options.headers.Authorization, 'Bearer token');
+    if (url.endsWith('/presence')) assert.equal(url, 'https://video.calamarmenciano.es/iptv-hls/presence');
     return Response.json(url.endsWith('/presence') ? { rows: [
       { id: 'one', key: 'key' }, { id: 'two', key: 'key' }, { id: 'three', key: 'other' },
     ] } : { rows });

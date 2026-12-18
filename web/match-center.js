@@ -173,7 +173,7 @@ export function parseMatchCenter(data) {
 }
 
 /** Photos and ratings (API-Football, through the hosting) added to ESPN's players by side and number. */
-export const LINEUPS_ENDPOINT = 'https://calamarmenciano.com/calamar-lineups.php';
+export const LINEUPS_ENDPOINT = 'https://calamarmenciano.es/calamar-lineups.php';
 export function withPlayerExtras(m, extras) {
   if (!extras?.teams || !m?.lineups?.length) return m;
   const add = (side) => (p) => {

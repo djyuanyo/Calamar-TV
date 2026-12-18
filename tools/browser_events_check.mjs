@@ -315,7 +315,7 @@ try {
   // Add a Google share link to a fresh event; provider data is isolated from the live internet.
   let scoreFinished = false, scoreOffline = false;
   const matchFixture = () => ({ id: '401882870', date: '2026-11-30T12:00Z', competitions: [{ id: '401882870', status: { displayClock: "74'", type: { state: scoreFinished ? 'post' : 'in', name: scoreFinished ? 'STATUS_FULL_TIME' : 'STATUS_SECOND_HALF', completed: scoreFinished } }, competitors: [{ homeAway: 'home', score: '2', team: { displayName: 'Levante' } }, { homeAway: 'away', score: '1', team: { displayName: 'Athletic Club' } }] }] });
-  await page.route('https://calamarmenciano.com/calamar-match.php?**', route => route.fulfill({ json: { url: 'https://www.google.com/search?q=levante+ud+contra+athletic+club' } }));
+  await page.route('https://calamarmenciano.es/calamar-match.php?**', route => route.fulfill({ json: { url: 'https://www.google.com/search?q=levante+ud+contra+athletic+club' } }));
   // ESPN's summary as the match page reads it: key events, team statistics, line-ups and game information.
   const matchSummary = () => ({ header: { ...matchFixture(), league: { name: 'LaLiga', slug: 'esp.1' }, season: { year: 2026, type: 1, name: '2026-27' } },
     keyEvents: [{ type: { type: 'goal', text: 'Goal' }, scoringPlay: true, clock: { displayValue: "12'" }, team: { displayName: 'Levante' }, participants: [{ athlete: { displayName: 'Carlos Álvarez' } }] },

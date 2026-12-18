@@ -1,5 +1,5 @@
 /** Google identifies the fixture; ESPN supplies the actual clock and result (no estimated minutes). */
-export const MATCH_RESOLVER = 'https://calamarmenciano.com/calamar-match.php';
+export const MATCH_RESOLVER = 'https://calamarmenciano.es/calamar-match.php';
 const API = 'https://site.api.espn.com/apis/site/v2/sports/soccer/all/';
 export function googleMatchUrl(value) {
   const u = new URL(String(value).trim());

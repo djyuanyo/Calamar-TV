@@ -1,17 +1,17 @@
 import { vpsIptvSource } from './http-stream.js';
 
-const base = 'https://video.calamarmenciano.com/iptv-hls';
+const videoOrigin = 'https://video.calamarmenciano.es';
+const base = `${videoOrigin}/iptv-hls`;
 const register = `${base}/register`;
 const hlsLink = /^https:\/\/video\.calamarmenciano\.(?:com|es)\/iptv-hls\/([a-f0-9]{32})\/index\.m3u8(?:[?#][^\s]*)?$/;
 const legacyVideoOrigin = 'https://video.calamarmenciano.com';
-const videoOrigin = 'https://video.calamarmenciano.es';
 const management = 'https://calamarmenciano.es/calamar-iptv.php?iptv_admin=1';
 const overflowRelay = 'https://calamarmenciano.com/calamar-tv-relay.php';
 const overflowStream = `${overflowRelay}?stream=1&backup=`;
 
 export const iptvHlsKey = link => hlsLink.exec(link)?.[1] || null;
 
-/** Apply only to our registered HLS playlists. Stored links and the IPTV API stay unchanged. */
+/** Apply only to our registered HLS playlists. Opaque keys, query strings and unrelated links stay unchanged. */
 export function webIptvLink(link) {
   return typeof link === 'string' && link.startsWith(legacyVideoOrigin + '/') && iptvHlsKey(link)
     ? videoOrigin + link.slice(legacyVideoOrigin.length)
@@ -118,7 +118,7 @@ async function registerIptvSource(url, token, request) {
   if (response.status === 400) throw new Error('IONOS solo admite enlaces IPTV MPEG-TS públicos.');
   const data = await response.json().catch(() => null);
   if (!response.ok || !hlsLink.test(data?.url)) throw new Error('IONOS no pudo preparar el enlace IPTV. Vuelve a intentar guardar.');
-  return data.url;
+  return webIptvLink(data.url);
 }
 
 export async function prepareIptvRelays(links, getToken, request = fetch) {
@@ -141,7 +141,7 @@ export async function prepareIptvRelays(links, getToken, request = fetch) {
 }
 
 export async function resolveIptvStreams(links, getToken, request = fetch, saveOriginals = false) {
-  const unique = [...new Set(links)];
+  const unique = [...new Set(links.map(webIptvLink))];
   if (!unique.some(vpsIptvSource)) return unique;
 
   const token = await getToken();
