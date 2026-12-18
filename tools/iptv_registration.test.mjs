@@ -14,6 +14,7 @@ import { events, merge, webPlayback } from '../web/catalog.js';
 import { sourceOptions } from '../web/player-sources.js';
 
 const video = 'https://video.calamarmenciano.com/iptv-hls';
+const newVideo = 'https://video.calamarmenciano.es/iptv-hls';
 const key = 'a'.repeat(32);
 const direct = 'https://example.com/live/index.m3u8';
 const seedUrl = 'http://example.com:8080/provider-user/provider-pass/4';
@@ -46,7 +47,7 @@ test('bulk registration saves shared HLS addresses for IPTV and leaves compatibl
     assert.equal(init.headers.Authorization, `Bearer ${token}`);
     const body = JSON.parse(init.body);
     calls.push(body);
-    if (address === `${video}/register`) {
+    if (address === `${newVideo}/register`) {
       if (body.url === other) return new Response(null, { status: 400 });
       return Response.json({ url: `${video}/${key}/index.m3u8` });
     }
@@ -62,23 +63,25 @@ test('the channel editor sends only IPTV transport streams to IONOS and saves th
   const youtube = 'https://www.youtube.com/watch?v=12345678901';
   const zico = 'https://bp.zicotv.cc/api/player/4';
   const result = await resolveIptvStreams([direct, seedUrl, seedUrl, ace, youtube, zico, already], async () => token, async (address, init) => {
-    assert.equal(address, `${video}/register`);
+    assert.equal(address, `${newVideo}/register`);
     assert.equal(init.headers.Authorization, `Bearer ${token}`);
     assert.equal(init.method, 'POST');
     assert.deepEqual(JSON.parse(init.body), { url: seedUrl });
     return Response.json({ url: already });
   });
-  assert.deepEqual(result, [direct, already, ace, youtube, zico]);
+  const newAddress = `${newVideo}/${key}/index.m3u8`;
+  assert.deepEqual(result, [direct, newAddress, ace, youtube, zico]);
+  assert.equal(vpsIptvSource(`https://video.calamarmenciano.es/ace-live/${key}.ts`), false);
   assert.ok(vpsIptvSource('https://example.com/live/user/pass/123'));
   assert.ok(vpsIptvSource('https://example.com:8080/user/pass/123'));
-  assert.deepEqual(await resolveIptvStreams([direct, already], () => assert.fail('No need for a token')), [direct, already]);
+  assert.deepEqual(await resolveIptvStreams([direct, already], () => assert.fail('No need for a token')), [direct, newAddress]);
   await assert.rejects(resolveIptvStreams([other], async () => token, async () => Response.json({ url: direct })), /no pudo preparar/);
 });
 
 test('a signed-in player can recover the original of a registered HLS source', async () => {
   const link = `${video}/${key}/index.m3u8`;
   const request = async (address, options) => {
-    assert.equal(address, `${video}/original`);
+    assert.equal(address, `${newVideo}/original`);
     assert.equal(options.headers.Authorization, `Bearer ${token}`);
     assert.deepEqual(JSON.parse(options.body), { key });
     assert.equal(options.redirect, 'error');

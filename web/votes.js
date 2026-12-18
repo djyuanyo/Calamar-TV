@@ -3,7 +3,7 @@
 // data, only the match and the pick.
 import { teamWords } from './polymarket.js';
 
-export const VOTES_ENDPOINT = 'https://calamarmenciano.com/calamar-votes.php';
+export const VOTES_ENDPOINT = 'https://calamarmenciano.es/calamar-votes.php';
 export const VOTES_MS = 120000;
 export const PICKS = ['1', 'X', '2'];
 const VOTER_KEY = 'calamar-voter', PICKS_KEY = 'calamar-votes';
