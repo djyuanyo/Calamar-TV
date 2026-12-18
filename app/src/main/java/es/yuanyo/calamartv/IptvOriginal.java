@@ -21,8 +21,9 @@ final class IptvOriginal {
 
   private static final String BASE = OwnedIptvRoute.BASE;
   private static final String BUNNY = "https://calamartv.b-cdn.net/iptv-hls/";
-  private static final String HOSTING = "https://calamarmenciano.com/calamar-tv-relay.php";
+  private static final String HOSTING = "https://calamarmenciano.es/calamar-tv-relay.php";
   private static final String OVERFLOW = HOSTING + "?stream=1&backup=";
+  private static final String LEGACY_OVERFLOW = "https://calamarmenciano.com/calamar-tv-relay.php?stream=1&backup=";
   private static final String PILOT_FINGERPRINT = "c81ed917604c0f1a8e1a77ccac8fbb1763dab796eebf7f374ac6ab31852f3256";
   private static final OkHttpClient CLIENT = new OkHttpClient.Builder().followRedirects(false)
       .followSslRedirects(false).callTimeout(5, TimeUnit.SECONDS).build();
@@ -58,7 +59,12 @@ final class IptvOriginal {
   }
 
   static boolean isOverflow(String source) {
-    return source != null && source.startsWith(OVERFLOW) && source.substring(OVERFLOW.length()).matches("[a-f0-9]{32}");
+    return hasOverflowPrefix(source, OVERFLOW) || hasOverflowPrefix(source, LEGACY_OVERFLOW);
+  }
+
+  private static boolean hasOverflowPrefix(String source, String prefix) {
+    return source != null && source.length() == prefix.length() + 32 && source.startsWith(prefix)
+        && source.substring(prefix.length()).matches("[a-f0-9]{32}");
   }
 
   static String overflow(String source) {
