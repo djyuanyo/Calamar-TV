@@ -1,6 +1,6 @@
 {
  "source": "TDTChannels · https://github.com/LaQuay/TDTChannels",
- "updated_at": 1796631646077,
+ "updated_at": 1797571750938,
  "channels": [
   {
    "id": "la-1",
@@ -111,7 +111,7 @@
    "name": "BOM Cine",
    "group": "Generalistas",
    "region": "",
-   "logo": "https://pbs.twimg.com/profile_images/1450728866377568257/B8HFyLJe_200x200.jpg",
+   "logo": "https://pbs.twimg.com/profile_images/2132459019826601984/PFGgrKY6_200x200.png",
    "web": "https://www.squirrelplus.com/videos/428852-bom-cine",
    "streams": [
     "https://squirrel.cdn.plenitas.pro/bomcine/hls/master.m3u8"
@@ -277,8 +277,8 @@
    "epgId": "324.TV"
   },
   {
-   "id": "radio-nacional",
-   "name": "Radio Nacional",
+   "id": "radio-nacional-rne",
+   "name": "Radio Nacional RNE",
    "group": "Informativos",
    "region": "",
    "logo": "https://graph.facebook.com/radionacionalrne/picture?width=200&height=200",
@@ -290,8 +290,8 @@
    "epgId": "RNE.TV"
   },
   {
-   "id": "radio-5",
-   "name": "Radio 5",
+   "id": "radio-5-rne",
+   "name": "Radio 5 RNE",
    "group": "Informativos",
    "region": "",
    "logo": "https://pbs.twimg.com/profile_images/2116820353640964096/JDGVKMUL_200x200.jpg",
@@ -1460,7 +1460,7 @@
    "logo": "https://graph.facebook.com/101TVSevilla/picture?width=200&height=200",
    "web": "https://101play.tv/es/pl/362",
    "streams": [
-    "https://liveingesta360.cdnmedia.tv/101televisionlive/smil:sevillaott.smil/playlist.m3u8"
+    "https://liveingesta318.cdnmedia.tv/101televisionlive/smil:sevillaott.smil/playlist.m3u8?DVR"
    ],
    "geo": false
   },
@@ -1601,18 +1601,6 @@
    ],
    "geo": false,
    "epgId": "101Antequera.TV"
-  },
-  {
-   "id": "101tv-cadiz",
-   "name": "101TV Cádiz",
-   "group": "Autonómicos",
-   "region": "Andalucía",
-   "logo": "https://yt3.googleusercontent.com/dFDfeITvIVgSQQSNlgLw1WJ98Icuw-WlYJXNp31UhoABX3LOrJjXafo6a2H9EfhrA9Ah9e84=s200",
-   "web": "https://101play.tv/es/pl/569",
-   "streams": [
-    "https://liveingesta318.cdnmedia.tv/101weblive/smil:CADIZ.smil/playlist.m3u8"
-   ],
-   "geo": false
   },
   {
    "id": "101tv-costa-del-sol",
@@ -2303,7 +2291,7 @@
    "logo": "https://graph.facebook.com/LancelotTelevision/picture?width=200&height=200",
    "web": "https://www.lancelot.tv/directo/",
    "streams": [
-    "https://5c0956165db0b.streamlock.net:8090/directo/_definst_/lancelot.television/master.m3u8"
+    "https://live.lancelot.tv/directo/lancelot.television/1_2/index.m3u8"
    ],
    "geo": false
   },
@@ -2583,7 +2571,7 @@
    "name": "Guada TV Media",
    "group": "Autonómicos",
    "region": "Castilla-La Mancha",
-   "logo": "https://graph.facebook.com/GuadaTV.TV/picture?width=200&height=200",
+   "logo": "https://pbs.twimg.com/profile_images/1512025853068288004/vk31jxCc_200x200.jpg",
    "web": "https://www.guadatv.tv/streaming/",
    "streams": [
     "https://stream-us-east-1.getpublica.com/playlist.m3u8?network_id=12689&live=1"
@@ -3090,8 +3078,8 @@
    "epgId": "24H_CAT.TV"
   },
   {
-   "id": "radio-4",
-   "name": "Ràdio 4",
+   "id": "radio-4-rne",
+   "name": "Ràdio 4 RNE",
    "group": "Autonómicos",
    "region": "Cataluña",
    "logo": "https://pbs.twimg.com/profile_images/1849411372498530304/xy9er_VU_200x200.jpg",
@@ -3574,7 +3562,7 @@
    "name": "Govern de la Generalitat de Catalunya",
    "group": "Autonómicos",
    "region": "Cataluña",
-   "logo": "https://graph.facebook.com/governcat/picture?width=200&height=200",
+   "logo": "https://graph.facebook.com/gencat/picture?width=200&height=200",
    "web": "https://govern.cat/gov",
    "streams": [],
    "geo": false
@@ -4813,7 +4801,7 @@
    "name": "Durangaldeko TV",
    "group": "Autonómicos",
    "region": "País Vasco",
-   "logo": "https://graph.facebook.com/dotbDurangaldekoTelebista/picture?width=200&height=200",
+   "logo": "https://yt3.ggpht.com/zxGEbUzyvKwryf1h8V8eFKOOS_Y98GFNorUURfOm3RyF4bERAXS-MLVNDmmC00dLhrOzJ8YTJtw=s200",
    "web": "https://dotb.eus/tbkanala/",
    "streams": [
     "https://live.emitstream.com/hls/5f9asjsehd7gmyxsdpzu/master.m3u8"
@@ -5018,8 +5006,8 @@
    "geo": false
   },
   {
-   "id": "radio-3-espana",
-   "name": "Radio 3 España",
+   "id": "radio-3-rne-espana",
+   "name": "Radio 3 RNE España",
    "group": "Música",
    "region": "",
    "logo": "https://graph.facebook.com/radio3/picture?width=200&height=200",
