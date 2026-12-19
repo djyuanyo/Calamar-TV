@@ -19,7 +19,7 @@ const tdt = { channels: [
   { id: 'local', name: 'Local sin EPG', group: 'Generalistas', streams: ['https://video.example.org/local.m3u8'] },
   { id: 'missing', name: 'EPG sin programas', group: 'Generalistas', streams: ['https://video.example.org/missing.m3u8'], epgId: 'missing.tv' },
 ] };
-const xml = '<tv><channel id="La1.TV"/><programme channel="La1.TV" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Telediario</title></programme><programme channel="custom.tv" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Cine nocturno</title><sub-title>Temporada 1</sub-title></programme><programme channel="La1.TV" start="20261217220000 +0100" stop="20261217230000 +0100"><title>Noticias mañana</title></programme></tv>';
+const xml = '<tv><channel id="La1.TV"/><programme channel="La1.TV" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Telediario</title></programme><programme channel="La1.TV" start="20261216210000 +0100" stop="20261216220000 +0100"><title>Programa siguiente</title></programme><programme channel="custom.tv" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Cine nocturno</title><sub-title>Temporada 1</sub-title></programme><programme channel="La1.TV" start="20261217220000 +0100" stop="20261217230000 +0100"><title>Noticias mañana</title></programme></tv>';
 const firebase = fakeFirebase(fixture);
 const types = { '.js': 'text/javascript', '.css': 'text/css', '.html': 'text/html', '.png': 'image/png' };
 const server = createServer(async (req, res) => {
@@ -44,13 +44,14 @@ try {
   const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
   page.setDefaultTimeout(7500);
   const errors = [], requests = [];
+  let adjusted = false;
   page.on('pageerror', error => errors.push(error.message));
   await page.clock.install({ time: new Date('2026-12-16T19:30:00Z') });
   await page.route('**/*', route => {
     const url = new URL(route.request().url());
     if (url.href === source) {
       requests.push(url.href);
-      return route.fulfill({ contentType: 'application/gzip', body: gzipSync(xml), headers: { 'Access-Control-Allow-Origin': '*' } });
+      return route.fulfill({ contentType: 'application/gzip', body: gzipSync(adjusted ? xml.replace('Programa siguiente', 'Horario corregido por la fuente') : xml), headers: { 'Access-Control-Allow-Origin': '*' } });
     }
     if (url.href === ripperSource) {
       const ripper = '<tv><programme channel="DAZN.LaLiga.es" start="20261216200000 +0100" stop="20261216210000 +0100"><title>Partido de prueba</title></programme></tv>';
@@ -133,6 +134,29 @@ try {
   await page.getByRole('button', { name: 'Guardar y publicar', exact: true }).click();
   await page.getByText('Guardado. Los cambios ya están publicados para la web y la app.').first().waitFor();
   assert.equal(await page.evaluate(() => window.__published.channels[1].epgUrl), ripperSource);
+  await page.goto(base + '/#/canales');
+  const current = page.locator('.tv-guide-programme.airing');
+  await current.getByText('Telediario').waitFor();
+  const following = page.getByRole('button', { name: /Programa siguiente/ });
+  await following.focus();
+  await page.clock.setSystemTime(new Date('2026-12-16T19:58:00Z'));
+  await page.clock.runFor(15000);
+  await page.waitForFunction(() => Number.parseFloat(document.querySelector('.tv-guide-axis .tv-guide-now').style.left) > 3200);
+  const priorRequests = requests.length;
+  const marker = page.locator('.tv-guide-axis .tv-guide-now');
+  const before = await marker.evaluate(node => node.style.left);
+  await page.clock.setSystemTime(new Date('2026-12-16T20:00:00Z'));
+  await page.clock.runFor(15000);
+  await current.getByText('Programa siguiente').waitFor({ state: 'attached' });
+  assert.equal(await following.evaluate(node => node === document.activeElement), true);
+  assert.notEqual(await marker.evaluate(node => node.style.left), before);
+  adjusted = true;
+  await page.clock.setSystemTime(new Date('2026-12-16T20:06:00Z'));
+  await page.clock.runFor(15000);
+  await current.getByText('Horario corregido por la fuente').waitFor({state:'attached'});
+  assert.equal(await page.getByRole('button', { name: /Horario corregido por la fuente/ })
+    .evaluate(node => node === document.activeElement), true);
+  assert.equal(requests.length, priorRequests + 1, 'one revalidation for a feed used by several channels');
   assert.deepEqual(errors, []);
   console.log('EPG XMLTV comprimida, asociación TDT, barra, caché y edición verificados.');
 } finally {
