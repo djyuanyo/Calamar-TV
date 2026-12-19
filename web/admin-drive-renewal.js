@@ -11,16 +11,23 @@ export function driveRenewalPanel(el, { read, publish, requestPlan = null }) {
   const backup = el('button', { type: 'button', class: 'btn secondary', disabled: true }, 'Guardar copia privada');
   const apply = el('button', { type: 'button', class: 'btn', disabled: true }, 'Publicar renovación de Drive');
   const confirm = el('input', { type: 'checkbox', disabled: true });
+  const partial = el('input', { type: 'number', min: 1, step: 1, inputmode: 'numeric', disabled: true });
+  const partialLabel = el('label', { hidden: true }, 'Cantidad autorizada de vídeos a renovar (sin tocar los demás)', partial);
   let prepared, backedUp = false, busy = false;
   const say = (text, error = false) => { status.textContent = text; status.className = error ? 'error' : 'note'; };
   const sync = () => {
     input.disabled = busy; inventory.disabled = previewButton.disabled = busy;
     if (fetchButton) fetchButton.disabled = busy;
     backup.disabled = busy || !prepared;
-    confirm.disabled = busy || !prepared || !backedUp;
+    partialLabel.hidden = !prepared?.partial;
+    partial.disabled = busy || !prepared?.partial;
+    confirm.disabled = busy || !prepared || !backedUp
+      || (prepared.partial && !validPartialCount());
     apply.disabled = confirm.disabled || !confirm.checked;
   };
-  const reset = () => { prepared = undefined; backedUp = false; confirm.checked = false; sync(); };
+  const validPartialCount = () => /^[1-9]\d*$/.test(partial.value)
+    && Number(partial.value) === prepared?.preview.matched;
+  const reset = () => { prepared = undefined; backedUp = false; partial.value = ''; confirm.checked = false; sync(); };
   const download = (name, data) => {
     const url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
     const anchor = el('a', { href: url, download: name });
@@ -36,13 +43,14 @@ export function driveRenewalPanel(el, { read, publish, requestPlan = null }) {
     try { await action(); }
     catch (error) {
       // Never echo JSON fragments, a media URL or raw provider errors into the admin UI.
-      const detail = error instanceof Error && !/https?:|v=|["{}]/i.test(error.message) ? error.message : '';
+      const detail = error instanceof Error && !/https?:|\bv=|["{}]/i.test(error.message) ? error.message : '';
       say(detail || 'No se pudo completar la operación. No se ha confirmado ninguna publicación.', true);
     }
     finally { busy = false; sync(); }
   };
   input.addEventListener('change', () => { reset(); say('Archivo seleccionado. Prepara la vista previa antes de publicar.'); });
   confirm.addEventListener('change', sync);
+  partial.addEventListener('input', () => { confirm.checked = false; sync(); });
   inventory.addEventListener('click', () => run(async () => {
     reset();
     const snapshot = await read();
@@ -50,14 +58,20 @@ export function driveRenewalPanel(el, { read, publish, requestPlan = null }) {
     download('calamar-drive-ids-privado.json', { version: 1, ids });
     say(`Lista local de ${ids.length} IDs (sin claves ni enlaces). ${unsupported ? `${unsupported} enlaces tienen opciones no reconocidas.` : 'No se ha cambiado el catálogo.'}`);
   }));
-  const review = async parsed => {
+  const review = async (parsed, fromServer = false) => {
     const plan = parseDriveRenewalPlan(parsed);
     const snapshot = await read();
     const preview = previewDriveRenewal(snapshot, plan);
     const summary = `${preview.changed} de ${preview.total} enlaces de vídeo cambiarían. ${preview.missing} IDs sin sustitución, ${preview.unused} IDs ajenos al catálogo y ${preview.unsupported} formatos no reconocidos.`;
-    if (preview.missing || preview.unused || preview.unsupported || !preview.changed) { say(`${summary} No se puede publicar este plan.`, true); return; }
-    prepared = { snapshot, preview };
-    say(`${summary} No se ha publicado nada. Guarda la copia privada antes de aplicar.`);
+    const partialPlan = preview.missing > 0;
+    if ((partialPlan && (!fromServer || preview.changedIds !== preview.matched))
+        || preview.unused || preview.unsupported || !preview.changed) {
+      say(`${summary} No se puede publicar este plan.`, true);
+      return;
+    }
+    prepared = { snapshot, preview, partial: partialPlan };
+    const scope = partialPlan ? ` Lote parcial: ${preview.matched} vídeos; los ${preview.missing} restantes no se tocarán.` : '';
+    say(`${summary}${scope} No se ha publicado nada. Guarda la copia privada antes de aplicar.`);
   };
   previewButton.addEventListener('click', () => run(async () => {
     reset();
@@ -70,7 +84,7 @@ export function driveRenewalPanel(el, { read, publish, requestPlan = null }) {
   fetchButton?.addEventListener('click', () => run(async () => {
     reset();
     say('Solicitando un plan verificado al servidor .es…');
-    await review(await requestPlan());
+    await review(await requestPlan(), true);
   }));
   backup.addEventListener('click', () => run(async () => {
     if (!prepared) return;
@@ -78,21 +92,23 @@ export function driveRenewalPanel(el, { read, publish, requestPlan = null }) {
       version: 1, index: prepared.snapshot.index, parts: prepared.preview.originals,
     });
     backedUp = true;
-    say('Copia de respaldo descargada. Contiene enlaces privados: guárdala en tu equipo y no la compartas.');
+    const scope = prepared.partial ? ` Confirma la cantidad autorizada: ${prepared.preview.matched} vídeos, sin cambiar ${prepared.preview.missing}.` : '';
+    say(`Copia de respaldo descargada. Contiene enlaces privados: guárdala en tu equipo y no la compartas.${scope}`);
   }));
   apply.addEventListener('click', () => run(async () => {
-    if (!prepared || !backedUp || !confirm.checked) return;
+    if (!prepared || !backedUp || !confirm.checked || (prepared.partial && !validPartialCount())) return;
     const { snapshot, preview } = prepared;
+    const publication = driveRenewalPublication(snapshot, preview, Date.now(), prepared.partial ? Number(partial.value) : null);
     reset();
-    await publish(driveRenewalPublication(snapshot, preview));
+    await publish(publication);
     input.value = '';
-    say(`Publicado: ${preview.changed} enlaces de Drive renovados. No se han cambiado los demás campos ni los ajustes privados.`);
+    say(`Publicado: ${preview.changed} enlaces de Drive renovados; ${preview.missing} vídeos sin sustitución. No se han cambiado los demás campos ni los ajustes privados.`);
   }));
   sync();
   return el('section', { class: 'panel' }, el('h1', {}, 'Renovar enlaces de Drive'),
     el('a', { href: '#/admin', class: 'btn secondary' }, 'Volver a Administración'),
-    el('p', { class: 'note' }, 'Importa únicamente el plan verificado del servidor. La vista previa muestra cantidades, no enlaces, y no guarda el archivo. Solo se puede publicar un plan completo.'),
+    el('p', { class: 'note' }, 'Importa únicamente el plan verificado del servidor. La vista previa muestra cantidades, no enlaces, y no guarda el archivo. Solo los planes solicitados al servidor admiten una renovación parcial, con confirmación de la cantidad.'),
     label, el('div', { class: 'actions' }, inventory, previewButton, fetchButton, backup),
-    el('label', {}, confirm, ' Confirmo que guardé la copia y quiero sustituir los enlaces de Drive.'),
+    partialLabel, el('label', {}, confirm, ' Confirmo que guardé la copia y quiero sustituir los enlaces de Drive.'),
     apply, status);
 }
