@@ -94,10 +94,12 @@ try {
     if (!is_file($bridge) || basename($bridge) !== 'calamar-drive.php'
         || ($input !== '--firestore' && (!is_file($input) || (fileperms($input) & 0077) !== 0 || filesize($input) > 32000000))
         || ($output !== '--dry-run' && (!str_starts_with($output,'/root/') || dirname($output) !== '/root'))) throw new RuntimeException();
+    putenv('CALAMAR_DRIVE_VPS=1');
     require $bridge;
     $configured = getenv('CALAMAR_DRIVE_SECRET');
+    $state = function_exists('driveStateDir') ? driveStateDir() : dirname(realpath($bridge), 2);
     if (!preg_match('/^[a-f0-9]{64}$/D', $configured ?: '')
-        && !is_file(dirname(realpath($bridge), 2).'/calamar-drive-secret.php')) throw new RuntimeException();
+        && (!is_string($state) || !is_readable(rtrim($state, '/').'/calamar-drive-secret.php'))) throw new RuntimeException();
     $secret = driveSecret(); // Existing issuer only; old tokens are not an authorization source.
     $config = driveServiceConfig();
     if (!$config || !($bearer = driveServiceAccessToken($config))) throw new RuntimeException();
@@ -139,7 +141,7 @@ try {
                 })) { ++$denied; continue; }
             if ($output === '--dry-run') { $replacements[] = []; continue; }
             $token = driveToken(['id'=>$id,'mimeType'=>$meta['mimeType'],'resourceKey'=>$meta['resourceKey'] ?? $key], '', $secret);
-            $replacements[] = ['id'=>$id,'url'=>DRIVE_VPS_ORIGIN.'?'.http_build_query(['id'=>$id,'v'=>$token])];
+            $replacements[] = ['id'=>$id,'url'=>'https://video.calamarmenciano.es/calamar-drive.php?'.http_build_query(['id'=>$id,'v'=>$token])];
         } catch (Throwable $e) { ++$network; }
     }
     if ($output !== '--dry-run') {
