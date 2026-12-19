@@ -74,6 +74,9 @@ final class TvGuideDialog {
   private boolean onlyFavorites, syncing, closed;
   private static final long HOUR = 3600000L;
   private final Runnable load = this::loadVisible;
+  private final Runnable clockTick = this::refreshClock;
+  private View axisNow;
+  private static final long CLOCK_TICK_MS = 15_000L;
 
   static Dialog show(Activity host, TvChannelGuide.Snapshot catalog, String currentId,
       Consumer<Catalog.Channel> tune, Runnable onDismiss, HttpUrl seedUrl,
@@ -174,6 +177,7 @@ final class TvGuideDialog {
       window.setBackgroundDrawableResource(android.R.color.transparent);
     }
     rebuild(true);
+    handler.postDelayed(clockTick, CLOCK_TICK_MS);
     TvChannelGuide.Entry current = catalog.find(currentId);
     if (!entries.isEmpty()) {
       list.setSelection(Math.max(0, entries.indexOf(current)));
@@ -227,7 +231,8 @@ final class TvGuideDialog {
       p.leftMargin = pixels(time - start);
       axis.addView(timeLabel, p);
     }
-    markNow(axis);
+    axisNow = makeNowMarker(axis);
+    positionNow(axisNow, now);
     adapter.notifyDataSetChanged();
     axisScroll.post(() -> { if (!closed) sync(null, scrollX); });
     scheduleLoad();
@@ -291,14 +296,38 @@ final class TvGuideDialog {
     dialog.dismiss();
     tune.accept(entry.channel);
   }
-  private void markNow(FrameLayout track) {
-    long now = System.currentTimeMillis();
-    if (dayOffset != 0 || now < start || now >= end) return;
+  private View makeNowMarker(FrameLayout track) {
     View marker = new View(host);
     marker.setBackgroundColor(Ui.ACC);
-    FrameLayout.LayoutParams p = new FrameLayout.LayoutParams(dp(2), -1);
-    p.leftMargin = pixels(now - start);
-    track.addView(marker, p);
+    marker.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
+    track.addView(marker, new FrameLayout.LayoutParams(dp(2), -1));
+    return marker;
+  }
+  private void positionNow(View marker, long now) {
+    if (marker == null) return;
+    boolean visible = dayOffset == 0 && start <= now && now < end;
+    marker.setVisibility(visible ? View.VISIBLE : View.GONE);
+    if (visible) marker.setTranslationX(pixels(now - start));
+  }
+  private void refreshClock() {
+    if (closed) return;
+    long now = System.currentTimeMillis();
+    if (Epg.dayWindow(now, dayOffset)[0] != start) {
+      todayAvailable.clear();
+      tomorrowAvailable.clear();
+      failed.clear();
+      for (Map.Entry<HttpUrl, Map<String, List<Epg.Programme>>> guide : guides.entrySet()) {
+        rememberAvailability(guide.getKey(), guide.getValue());
+      }
+      rebuild(true);
+    } else {
+      positionNow(axisNow, now);
+      for (int i = 0; i < list.getChildCount(); i++) {
+        View child = list.getChildAt(i);
+        if (child instanceof GuideRow) ((GuideRow) child).refreshAiring(now);
+      }
+    }
+    handler.postDelayed(clockTick, CLOCK_TICK_MS);
   }
 
   private final class GuideRow extends LinearLayout {
@@ -308,6 +337,8 @@ final class TvGuideDialog {
     final TextView star;
     final HorizontalScrollView scroll;
     final FrameLayout track;
+    final Map<View, Epg.Programme> cells = new LinkedHashMap<>();
+    View liveMarker;
     GuideRow() {
       super(host);
       setOrientation(HORIZONTAL);
@@ -357,6 +388,7 @@ final class TvGuideDialog {
     void paint() {
       if (entry == null) return;
       track.removeAllViews();
+      cells.clear();
       track.setLayoutParams(new FrameLayout.LayoutParams(width(), -1));
       Map<String, List<Epg.Programme>> guide = guides.get(entry.guide);
       List<Epg.Programme> programmes = guide == null ? null : guide.get(entry.channel.epgId);
@@ -369,14 +401,13 @@ final class TvGuideDialog {
         cell.setMaxLines(2); cell.setEllipsize(TextUtils.TruncateAt.END);
         cell.setPadding(dp(5), dp(4), dp(4), dp(4));
         cell.setGravity(Gravity.CENTER_VERTICAL);
-        cell.setBackgroundColor(p.airs(System.currentTimeMillis()) ? 0xff344421 : 0xff202630);
         cell.setForeground(Ui.focusOutline(host, 6));
         cell.setFocusable(true); cell.setClickable(true);
         cell.setContentDescription(p.title + ", " + hours + ". Ver " + entry.channel.name + " en directo");
         cell.setOnClickListener(v -> tune(entry));
         FrameLayout.LayoutParams pos = new FrameLayout.LayoutParams(Math.max(1, pixels(to - from) - dp(2)), -1);
         pos.leftMargin = pixels(from - start); pos.topMargin = dp(3); pos.bottomMargin = dp(3);
-        track.addView(cell, pos); count++;
+        track.addView(cell, pos); cells.put(cell, p); count++;
       }
       if (count == 0 && guide == null && !failed.contains(entry.guide)) {
         TextView info = line("Cargando programación…", 13, Ui.MUTED);
@@ -385,7 +416,13 @@ final class TvGuideDialog {
         params.leftMargin = Math.max(0, Math.min(scrollX + dp(5), width() - dp(220)));
         track.addView(info, params);
       }
-      markNow(track);
+      liveMarker = makeNowMarker(track);
+      refreshAiring(System.currentTimeMillis());
+    }
+    void refreshAiring(long now) {
+      for (Map.Entry<View, Epg.Programme> cell : cells.entrySet())
+        cell.getKey().setBackgroundColor(cell.getValue().airs(now) ? 0xff344421 : 0xff202630);
+      positionNow(liveMarker, now);
     }
   }
   private void loadLogo(String address, ImageView view) {
