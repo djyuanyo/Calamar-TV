@@ -1,3 +1,5 @@
+import { fetchDriveRenewalPlan } from './drive-renewal.js';
+import { driveRenewalPanel } from './admin-drive-renewal.js';
 import { foldSearchText } from './search-text.js';
 import { RIPPER_GUIDE, ripperMatches, assignRipper, channelGuideFields } from './epg-ripper.js';
 import { epgSource, loadGuide, onAir } from './epg.js';
@@ -13,7 +15,7 @@ import { eventOrder, eventMeta, eventPath, eventShareLink, localDateTime, madrid
 import { el, fetchJson } from './app.js';
 import { OWN_GROUP, merge, byChannelName, categoryList, resolveCategory, defaultColor, eventSlugs, syncTdtCopies } from './catalog.js';
 import { validCover, CATALOG_MAX_BYTES, validateCatalog } from './shared-catalog.js';
-import { auth, ready, administrator, watchAuth, logout, readCatalog, publishCatalog, explain, audience, purgeAudience, visits, imageService, connectImageService, readLibrarySettings, saveLibrarySettings, publishLibraryParts } from './firebase.js';
+import { auth, ready, administrator, watchAuth, logout, readCatalog, publishCatalog, explain, audience, purgeAudience, visits, imageService, connectImageService, readLibrarySettings, saveLibrarySettings, publishLibraryParts, readPublishedLibrarySnapshot } from './firebase.js';
 import { liveCounts, summarize, visitKey, madridDay } from './audience.js';
 import { libraryAdmin, fetchLibrary, itemTitle, LIBRARY_SECTIONS } from './library.js';
 import { zicoTokenStatus, saveZicoToken } from './zico-admin.js';
@@ -609,6 +611,10 @@ export async function render(state) {
   if (!location.hash.startsWith('#/admin')) return [];
   closeNotifications();
   if (!administrator()) return loginView(rerender);
+  if (location.hash === '#/admin/biblioteca/renovar-drive')
+    return [driveRenewalPanel(el, { read: readPublishedLibrarySnapshot, publish: publishLibraryParts,
+      requestPlan: () => fetchDriveRenewalPlan(() => administrator() ? auth.currentUser.getIdToken() : null),
+    })];
   if (!file) {
     try { await loadFile(); }
     catch (error) { notice = explain(error); return loginView(rerender); }
@@ -651,6 +657,7 @@ export async function render(state) {
       shown ? el('p', { class: shown.startsWith('Guardado') ? 'ok' : 'error', role: 'status' }, shown) : null,
       appUpdatesPanel(rerender),
       githubImagesPanel(rerender),
+      el('a', { class: 'btn secondary', href: '#/admin/biblioteca/renovar-drive' }, 'Renovar enlaces de Drive'),
       file.revision === 0 ? el('button', { class: 'btn', type: 'button', onclick: () => guarded(() => saveFile(), rerender) }, 'Activar catálogo compartido') : null,
       el('div', { class: 'admin-stats' }, [['channels','Canales','#/admin'], ['events','Eventos','#/admin/evento'], ['leagues','Ligas','#/admin/ligas'], ['teams','Equipos','#/admin/equipos'], ['stats','Estadísticas','#/admin/estadisticas'], ['vps','Servidor','#/admin/servidor'], ['users','Usuarios','#/admin/usuarios'], ['library','Pelis y series','#/admin/biblioteca'], ['iptv','Lista IPTV','#/admin/iptv'], ['notifications','Notificaciones','#/admin/notificaciones']].map(([key,label,href]) => el('a', { href, 'aria-current': section === key ? 'page' : null }, key === 'notifications' ? el('b', {}, '🔔', unreadDot) : key === 'stats' ? liveTile() : key === 'vps' ? el('b', {}, 'CPU') : key === 'users' ? el('b', {}, '👤') : key === 'iptv' ? el('b', {}, '📺') : key === 'library' ? el('b', {}, file.data.libraryVisible ? 'On' : 'Off') : el('b', {}, file.data[key].length), label))),
       ...(inbox ? [notifications.panel] : section === 'vps' ? [vpsPanel(el, () => auth.currentUser.getIdToken())] : section === 'library' ? libraryAdmin(el, {

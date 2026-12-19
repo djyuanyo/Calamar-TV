@@ -1,3 +1,4 @@
+import { libraryPartNames } from './drive-renewal.js';
 import { playbackReportTarget } from './channel-reports.js';
 import { externalizeImages, imageRequest } from './github-images.js';
 import { firebaseConfig } from './firebase-config.js';
@@ -208,16 +209,50 @@ export async function saveLibrarySettings(settings) {
   if (!administrator()) throw new Error('Entra con la cuenta de administrador.');
   await setDoc(librarySettings, settings, { merge: true });
 }
+/** Read the real stored parts without playback normalization or any setting writes. */
+export async function readPublishedLibrarySnapshot() {
+  if (!administrator()) throw new Error('Entra con la cuenta de administrador.');
+  const indexRef = doc(db, 'calamarLibrary', 'index');
+  const read = async ref => {
+    const snapshot = await getDocFromServer(ref);
+    if (!snapshot.exists()) throw new Error('No se descargó el catálogo publicado completo.');
+    return snapshot.data().json;
+  };
+  const rawIndex = await read(indexRef);
+  const index = JSON.parse(rawIndex);
+  const names = libraryPartNames(index);
+  const parts = {};
+  for (let i = 0; i < names.length; i += 8)
+    await Promise.all(names.slice(i, i + 8).map(async name => {
+      parts[name] = JSON.parse(await read(doc(db, 'calamarLibrary', name)));
+    }));
+  if (rawIndex !== await read(indexRef)) throw new Error('El catálogo cambió durante la lectura. Vuelve a preparar la vista previa.');
+  return { index, parts };
+}
+
 /** Publish the index, catalog parts and private import state together. */
-export async function publishLibraryParts({ index, parts, importState, beforeUpdatedAt }) {
+export async function publishLibraryParts({ index, parts, importState, beforeUpdatedAt, patchOnly = false, beforeParts = {} }) {
   if (!administrator()) throw new Error('Entra con la cuenta de administrador.');
   const indexRef = doc(db, 'calamarLibrary', 'index');
   await runTransaction(db, async (transaction) => {
     const snapshot = await transaction.get(indexRef);
     const before = snapshot.exists() ? JSON.parse(snapshot.data().json) : null;
     if ((before?.updatedAt || '') !== beforeUpdatedAt) throw new Error('El catálogo ha cambiado. Recarga la página antes de guardar.');
+    if (patchOnly) {
+      const names = new Set(libraryPartNames(before));
+      if (importState !== undefined || JSON.stringify(before.sections) !== JSON.stringify(index.sections)
+          || Object.keys(parts).some(name => !names.has(name)))
+        throw new Error('La renovación no puede cambiar la estructura ni los ajustes privados del catálogo.');
+      // Detect edits to a part even if a separate administrator tool didn't update the index.
+      await Promise.all(Object.keys(parts).map(async name => {
+        const part = await transaction.get(doc(db, 'calamarLibrary', name));
+        if (!part.exists() || JSON.stringify(JSON.parse(part.data().json)) !== JSON.stringify(beforeParts[name]))
+          throw new Error('Una parte del catálogo cambió después de la vista previa. Vuelve a prepararla.');
+      }));
+    }
     for (const [name, part] of Object.entries(parts)) transaction.set(doc(db, 'calamarLibrary', name), { json: JSON.stringify(part), updatedAt: serverTimestamp() });
     transaction.set(indexRef, { json: JSON.stringify(index), updatedAt: serverTimestamp() });
+    if (patchOnly) return;
     transaction.set(librarySettings, { importState }, { merge: true });
     for (const [section, count] of Object.entries(before?.sections || {})) {
       for (let n = index.sections[section] ?? 0; n < count; n++) transaction.delete(doc(db, 'calamarLibrary', `${section}-${n}`));

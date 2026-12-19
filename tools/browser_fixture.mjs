@@ -38,6 +38,7 @@ export const recordVisit = async (day, key) => { window.__visits.push([day, key]
 export const visits = async () => window.__statsVisitDays || [{ id: '2026-11-30', data: { 'c_sport-one': 3, last: 'c_sport-one' } }];
 export const readLibrarySettings = async () => window.__librarySettings || { tmdb: 'abcdef0123456789abcdef0123456789', folders: { movies: 'https://drive.google.com/drive/folders/PELISPELISPELISPELIS12345' } };
 export const saveLibrarySettings = async (settings) => { window.__librarySettings = { ...(await readLibrarySettings()), ...settings }; };
+export const readPublishedLibrarySnapshot = async () => window.__publishedLibrarySnapshot;
 export const publishLibraryParts = async ({ importState, beforeUpdatedAt, ...parts }) => {
   window.__libraryParts = parts;
   if (importState !== undefined) window.__librarySettings = { ...(await readLibrarySettings()), importState };
