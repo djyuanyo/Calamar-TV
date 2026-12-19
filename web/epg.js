@@ -2,7 +2,7 @@ import { madridInstant, localDateTime } from './sports.js';
 export const TDT_EPG = 'https://www.tdtchannels.com/epg/TV.xml.gz';
 const LIMIT_IN = 8 * 1024 * 1024;
 const LIMIT_OUT = 48 * 1024 * 1024;
-const GUIDE_TTL = 30 * 60 * 1000;
+const GUIDE_TTL = 5 * 60 * 1000;
 const ERROR_TTL = 2 * 60 * 1000;
 
 export function epgSource(value) {
@@ -99,7 +99,7 @@ async function download(url) {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), 12000);
   try {
-    const response = await fetch(url, { signal: controller.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer' });
+    const response = await fetch(url, { signal: controller.signal, credentials: 'omit', redirect: 'error', referrerPolicy: 'no-referrer', cache: 'no-cache' });
     if (!response.ok) throw new Error('No se pudo leer la guía EPG');
     let body = await bytes(response.body, LIMIT_OUT, LIMIT_IN);
     if (body[0] === 31 && body[1] === 139) {
