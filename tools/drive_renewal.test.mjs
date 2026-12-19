@@ -53,6 +53,10 @@ test('rejects duplicate IDs, wrong hosts, embedded credentials/options, wrong id
   const incomplete = previewDriveRenewal(snapshot, parseDriveRenewalPlan({ version: 1, replacements: plan.slice(0, 1) }));
   assert.equal(incomplete.missing, 1);
   assert.throws(() => driveRenewalPublication(snapshot, incomplete), /incompleto/);
+  assert.throws(() => driveRenewalPublication(snapshot, incomplete, Date.now(), 2), /incompleto/);
+  const partial = driveRenewalPublication(snapshot, incomplete, Date.now(), 1);
+  assert.equal(partial.parts['movies-0'].items[0].mirrors[1], item.mirrors[1]);
+  assert.equal(partial.parts['movies-0'].items[0].url, plan[0].url);
   const extra = previewDriveRenewal(snapshot, parseDriveRenewalPlan({ version: 1, replacements: [...plan, { id: 'extra', url: url(base, 'extra', 'Z') }] }));
   assert.equal(extra.unused, 1);
   assert.throws(() => driveRenewalPublication(snapshot, extra), /incompleto/);
@@ -84,6 +88,7 @@ test('administrator preview and backup are read-only; publication requires compl
   const panel = driveRenewalPanel(el, {
     read: async () => { reads++; return snapshot; },
     publish: async value => { writes.push(value); },
+    requestPlan: async () => ({ version: 1, replacements: plan.slice(0, 1) }),
   });
   const input = look(panel, node => node.attrs.type === 'file');
   const confirm = look(panel, node => node.attrs.type === 'checkbox');
@@ -117,6 +122,22 @@ test('administrator preview and backup are read-only; publication requires compl
   assert.equal(writes[0].beforeUpdatedAt, snapshot.index.updatedAt);
   assert.equal(writes[0].patchOnly, true);
   assert.deepEqual(Object.keys(writes[0].parts), ['movies-0']);
+  await button('Solicitar plan seguro de Drive').click();
+  assert.equal(backup.disabled, false);
+  await backup.click();
+  const partialCount = look(panel, node => node.attrs.type === 'number');
+  for (const [value, disabled] of [['', true], ['2', true], ['1', false]]) {
+    partialCount.value = value;
+    partialCount.listeners.input();
+    assert.equal(confirm.disabled, disabled);
+    assert.equal(apply.disabled, true);
+  }
+  confirm.checked = true;
+  confirm.listeners.change();
+  await apply.click();
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1].parts['movies-0'].items[0].mirrors[1], item.mirrors[1]);
+
 });
 
 test('requesting the private plan uses only the approved .es endpoint and never redirects or starts without a session', async () => {
