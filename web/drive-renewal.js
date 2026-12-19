@@ -46,7 +46,7 @@ export function libraryPartNames(index) {
 /** Patch only public playback fields; no rescans, reordering or provider normalization. */
 export function previewDriveRenewal(snapshot, replacements) {
   const { index, parts } = snapshot;
-  const ids = new Set(), missing = new Set();
+  const ids = new Set(), missing = new Set(), changedIds = new Set();
   let total = 0, changed = 0, unsupported = 0;
   const patched = {}, originals = {};
   const renew = value => {
@@ -60,7 +60,7 @@ export function previewDriveRenewal(snapshot, replacements) {
     ids.add(link.id);
     if (!replacements.has(link.id)) { missing.add(link.id); return value; }
     const next = replacements.get(link.id) + (link.hls ? '&hls=1' : '');
-    if (next !== value) changed++;
+    if (next !== value) { changed++; changedIds.add(link.id); }
     return next;
   };
   const video = record => {
@@ -90,11 +90,15 @@ export function previewDriveRenewal(snapshot, replacements) {
   }
   if (bytes({ index, patched }) > 8000000) throw Error('El plan supera el tamaño seguro de una publicación. No se han cambiado enlaces.');
   const unused = [...replacements.keys()].filter(id => !ids.has(id)).length;
-  return { ids: [...ids].sort(), total, changed, missing: missing.size, unsupported, unused, patched, originals };
+  return { ids: [...ids].sort(), total, changed, missing: missing.size, matched: replacements.size - unused, changedIds: changedIds.size, unsupported, unused, patched, originals };
 }
 
-export function driveRenewalPublication(snapshot, preview, now = Date.now()) {
-  if (!preview.changed || preview.missing || preview.unsupported || preview.unused)
+export function driveRenewalPublication(snapshot, preview, now = Date.now(), expectedPartial = null) {
+  const validPartial = expectedPartial !== null && Number.isSafeInteger(expectedPartial)
+    && expectedPartial > 0 && preview.missing > 0 && expectedPartial === preview.matched
+    && preview.changedIds === expectedPartial;
+  if (!preview.changed || preview.unsupported || preview.unused
+      || (expectedPartial === null ? preview.missing : !validPartial))
     throw Error('No se puede publicar un plan vacío, incompleto o que no corresponda al catálogo leído.');
   const beforeUpdatedAt = snapshot.index.updatedAt;
   const updatedAt = new Date(Math.max(now, (Date.parse(beforeUpdatedAt) || 0) + 1)).toISOString();
