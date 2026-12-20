@@ -25,7 +25,7 @@ jobs:
         run: |
           php -l hosting/vod-session/drive-fixture-token.php
           php -l hosting/vod-session/drive-inventory-cli.php
-          node --test tools/vod_gate.test.mjs tools/vod_drive_direct.test.mjs tools/vod_drive_canary.test.mjs tools/vod_preview_transcode.test.mjs tools/vod_drive_import_plan.test.mjs tools/vod_drive_import_route.test.mjs tools/vod_firebase_rest.test.mjs tools/session_library.test.mjs tools/viewer_vod_library.test.mjs tools/private_library_publish.test.mjs
+          node --test tools/vod_gate.test.mjs tools/vod_drive_direct.test.mjs tools/vod_drive_canary.test.mjs tools/vod_preview_transcode.test.mjs tools/vod_drive_import_plan.test.mjs tools/vod_drive_import_route.test.mjs tools/vod_drive_import_apply.test.mjs tools/vod_import_registry_journal.test.mjs tools/vod_firebase_rest.test.mjs tools/session_library.test.mjs tools/viewer_vod_library.test.mjs tools/private_library_publish.test.mjs
       - name: Probar eventos de las listas IPTV
         run: |
           php -l hosting/calamar-iptv.php
