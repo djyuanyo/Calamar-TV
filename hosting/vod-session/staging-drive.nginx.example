@@ -1,0 +1,27 @@
+# Stage-only skeleton. Not a public vhost; place this under the staging http context.
+# Provision the directory and verify effective access in the explicit service group.
+server {
+    listen unix:/run/calamar-vod-stage/drive-http.sock;
+    server_name localhost;
+    access_log off;
+    error_log /dev/null crit;
+    location = /calamar-drive.php {
+        limit_except GET { deny all; }
+        fastcgi_pass REPLACE_WITH_VERIFIED_PRIVATE_FASTCGI_TARGET;
+        fastcgi_buffering off;
+        fastcgi_param SCRIPT_FILENAME /REPLACE_WITH_PRIVATE_DRIVE_ENTRYPOINT.php;
+        fastcgi_param SCRIPT_NAME /calamar-drive.php;
+        fastcgi_param REQUEST_METHOD $request_method;
+        fastcgi_param QUERY_STRING $query_string;
+        fastcgi_param REQUEST_URI $uri;
+        fastcgi_param SERVER_PROTOCOL $server_protocol;
+        fastcgi_param HTTPS on;
+        fastcgi_param SERVER_NAME video.calamarmenciano.es;
+        fastcgi_param HTTP_HOST video.calamarmenciano.es;
+        fastcgi_pass_request_headers off;
+        fastcgi_param HTTP_RANGE $http_range;
+        fastcgi_param HTTP_AUTHORIZATION "";
+        fastcgi_read_timeout 40s;
+    }
+    location / { return 404; }
+}
