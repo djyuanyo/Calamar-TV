@@ -231,3 +231,27 @@ test('web transport attaches a session only to its own protected media, ignores 
   assert.equal((await forwardProtectedVod(new Request(scope + 'another-path'), {scope, getToken})).status, 404);
   assert.equal((await forwardProtectedVod(new Request(source), {scope, getToken: async () => null})).status, 401);
 });
+
+import { chmod, rename, symlink, writeFile } from 'node:fs/promises';
+import { privateRegistry } from '../hosting/vod-session/registry.mjs';
+
+test('private playback registry fails closed on a malformed, world-readable or symlinked update', async t => {
+  const temp = await mkdtemp(join(tmpdir(), 'calamar-registry-fixture-'));
+  t.after(() => rm(temp, { recursive:true, force:true }));
+  const file = join(temp, 'registry.json'), next = join(temp, 'next.json'), alias = join(temp, 'alias.json');
+  const lookup = privateRegistry(file);
+  const payload = JSON.stringify({ version:1, drive:{ [id]:'synthetic source' } });
+  await writeFile(file, payload, {mode:0o600});
+  assert.equal(await lookup({id}), 'synthetic source');
+  await chmod(file, 0o644);
+  await assert.rejects(lookup({id}), /Unprotected/);
+  await chmod(file, 0o600);
+  await writeFile(next, 'invalid', {mode:0o600});
+  await rename(next, file);
+  await assert.rejects(lookup({id}));
+  await writeFile(next, payload, {mode:0o600});
+  await symlink(next, alias);
+  await assert.rejects(privateRegistry(alias)({id}));
+  await rename(next, file);
+  assert.equal(await lookup({id}), 'synthetic source');
+});
