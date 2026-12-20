@@ -433,3 +433,25 @@ test('APK registrations require verified owner consent, hide tokens, allow remov
   await assertFails(update(owner));
   await assertSucceeds(deleteDoc(doc(owner, phone)));
 });
+
+test('staged VOD catalogue only allows eligible signed-in accounts to read exact parts', async () => {
+  const part = 'calamarPrivateLibrary/series-0';
+  const value = { json: '{"items":[]}', updatedAt: serverTimestamp() };
+  const db = (uid, overrides = {}) => env.authenticatedContext(uid, claims({ email: 'member@example.test', ...overrides })).firestore();
+  await assertSucceeds(setDoc(doc(admin(), part), value));
+  await assertFails(getDoc(doc(env.unauthenticatedContext().firestore(), part)));
+  for (const [uid, token] of [
+    ['anonymous', { firebase: { sign_in_provider: 'anonymous' } }],
+    ['unverified', { email_verified: false }],
+  ]) await assertFails(getDoc(doc(db(uid, token), part)));
+  for (const [uid, flags] of [['blocked', { blocked: true }], ['deleted', { blocked: true, deleted: true }]]) {
+    await env.withSecurityRulesDisabled(ctx => setDoc(doc(ctx.firestore(), 'calamarUserAccess/' + uid), flags));
+    await assertFails(getDoc(doc(db(uid), part)));
+  }
+  for (const method of ['google.com', 'password'])
+    await assertSucceeds(getDoc(doc(db('member', { firebase: { sign_in_provider: method } }), part)));
+  await assertFails(getDocs(collection(db('member'), 'calamarPrivateLibrary')));
+  await assertFails(setDoc(doc(db('member'), part), value));
+  await assertSucceeds(setDoc(doc(admin(), 'calamarLibrary/series-0'), value));
+  await assertSucceeds(getDoc(doc(env.unauthenticatedContext().firestore(), 'calamarLibrary/series-0')));
+});
