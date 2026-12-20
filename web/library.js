@@ -14,6 +14,8 @@ import { searchTmdb, tmdbDetails, seasonEpisodes, movieItem, seriesWithSeason, l
   findTmdbTitle, freeTmdbTitleId, correctTmdbTitle, episodePremiereWindow, episodeTitleKey, applyEpisodeTitles } from './library-tmdb.js';
 import { luluFolder, scanLulu, libraryFromScan, matchUnmatched, rememberFolderMatches } from './library-lulu.js';
 import { scanFolders, folderReference } from './library-folders.js';
+import { previewPrivateDrive } from './drive-private-preview.js';
+import { fetchPrivateDriveImportPreview } from './drive-import-preview-client.js';
 import { videoKey } from './library-sync.js';
 import { lulustreamEmbed, webPlayback, LULU_ENDPOINT, LULU_PUBLIC_ORIGIN } from './catalog.js';
 import { luluPublicLinks, luluStorageLinks, driveCatalogLinks } from './lulu-links.js';
@@ -1074,7 +1076,7 @@ export const validVideoLink = (url) => !!lulustreamEmbed(url) || (/^https:\/\//.
  * series, the link of every episode of the chosen season). Everything is saved to Firestore and can be
  * edited later. `readSettings`/`saveSettings` keep the TMDB key private; `publish` writes the library.
  */
-export function libraryAdmin(el, { visible, setVisible, field, readSettings, saveSettings, publish, unidentified = false, unidentifiedSection = '' }) {
+export function libraryAdmin(el, { visible, setVisible, field, readSettings, saveSettings, publish, privateDriveToken, driveImportPreview = false, unidentified = false, unidentifiedSection = '' }) {
   const status = el('p', { class: 'note', role: 'status' });
   const say = (text, error = false) => { status.textContent = text; status.className = error ? 'error' : 'note'; };
   const toggle = el('input', { type: 'checkbox', checked: visible });
@@ -1406,6 +1408,33 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
   ];
   const folderNote = el('p', { class: 'note', role: 'status' });
   const folderReport = el('div', { class: 'library-folder-report' });
+  const privateDriveUrl = el('input', { type: 'url', placeholder: 'Enlace de la carpeta privada de Drive', 'aria-label': 'Carpeta privada de Drive' });
+  const privateDriveNote = el('p', { class: 'note', role: 'status' });
+  const privateDriveCheck = el('button', { type: 'button', class: 'btn secondary', onclick: async () => {
+    privateDriveCheck.disabled = true;
+    privateDriveNote.textContent = 'Comprobando acceso privado…';
+    try {
+      const row = await previewPrivateDrive(privateDriveUrl.value, privateDriveToken);
+      privateDriveNote.textContent = `«${row.name}»: ${row.folders} subcarpetas y ${row.videos} vídeos en el primer nivel${row.more ? ' (vista parcial)' : ''}. No se ha publicado nada.`;
+    } catch (error) { privateDriveNote.textContent = error.message; }
+    finally { privateDriveCheck.disabled = false; }
+  } }, 'Comprobar carpeta privada');
+
+  const driveImportReport = el('ul', { class:'library-folder-report' });
+  const driveImportPrepare = el('button', { type:'button', class:'btn secondary', onclick:async () => {
+    driveImportPrepare.disabled = true;
+    driveImportReport.replaceChildren();
+    privateDriveNote.textContent = 'Leyendo los capítulos del Drive privado…';
+    try {
+      const plan = await fetchPrivateDriveImportPreview(privateDriveToken);
+      const pending = plan.series.filter(show=>!show.tmdbId).length;
+      privateDriveNote.textContent = `${plan.series.length} series, ${plan.episodes} capítulos. ${pending} series pendientes de identificar y ${plan.held} archivos apartados. Aún no se ha importado nada.`;
+      for (const show of plan.series.slice(0,40)) driveImportReport.append(el('li',{}, `${show.title}: ${show.episodes.length} capítulos`));
+      if (plan.series.length > 40) driveImportReport.append(el('li',{}, `Y ${plan.series.length - 40} series más.`));
+    } catch (error) { privateDriveNote.textContent = error.message; }
+    finally { driveImportPrepare.disabled = false; }
+  } }, 'Preparar vista previa de capítulos');
+
   const saveFolders = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
     saveFolders.disabled = true;
     try { requireLibraryReady(); await updateSettings({ sourceFolders: configuredFolders() }); folderNote.textContent='Carpetas guardadas.'; }
@@ -1815,6 +1844,10 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     el('p', { class: 'note' }, 'Carga las carpetas, revisa su categoría y pulsa «Importar solo Vidara». Usa «Buscar e importar carpetas» para incluir los demás proveedores. Si Vidara lista las temporadas por separado, se proponen como Series las carpetas con nombres como «Tulsa King (Temporada 1)». Los capítulos pueden llamarse «Tulsa King 1x01» o «Capítulo 1».'),
     readVidara, vidaraNote, vidaraRows,
     el('div',{class:'actions'},saveFolders,vidaraScan,mixedScan),folderNote,folderReport,
+    privateDriveToken ? el('details', { class: 'library-private-drive' },
+      el('summary', {}, 'Importar desde Google Drive'),
+      el('p', { class: 'note' }, 'Primero comprueba la carpeta privada. La vista previa no publica vídeos ni modifica tu catálogo.'),
+      privateDriveUrl, privateDriveCheck, driveImportPreview ? driveImportPrepare : null, privateDriveNote, driveImportReport) : null,
     el('h3', {}, 'Leer las carpetas de LuluStream'),
     el('p', { class: 'note' }, 'Peliculas/ con un vídeo por película, Series/Nombre/Temporada 1/ con los capítulos (1x01, S01E01…) y Documentales/. Los títulos nuevos quedan en «No identificadas» hasta que elijas su ficha. Los títulos ya identificados conservan la ficha aunque cambien de proveedor.'),
     el('div', { class: 'actions' }, scanButton, moveButton), scanNote, scanReport,
