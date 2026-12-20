@@ -1758,14 +1758,19 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   }
 
   private void chooseDiagnostic() {
-    if (!administrator()) return;
+    if (!active || isFinishing() || !administrator()) return;
     List<String> addresses = new ArrayList<>();
     if (zicoPage()) addresses.add(VideoResolver.eventApi(pageUrl) != null
         ? Library.PLAYER_ENDPOINT + "?event=" + Uri.encode(pageUrl) : HostingPlayback.request(pageUrl));
     addresses.addAll(channelPages);
     if (pageUrl != null && !addresses.contains(pageUrl)) addresses.add(pageUrl);
     if (directUrl != null) addresses.add(directUrl);
-    if (addresses.isEmpty()) return;
+    if (addresses.isEmpty()) {
+      new AlertDialog.Builder(this).setTitle("Diagnóstico de conexión")
+          .setMessage("No hay una fuente disponible para el diagnóstico.")
+          .setPositiveButton("Cerrar", null).show();
+      return;
+    }
     String[] labels = new String[addresses.size()];
     for (int i = 0; i < labels.length; i++) {
       Uri u = Uri.parse(addresses.get(i));
@@ -1804,6 +1809,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       names.add("Volver a buscar fuentes");
       actions.add(() -> { if (!resolving) resolveFresh(); });
     }
+    final boolean[] diagnosticRequested = {false};
     AlertDialog.Builder picker = new AlertDialog.Builder(this)
         .setTitle("Fuentes de vídeo")
         .setSingleChoiceItems(names.toArray(new String[0]), checked, (dialog, index) -> {
@@ -1813,7 +1819,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     if (administrator()) {
       // Open after the source dialog has restored its fullscreen state.
       picker.setPositiveButton("DNS", (dialog, which) -> handler.post(this::chooseDns));
-      picker.setNeutralButton("Diagnóstico", (dialog, which) -> chooseDiagnostic());
+      picker.setNeutralButton("Diagnóstico", (dialog, which) -> diagnosticRequested[0] = true);
     }
     sourceDialog = picker.create();
     sourceDialog.setOnDismissListener(dialog -> {
@@ -1822,6 +1828,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         if (restoreFullscreen) applySystemBars(true);
         playerView.showController();
         keepControlsVisible(player == null || player.getPlaybackState() != Player.STATE_READY);
+        if (diagnosticRequested[0]) handler.post(this::chooseDiagnostic);
       }
     });
     sourceDialog.show();
