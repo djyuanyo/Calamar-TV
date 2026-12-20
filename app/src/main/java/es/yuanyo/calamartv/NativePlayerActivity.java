@@ -53,6 +53,9 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   private CastControls castControls;
   private boolean castPlayback;
   private Button sourceButton;
+  private AlertDialog playbackDetails;
+  private String diagnosticLoad = "Sin respuesta de vídeo registrada";
+  private String diagnosticError = "";
   private Button youtubeLink;
   private View webFullscreen;
   private WebChromeClient.CustomViewCallback webFullscreenCallback;
@@ -559,7 +562,10 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         viewersBadge.setContentDescription(viewers<0?"Espectadores no disponibles":viewers==1?"1 persona viendo":viewers+" personas viendo");
       });
     }
-    if (progressEntry == null) sourceButton = button(controls, "Fuentes", this::chooseSource);
+    if (progressEntry == null) {
+      sourceButton = button(controls, "Fuentes", this::chooseSource);
+      if (administrator()) button(controls, "Diagnóstico", this::showPlaybackDetails);
+    }
     if (filmReportTarget() != null) button(controls, "Avisar de un fallo", this::offerFilmReport);
     // Channels and events, as on the web: their preview link (their card in WhatsApp) through the share sheet.
     if (shareUrl != null) {
@@ -863,7 +869,8 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
     // The system shows its bars again when another app was in front; hide them once more.
-    if (hasFocus && fullscreen && (sourceDialog == null || !sourceDialog.isShowing()) && (multiPicker == null || !multiPicker.isShowing())) applySystemBars(true);
+    if (hasFocus && fullscreen && (sourceDialog == null || !sourceDialog.isShowing())
+        && (playbackDetails == null || !playbackDetails.isShowing()) && (multiPicker == null || !multiPicker.isShowing())) applySystemBars(true);
   }
 
   private boolean administrator() {
@@ -1167,6 +1174,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
                   if (!active || request != generation) return;
                   resolving = false;
                   String reason = ConnectionReport.describe(failure);
+                  diagnosticError = "Consulta de la fuente: " + reason;
                   if (throughHosting) reason = failure.getMessage();
                   lastReport = reportHeader() + "\nConsulta de página: " + reason;
                   if (player != null && player.isPlaying()) {
@@ -1293,6 +1301,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       final HlsContinuity session = continuity = new HlsContinuity(source.url);
       http = new ResolvingDataSource.Factory(http, data -> data.withUri(Uri.parse(session.resolve(data.uri.toString()))));
     }
+    diagnosticLoad = "Esperando datos de vídeo";
     mediaProgress =
         "Esperando la lista y los fragmentos · HTTP " + (requestHttp1 ? "1.1" : "automático");
     lastReport += "\nIntento de reproducción: HTTP " + (requestHttp1 ? "1.1" : "automático");
@@ -1341,6 +1350,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
                 data.dataType == androidx.media3.common.C.DATA_TYPE_MANIFEST
                     ? "Lista HLS"
                     : "Fragmento/datos";
+            diagnosticLoad = phase + ": " + info.bytesLoaded + " bytes recibidos";
             mediaProgress =
                 phase + " descargado · " + info.uri.getHost() + " · " + info.bytesLoaded + " bytes";
           }
@@ -1357,6 +1367,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
                 data.dataType == androidx.media3.common.C.DATA_TYPE_MANIFEST
                     ? "Lista HLS"
                     : "Fragmento/datos";
+            diagnosticLoad = phase + ": " + diagnosticFailure(error);
             mediaProgress =
                 phase + " falló · " + info.uri.getHost() + " · " + ConnectionReport.describe(error);
           }
@@ -1380,6 +1391,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
           public void onPlaybackStateChanged(int state) {
             if (instance != player || !active) return;
             if (state == Player.STATE_READY) {
+              diagnosticError = "";
               cancelBufferingTimeout();
               keepControlsVisible(false);
               automaticAttempts = 0;
@@ -1409,7 +1421,8 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
                 break;
               }
             }
-            lastReport += "\nVídeo: " + error.getErrorCodeName() + " · " + detail;
+            diagnosticError = error.getErrorCodeName() + " · " + detail;
+            lastReport += "\nVídeo: " + diagnosticError;
             lastReport += "\n" + mediaProgress;
             cancelBufferingTimeout();
             if (tryCompatibleDrive(source)) return;
@@ -1463,6 +1476,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     bufferingTimeout = () -> {
       if (!active || player != instance || !instance.getPlayWhenReady()
           || instance.getPlaybackState() != Player.STATE_BUFFERING) return;
+      diagnosticError = "Tiempo de espera: " + (timeout / 1000) + " segundos sin completar el búfer";
       lastReport += "\nVídeo: " + (timeout / 1000) + " segundos sin completar el búfer.\n" + mediaProgress;
       if (tryCompatibleDrive(source)) return;
       if (retryHostingAddress(source, new java.net.SocketTimeoutException("Hosting sin vídeo"))) return;
@@ -1630,6 +1644,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       pageUrl = null;
       documentUrl = directUrl;
     } else return false;
+    resetPlaybackDetails();
     hostingPlayback = false; hostingTriedPage = null; hostingOptions.clear(); hostingSourceId = "";
     automaticAttempts = 0;
     attemptWindow = android.os.SystemClock.elapsedRealtime();
@@ -1652,8 +1667,35 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         + "\nRuta: " + (hostingPlayback ? "servidor de Calamar TV" : "conexión del dispositivo");
   }
 
-  private void diagnose() {
-    diagnoseAddress(directUrl != null ? directUrl : pageUrl);
+  private static String diagnosticFailure(Throwable failure) {
+    int depth = 0;
+    for (Throwable cause = failure; cause != null && depth++ < 8; cause = cause.getCause()) {
+      if (cause instanceof androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException)
+        return "HTTP " + ((androidx.media3.datasource.HttpDataSource.InvalidResponseCodeException) cause).responseCode;
+    }
+    return ConnectionReport.describe(failure);
+  }
+
+  private void showPlaybackDetails() {
+    if (!active || isFinishing() || !administrator()
+        || (playbackDetails != null && playbackDetails.isShowing())) return;
+    ExoPlayer current = player;
+    String state = webMode ? "reproductor web integrado" : resolving ? "buscando señal"
+        : current == null ? "sin reproductor activo"
+        : current.isPlaying() ? "reproduciendo"
+        : current.getPlaybackState() == Player.STATE_BUFFERING ? "cargando"
+        : current.getPlaybackState() == Player.STATE_READY ? "listo"
+        : current.getPlaybackState() == Player.STATE_ENDED ? "finalizado" : "en espera";
+    String report = "Calamar TV " + BuildConfig.VERSION_NAME + " · Android API " + Build.VERSION.SDK_INT
+        + "\nEstado: " + state
+        + (current == null ? "" : " · búfer " + current.getTotalBufferedDuration() + " ms")
+        + "\nÚltima descarga: " + diagnosticLoad
+        + (diagnosticError.isEmpty() ? "" : "\nÚltimo problema detectado: " + diagnosticError);
+    if (fullscreen) applySystemBars(false);
+    playbackDetails = PlaybackDetails.open(this, report, () -> {
+      playbackDetails = null;
+      if (active && fullscreen) applySystemBars(true);
+    }, this::chooseDiagnostic);
   }
 
   private void diagnoseAddress(String address) {
@@ -1828,7 +1870,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         if (restoreFullscreen) applySystemBars(true);
         playerView.showController();
         keepControlsVisible(player == null || player.getPlaybackState() != Player.STATE_READY);
-        if (diagnosticRequested[0]) handler.post(this::chooseDiagnostic);
+        if (diagnosticRequested[0]) handler.post(this::showPlaybackDetails);
       }
     });
     sourceDialog.show();
@@ -1927,7 +1969,13 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     return checked;
   }
 
+  private void resetPlaybackDetails() {
+    diagnosticLoad = "Sin respuesta de vídeo registrada";
+    diagnosticError = "";
+  }
+
   private void selectChannelAddress(String address, boolean page) {
+    resetPlaybackDetails();
     generation++; resolving = false; webMode = false;
     handler.removeCallbacks(renewal); handler.removeCallbacks(renewalRequest);
     automaticAttempts = 0; selection = 0;
@@ -2295,6 +2343,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
 
   @Override
   protected void onStop() {
+    if (playbackDetails != null) { playbackDetails.dismiss(); playbackDetails = null; }
     if (reportDialog != null) { reportDialog.dismiss(); reportDialog = null; }
     if (sleepTimer != null) sleepTimer.pause();
     if (stopAccess != null) { stopAccess.run(); stopAccess = null; }
