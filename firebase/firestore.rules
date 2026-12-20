@@ -74,6 +74,18 @@ service cloud.firestore {
       allow delete: if administrator();
       allow list: if false;
     }
+    // Staging collection for the signed-in VOD client migration; the legacy catalogue stays intact.
+    function signedInVodViewer() {
+      let uid = request.auth.uid;
+      let access = /databases/$(database)/documents/calamarUserAccess/$(uid);
+      return viewer(uid) && (!exists(access) || !get(access).data.get('blocked', false));
+    }
+    match /calamarPrivateLibrary/{part} {
+      allow get: if request.auth != null && signedInVodViewer();
+      allow create, update: if administrator() && validLibraryPart(part);
+      allow delete: if administrator();
+      allow list: if false;
+    }
     // The administrator's library settings: TMDB key and Google Drive folders. Never public.
     match /calamarPrivate/library {
       allow get, create, update: if administrator();
