@@ -541,3 +541,20 @@ test('Android iframe wrapper loads the exact published iframe without a hosting 
     assert.equal(frame.allowFullscreen,true);
   } finally { Object.assign(globalThis,prior); }
 });
+
+
+test('agenda reports eligible and unavailable official iframes without changing source policy', () => {
+  const local = {id:'local',name:'Mi canal',streams:[direct],playable:true};
+  const old = {id:'zico-event-1',name:'Partido',imported:true,cover:'',channelId:local.id,streams:[]};
+  const feed = payload(
+    row(1,{sources:[ownSource]}),
+    row(2,{sources:[{...ownSource,is_premium:true}]}),
+    row(3,{sources:[]}),
+    row(4,{status:'finished',sources:[ownSource]})
+  );
+  const result = applyZicoAgenda({...catalog,channels:[local],events:[old]},feed);
+  assert.deepEqual(result.iframeSummary,{eligible:1,unavailable:2,imported:1});
+  assert.equal(result.data.events.find(e=>e.id===old.id).channelId,local.id);
+  assert.equal(result.data.events.find(e=>e.id===old.id).zicoIframe,agendaPlayer);
+  assert.equal(result.data.events.find(e=>e.id==='zico-event-2').zicoIframe,undefined);
+});

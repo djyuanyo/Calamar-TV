@@ -718,7 +718,7 @@ function zicoAgendaPanel(rerender, state) {
       const payload = await fetchZicoAgenda();
       if (!button.isConnected || !file || saving) return;
       // Leave room in Firestore to assign manual channels and links after importing.
-      const { data, count, linked, omitted, assignedChannels } = applyZicoAgenda(file.data, payload, {
+      const { data, count, linked, omitted, assignedChannels, iframeSummary } = applyZicoAgenda(file.data, payload, {
         maxBytes: CATALOG_MAX_BYTES, reserveBytes: 16_000,
       });
       data.channels = syncTdtCopies(data, state.tdt);
@@ -729,7 +729,7 @@ function zicoAgendaPanel(rerender, state) {
         await saveFile();
       }
       if (!button.isConnected) return;
-      notice = `Guardado. Agenda de ZicoTV: ${count} eventos y ${linked} coincidencias con partidos existentes. Canales asignados: ${assignedChannels}.${omitted ? ` ${omitted} eventos quedaron fuera por el límite del catálogo.` : ''}`;
+      notice = `Guardado. Agenda de ZicoTV: ${count} eventos y ${linked} coincidencias con partidos existentes. Canales asignados: ${assignedChannels}. Iframes oficiales importados: ${iframeSummary.imported}. Eventos con iframe oficial compatible en la agenda: ${iframeSummary.eligible}; sin iframe compatible: ${iframeSummary.unavailable}.${omitted ? ` ${omitted} eventos quedaron fuera por el límite del catálogo.` : ''}`;
       rerender();
     } catch (error) {
       status.textContent = explain(error);
@@ -739,7 +739,7 @@ function zicoAgendaPanel(rerender, state) {
     }
   } }, 'Importar / actualizar agenda de ZicoTV');
   return el('div', { class: 'form' }, el('h2', {}, 'Agenda de ZicoTV'),
-    el('p', { class: 'note' }, 'Busca los canales que ya tienes creados a partir de los nombres de la agenda de ZicoTV. Los partidos sin coincidencia quedan pendientes y puedes asignarles un canal desde Editar evento.'), button, status);
+    el('p', { class: 'note' }, 'Busca los canales que ya tienes creados a partir de los nombres de la agenda de ZicoTV. Si la agenda publica un iframe oficial compatible, se añade como señal alternativa. Si un partido queda sin fuentes, puedes asignarle un canal desde Editar evento.'), button, status);
 }
 
 function zicoTokenPanel() {
@@ -849,7 +849,9 @@ function eventForm(existing, rerender, catalogState) {
     catch (error) { status.textContent = error.message; }
   } });
   const links = el('textarea', { rows: 4, placeholder: 'https://… (un enlace por línea)' }, [...new Set(manualEventStreams(existing).map(webIptvLink))].join('\n'));
-  const agendaIframe = existing?.zicoIframe ? el('p', { class: 'note' }, 'ZicoTV · iframe oficial importado (señal alternativa).') : null;
+  const agendaIframe = existing?.zicoIframe
+    ? el('p', { class: 'note' }, 'ZicoTV · iframe oficial importado (señal alternativa).')
+    : usesZicoAgenda(existing) ? el('p', { class: 'note' }, 'ZicoTV · sin iframe oficial compatible en la última importación. Se mantienen los canales y enlaces manuales.') : null;
   const submit = el('button', { class: 'btn', type: 'submit' }, 'Guardar y publicar');
   let submitting = false;
   let selected = existing?.channelId || '';
