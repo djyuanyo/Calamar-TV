@@ -7,6 +7,7 @@ const ORIGINS = new Set([
   'https://djyuanyo.github.io', 'https://calamarmenciano.es', 'https://www.calamarmenciano.es',
 ]);
 const MEDIA = /^\/vod-media\/([A-Za-z0-9_-]{20,80})\/(manifest\.m3u8|media|segment\/(?:\d{1,5}\.ts|(?:init|\d{1,9})\.m4s))$/;
+const PREVIEW = /^\/vod-media\/([A-Za-z0-9_-]{20,80})\/(preview[.]mp4)$/;
 const BEARER = /^Bearer ([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)$/;
 const BYTE_RANGE = /^bytes=(?:\d{1,16}-\d{0,16}|-\d{1,16})$/;
 
@@ -31,7 +32,7 @@ export function createVodGate({ authorize, serve, canaryOrigin, adminOnly = fals
       res.setHeader('Access-Control-Allow-Headers', 'Authorization, Range');
       res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
     }
-    const match = MEDIA.exec(req.url || '');
+    const match = MEDIA.exec(req.url || '') || (adminOnly ? PREVIEW.exec(req.url || '') : null);
     // A strict route also rejects URL query tokens and alternate origins.
     if (!match) return json(res, 404, 'Vídeo no disponible.');
     if (req.method === 'OPTIONS') { res.statusCode = 204; return res.end(); }

@@ -44,7 +44,7 @@ chmod -R g+rX,o-rwx "$d/runtime"; chgrp -R "$group" "$d/runtime"
 origin="https://raw.githubusercontent.com/djyuanyo/Calamar-TV/$revision/hosting/vod-session"
 for name in package.json package-lock.json service.mjs gate.mjs registry.mjs drive-relay.mjs drive-manifest.mjs \
   firebase-member.mjs firebase-member-rest.mjs drive-direct.mjs drive-fixture.mjs drive-fixture-token.php \
-  drive-canary-ui.mjs fixture-browser.mjs; do
+  drive-canary-ui.mjs fixture-browser.mjs preview-transcode.mjs; do
   fetch "$origin/$name" "$d/app/$name"
   chown "$account:$group" "$d/app/$name"
 done
