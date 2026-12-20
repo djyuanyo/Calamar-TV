@@ -1,0 +1,25 @@
+<?php
+// CLI only. Called by the loopback canary; no public PHP route.
+if (PHP_SAPI !== 'cli') { http_response_code(404); exit; }
+ini_set('display_errors', '0');
+if (count($argv) !== 3 || !preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $argv[1])
+    || !preg_match('/^[A-Za-z0-9_-]{1,200}$/D', $argv[2])) exit(2);
+[$script, $folder, $file] = $argv;
+try {
+    putenv('CALAMAR_DRIVE_VPS=1');
+    $driver = '/opt/calamar-drive/calamar-drive.php';
+    if (!is_file($driver) || !is_readable($driver)) exit(3);
+    ob_start();
+    require_once $driver;
+    ob_end_clean();
+    $config = driveServiceConfig();
+    if (!$config) exit(4);
+    $token = driveServiceAccessToken($config);
+    if (!is_string($token) || $token === '') exit(4);
+    $metadata = driveJson('files/' . $file, ['fields' => 'parents,mimeType,trashed,capabilities(canDownload)',
+        'supportsAllDrives' => 'true'], '', $file, '', $token);
+    if (($metadata['parents'] ?? null) !== [$folder] || ($metadata['mimeType'] ?? '') !== 'video/mp4'
+        || !empty($metadata['trashed']) || ($metadata['capabilities']['canDownload'] ?? null) !== true) exit(5);
+    // STDOUT is captured by the Node parent only. Never invoke interactively.
+    echo json_encode(['token' => $token], JSON_THROW_ON_ERROR);
+} catch (Throwable $e) { exit(6); }
