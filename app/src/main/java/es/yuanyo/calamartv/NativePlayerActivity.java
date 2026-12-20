@@ -869,7 +869,8 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   public void onWindowFocusChanged(boolean hasFocus) {
     super.onWindowFocusChanged(hasFocus);
     // The system shows its bars again when another app was in front; hide them once more.
-    if (hasFocus && fullscreen && (sourceDialog == null || !sourceDialog.isShowing()) && (multiPicker == null || !multiPicker.isShowing())) applySystemBars(true);
+    if (hasFocus && fullscreen && (sourceDialog == null || !sourceDialog.isShowing())
+        && (playbackDetails == null || !playbackDetails.isShowing()) && (multiPicker == null || !multiPicker.isShowing())) applySystemBars(true);
   }
 
   private boolean administrator() {
@@ -1688,7 +1689,11 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         + (current == null ? "" : " · búfer " + current.getTotalBufferedDuration() + " ms")
         + "\nÚltima descarga: " + diagnosticLoad
         + (diagnosticError.isEmpty() ? "" : "\nÚltimo problema detectado: " + diagnosticError);
-    playbackDetails = PlaybackDetails.open(this, report, this::chooseDiagnostic);
+    if (fullscreen) applySystemBars(false);
+    playbackDetails = PlaybackDetails.open(this, report, () -> {
+      playbackDetails = null;
+      if (active && fullscreen) applySystemBars(true);
+    }, this::chooseDiagnostic);
   }
 
   private void diagnoseAddress(String address) {

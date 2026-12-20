@@ -11,7 +11,7 @@ import android.app.AlertDialog;
 final class PlaybackDetails {
   private PlaybackDetails() {}
 
-  static AlertDialog open(Activity activity, String report, Runnable advanced) {
+  static AlertDialog open(Activity activity, String report, Runnable restore, Runnable advanced) {
     AlertDialog dialog = new AlertDialog.Builder(activity)
         .setTitle("Diagnóstico de reproducción")
         .setMessage(report)
@@ -31,6 +31,7 @@ final class PlaybackDetails {
       dialog.dismiss();
     });
     dialog.setOnDismissListener(d -> {
+      restore.run();
       if (checkRequested[0] && !activity.isFinishing() && !activity.isDestroyed()) advanced.run();
     });
     return dialog;
