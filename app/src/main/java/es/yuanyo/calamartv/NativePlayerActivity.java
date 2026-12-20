@@ -1276,7 +1276,8 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     final boolean hostedSource = hostingPlayback && HostingPlayback.isRelay(source.url);
     final boolean requestHttp1 = mediaHttp1 || hostedSource;
     try {
-      if (chromiumNetwork && ("hls".equals(UserChannels.kind(source.url)) || HostingPlayback.isRelay(source.url)
+      if (PrivateVodRequest.accepts(source.url)) http = PrivateVodTransport.factory(this);
+      else if (chromiumNetwork && ("hls".equals(UserChannels.kind(source.url)) || HostingPlayback.isRelay(source.url)
           || source.url.startsWith(Library.LULU_ENDPOINT))) http = ChromiumNetwork.get(this).mediaFactory(directUrl != null ? null : mediaReferer());
       else {
         http =

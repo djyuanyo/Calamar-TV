@@ -25,7 +25,7 @@ final class PrivateVodTransport {
             data.uri.toString(), data.httpRequestHeaders, () -> currentToken(app))));
   }
 
-  private static String currentToken(Context app) throws IOException {
+  static String currentToken(Context app) throws IOException {
     FirebaseUser user = SharedCatalog.auth(app).getCurrentUser();
     if (user == null || user.isAnonymous() || !user.isEmailVerified()) return null;
     try {
