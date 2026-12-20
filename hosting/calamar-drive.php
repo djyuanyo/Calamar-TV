@@ -456,6 +456,11 @@ function driveCompat($file, $token, $head) {
 
 function driveMain() {
     ini_set('display_errors', '0'); header('Cache-Control: no-store'); header('X-Robots-Tag: noindex, nofollow'); header('Referrer-Policy: no-referrer');
+    if (($_GET['private-preview'] ?? '') === '1') {
+        require_once __DIR__ . '/calamar-drive-private-preview.php';
+        drivePrivatePreview($_SERVER['HTTP_ORIGIN'] ?? '');
+        return;
+    }
     $method = $_SERVER['REQUEST_METHOD'] ?? '';
     $video = in_array($method, array('GET', 'HEAD'), true) || ($method === 'OPTIONS' && isset($_GET['v']));
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
