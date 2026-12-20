@@ -351,8 +351,19 @@ export function applyZicoAgenda(catalog, payload, { maxBytes = Infinity, reserve
     if (Array.isArray(data.leagueOrder)) data.leagueOrder = data.leagueOrder.filter(id => !removedLeagues.has(id));
     return data;
   }
+  // Diagnostic counts only: do not expose raw provider URLs or change eligibility.
+  const activeRows = payload.data.filter(row => ['live', 'scheduled'].includes(row.status)
+    && clean(row.title) && Number.isFinite(Date.parse(row.start_time)));
+  const activeIds = new Set(activeRows.map(row => row.id));
+  const offeredIframeIds = new Set(activeRows.filter(row => agendaIframe(row)).map(row => row.id));
   const result = (data, count, omitted = 0) => ({
     data, count, linked, omitted,
+    iframeSummary: {
+      eligible: offeredIframeIds.size,
+      unavailable: activeIds.size - offeredIframeIds.size,
+      imported: [...data.events, ...(data.fixtures || [])].filter(event =>
+        usesZicoAgenda(event) && officialAgendaFrame(event.zicoIframe)).length,
+    },
     assignedChannels: [...data.events, ...existingFixtures].filter(event =>
       event.zicoChannelId && event.channelId === event.zicoChannelId).length,
   });
