@@ -404,7 +404,7 @@ function driveCompatSegmentArguments($input, $start, $length, $audio, $tmp) {
         '-t', sprintf('%.3F', $length), '-map', '0:V:0', '-map', $audio,
         '-vf', "yadif=deint=interlaced,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
         '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-r', '30', '-g', '60',
-        '-crf', '23', '-maxrate', '2500k', '-bufsize', '2500k', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '128k',
+        '-crf', '19', '-maxrate', '4500k', '-bufsize', '4500k', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '128k',
         '-f', 'mpegts', $tmp));
 }
 
@@ -441,7 +441,7 @@ function driveCompat($file, $token, $head) {
         driveAnswer(array('error' => 'Segmento fuera de rango.'), 404);
     $start = (int)$part * DRIVE_SEGMENT_SECONDS;
     $length = min(DRIVE_SEGMENT_SECONDS, $info['duration'] - $start);
-    $segment = driveCompatCacheFile($dir, hash('sha256', $key . ':' . $part), 'segment', function($tmp) use ($inputUrl, $start, $length, $info) {
+    $segment = driveCompatCacheFile($dir, hash('sha256', 'balance720-v1:' . $key . ':' . $part), 'segment', function($tmp) use ($inputUrl, $start, $length, $info) {
         $args = driveCompatSegmentArguments(driveCompatInput($inputUrl), $start, $length, $info['audio'], $tmp);
         $output = array();
         if (!driveCompatExec($args, $output) || !is_file($tmp) || filesize($tmp) < 188)
