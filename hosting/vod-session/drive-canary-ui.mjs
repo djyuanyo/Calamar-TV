@@ -6,7 +6,7 @@ export async function driveCanaryUi({ projectId, apiKey, mediaId, browserOrigin,
   const script = await readFile(new URL('./fixture-browser.mjs',import.meta.url));
   const html = `<!doctype html><html lang="es"><meta charset="utf-8"><meta name="viewport" content="width=device-width">
   <title>Prueba privada de Drive</title><h1>Prueba privada de Drive</h1>
-  <p>No importa archivos ni los modifica. La comprobación lee solo el inicio del MP4.</p>
+  <p>No importa archivos ni los modifica. La comprobación lee solo el inicio del archivo de vídeo.</p>
   <button id="test">Entrar con Google y probar</button>
   <p id="result" role="status"></p><script type="application/json" id="settings">${escape({projectId, apiKey, mediaId})}</script>
   <script type="module" src="/fixture-browser.mjs"></script></html>`;

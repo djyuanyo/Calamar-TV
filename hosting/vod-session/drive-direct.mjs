@@ -3,9 +3,10 @@ import { pipeline } from 'node:stream/promises';
 
 const ID = /^[A-Za-z0-9_-]{1,200}$/;
 const OAUTH = /^[A-Za-z0-9._~+\/-]{20,8192}$/;
+const MEDIA_TYPES = new Set(['video/mp4','video/x-matroska','video/matroska','application/x-matroska','application/octet-stream']);
 const RANGE = /^bytes (\d{1,16})-(\d{1,16})\/(\d{1,16})$/;
 
-/** Direct private MP4 canary. Only use after the gate has admitted a member.
+/** Direct private video canary. Only use after the gate has admitted a member.
  * Credentials come from a server-side provider, and only registered opaque media
  * IDs can resolve to an approved Drive file. There is no public token or fallback.
  */
@@ -14,11 +15,11 @@ export function privateDriveDirect({ lookup, getDriveToken, request = globalThis
   return async ({ id, resource, head, range, uid }, res) => {
     if (resource !== 'media') return false;
     const item = await lookup({id,uid});
-    if (!item || typeof item.file !== 'string' || !ID.test(item.file) || item.mime !== 'video/mp4'
+    if (!item || typeof item.file !== 'string' || !ID.test(item.file) || !['video/mp4','application/octet-stream'].includes(item.mime)
       || (item.key && (typeof item.key !== 'string' || !ID.test(item.key)))) return false;
     const token = await getDriveToken();
     if (typeof token !== 'string' || !OAUTH.test(token)) throw Error('Private Drive authorization unavailable');
-    const headers = { Authorization:'Bearer '+token, Accept:'video/mp4, application/octet-stream' };
+    const headers = { Authorization:'Bearer '+token, Accept:'video/*, application/octet-stream, application/x-matroska' };
     if (range) headers.Range = range;
     if (item.key) headers['X-Goog-Drive-Resource-Keys'] = item.file+'/'+item.key;
     const abort = new AbortController();
@@ -38,7 +39,7 @@ export function privateDriveDirect({ lookup, getDriveToken, request = globalThis
       if (upstream.status !== (range ? 206 : 200))
         return await reject('Drive rejected the private media request');
       const type = (upstream.headers.get('content-type') || '').toLowerCase().split(';')[0];
-      if (!['video/mp4','application/octet-stream'].includes(type)) return await reject('Unexpected Drive media type');
+      if (!MEDIA_TYPES.has(type) || (item.mime === 'video/mp4' && !['video/mp4','application/octet-stream'].includes(type))) return await reject('Unexpected Drive media type');
       const contentLength = upstream.headers.get('content-length');
       if (contentLength != null && !/^\d{1,16}$/.test(contentLength)) return await reject('Invalid Drive media size');
       if (range) {
@@ -55,7 +56,7 @@ export function privateDriveDirect({ lookup, getDriveToken, request = globalThis
       }
       if (!head && !upstream.body) throw Error('Missing Drive media body');
       res.statusCode = upstream.status;
-      res.setHeader('content-type','video/mp4');
+      res.setHeader('content-type',item.mime);
       res.setHeader('accept-ranges','bytes');
       if (contentLength != null) res.setHeader('content-length',contentLength);
       if (head) res.end();

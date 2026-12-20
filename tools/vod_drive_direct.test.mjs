@@ -9,17 +9,17 @@ const validMember = {uid:'fixture', verified:true, anonymous:false, blocked:fals
 const id='OpaqueFixtureTest001234';
 const token='onlyAProviderFixtureToken0001';
 const headers={Authorization:'Bearer fixture.member.only', Range:'bytes=0-3'};
-async function fixture(t, status=206, range='bytes 0-3/500') {
+async function fixture(t, status=206, range='bytes 0-3/500', expected='video/mp4', supplied='video/mp4') {
   const events=[];
   const gate=createServer(createVodGate({
     authorize: async token=>token==='fixture.member.only'?validMember:null,
     serve:privateDriveDirect({
-      lookup:async media=>media.id===id?{file:'googleFixtureSecret',mime:'video/mp4'}:null,
+      lookup:async media=>media.id===id?{file:'googleFixtureSecret',mime:expected}:null,
       getDriveToken:async()=>token,
       request:async (url,options)=>{
         events.push([url,options]);
         return new Response('test',{status,headers:{
-          'Content-Type':'video/mp4','Content-Range':range,'Content-Length':'4',
+          'Content-Type':supplied,'Content-Range':range,'Content-Length':'4',
           'X-Provider-Private':'must-not-reach-browser',
         }});
       },
@@ -52,4 +52,14 @@ test('refuses incorrect byte ranges and provider quota responses, without fallba
     assert.equal((await open(headers)).status,502);
     assert.equal(events.length,1);
   }
+});
+
+test('a Matroska canary exposes bounded bytes, not a mislabelled MP4',async t=>{
+  const {events,open}=await fixture(t,206,'bytes 0-3/500','application/octet-stream','video/x-matroska');
+  assert.equal((await open({})).status,401);
+  const bytes=await open(headers);
+  assert.equal(bytes.status,206);
+  assert.equal(bytes.headers.get('content-type'),'application/octet-stream');
+  assert.equal(await bytes.text(),'test');
+  assert.equal(events.length,1);
 });

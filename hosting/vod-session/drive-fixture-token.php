@@ -16,10 +16,14 @@ try {
     if (!$config) exit(4);
     $token = driveServiceAccessToken($config);
     if (!is_string($token) || $token === '') exit(4);
-    $metadata = driveJson('files/' . $file, ['fields' => 'parents,mimeType,trashed,capabilities(canDownload)',
+    $metadata = driveJson('files/' . $file, ['fields' => 'parents,name,mimeType,trashed,capabilities(canDownload)',
         'supportsAllDrives' => 'true'], '', $file, '', $token);
-    if (($metadata['mimeType'] ?? '') !== 'video/mp4'
-        || !empty($metadata['trashed']) || ($metadata['capabilities']['canDownload'] ?? null) !== true) exit(5);
+    if (!empty($metadata['trashed']) || ($metadata['capabilities']['canDownload'] ?? null) !== true) exit(8);
+    $mime = $metadata['mimeType'] ?? '';
+    $name = $metadata['name'] ?? '';
+    $genericVideo = in_array($mime, ['application/octet-stream', 'application/x-matroska'], true)
+        && is_string($name) && preg_match('/\.(?:mkv|mp4)$/iD', $name);
+    if (!in_array($mime, ['video/mp4', 'video/x-matroska', 'video/matroska'], true) && !$genericVideo) exit(9);
     $seen = [$file => true];
     $inside = false;
     for ($depth = 0; $depth < 8; $depth++) {

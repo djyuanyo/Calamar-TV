@@ -52,10 +52,17 @@ if ! runuser -u "$account" -- /usr/bin/php -l "$d/app/drive-fixture-token.php" >
   echo 'El auxiliar de PHP no superó la validación.'; exit 6
 fi
 # Check the actual file under the already-authorized Drive service account. No token is printed.
-if ! timeout 20s runuser -u "$account" -- /usr/bin/php "$d/app/drive-fixture-token.php" "$folder" "$file" >/dev/null 2>&1; then
-  echo 'El conector de Drive no pudo validar este archivo como MP4 descargable de la carpeta restringida.'
-  exit 7
-fi
+set +e
+timeout 20s runuser -u "$account" -- /usr/bin/php "$d/app/drive-fixture-token.php" "$folder" "$file" >/dev/null 2>&1
+probe=$?
+set -e
+case "$probe" in
+  0) ;;
+  5) echo 'El archivo no pertenece a la carpeta Series o a una subcarpeta accesible.'; exit 5 ;;
+  8) echo 'Google Drive no permite descargar el archivo o lo marca en la papelera.'; exit 8 ;;
+  9) echo 'Este archivo no fue identificado por Drive como MP4 o MKV.'; exit 9 ;;
+  *) echo "El conector no pudo comprobar el archivo (fase $probe). No se cambió nada."; exit 7 ;;
+esac
 bin="$d/runtime/bin"
 (
   cd "$d/app"

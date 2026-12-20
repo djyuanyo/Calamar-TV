@@ -8,7 +8,7 @@ const DRIVE_ID = /^[A-Za-z0-9_-]{1,200}$/;
 const OPAQUE = /^[A-Za-z0-9_-]{20,80}$/;
 const helper = fileURLToPath(new URL('./drive-fixture-token.php', import.meta.url));
 
-/** Loopback canary for one operator-approved MP4 in a restricted Drive folder.
+/** Loopback canary for one operator-approved video in a restricted Drive folder.
  * This is not a catalogue import mode. Run under the existing Drive service user.
  */
 export function driveFixture({ file, folder, mediaId, run = exec, request }) {
@@ -32,7 +32,7 @@ export function driveFixture({ file, folder, mediaId, run = exec, request }) {
     return pending;
   }
   return privateDriveDirect({
-    lookup: async ({id}) => id === mediaId ? {file,mime:'video/mp4'} : null,
+    lookup: async ({id}) => id === mediaId ? {file,mime:'application/octet-stream'} : null,
     getDriveToken, request,
   });
 }
