@@ -666,6 +666,7 @@ export async function render(state) {
         // The switch is part of the catalog, so the web and the app pick it up like any other change.
         setVisible: async (on) => { if (saving) throw new Error('Espera a que termine la publicación.'); file.data.libraryVisible = on; await saveFile(); state.custom = file.data; },
         field, readSettings: readLibrarySettings, saveSettings: saveLibrarySettings, publish: publishLibraryParts,
+        privateDriveToken: () => auth.currentUser?.getIdToken(),
       }).concat(reviewRoute ? [] : platformsPanel(rerender, state)) : section === 'stats' ? statsPanel(state) : section === 'leagues' || section === 'teams' ? entityPanel(section, rerender) : section === 'events' ? [
         eventRoute[1] ? null : zicoAgendaPanel(rerender, state),
         eventRoute[1] ? null : zicoTokenPanel(),
