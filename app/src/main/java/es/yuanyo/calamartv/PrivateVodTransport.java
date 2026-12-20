@@ -20,16 +20,23 @@ final class PrivateVodTransport {
 
   static DataSource.Factory factory(Context context) {
     final Context app = context.getApplicationContext();
+    final String uid = currentUid(app);
     return new ResolvingDataSource.Factory(new OkHttpDataSource.Factory(HTTP), data ->
         data.withRequestHeaders(PrivateVodRequest.headers(
-            data.uri.toString(), data.httpRequestHeaders, () -> currentToken(app))));
+            data.uri.toString(), data.httpRequestHeaders, () -> currentToken(app, uid))));
   }
 
-  static String currentToken(Context app) throws IOException {
+  static String currentUid(Context app) {
     FirebaseUser user = SharedCatalog.auth(app).getCurrentUser();
-    if (user == null || user.isAnonymous() || !user.isEmailVerified()) return null;
+    return user == null || user.isAnonymous() || !user.isEmailVerified() ? null : user.getUid();
+  }
+
+  static String currentToken(Context app, String uid) throws IOException {
+    FirebaseUser user = SharedCatalog.auth(app).getCurrentUser();
+    if (uid == null || user == null || !uid.equals(user.getUid()) || user.isAnonymous() || !user.isEmailVerified()) return null;
     try {
-      return Tasks.await(user.getIdToken(false), 6, TimeUnit.SECONDS).getToken();
+      String token = Tasks.await(user.getIdToken(false), 6, TimeUnit.SECONDS).getToken();
+      return uid.equals(currentUid(app)) ? token : null;
     } catch (InterruptedException interrupted) {
       Thread.currentThread().interrupt();
       throw new IOException("Se interrumpió la sesión de vídeo.");

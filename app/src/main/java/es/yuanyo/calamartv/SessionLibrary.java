@@ -24,8 +24,22 @@ final class SessionLibrary {
   private static final List<String> RAW = Arrays.asList("url", "mirrors", "link", "source", "sources", "file", "files", "folderSources");
   private static final Pattern ID = Pattern.compile("[A-Za-z0-9_-]{20,80}");
 
-  static Library.Data download(Context context) throws IOException, JSONException {
-    String token = PrivateVodTransport.currentToken(context.getApplicationContext());
+  static boolean enabled(JSONObject custom) {
+    return custom != null && Boolean.TRUE.equals(custom.opt("librarySessionOnly"));
+  }
+
+  static String scope(Context context, JSONObject custom) {
+    if (!enabled(custom)) return "legacy";
+    String uid = PrivateVodTransport.currentUid(context.getApplicationContext());
+    return uid == null ? "private:" : "private:" + uid;
+  }
+
+  static Library.Data downloadScoped(Context context, String scope) throws IOException, JSONException {
+    return "legacy".equals(scope) ? Library.download() : download(context, scope.substring("private:".length()));
+  }
+
+  static Library.Data download(Context context, String uid) throws IOException, JSONException {
+    String token = PrivateVodTransport.currentToken(context.getApplicationContext(), uid);
     if (token == null) throw new IOException("Inicia sesión para ver el catálogo.");
     JSONObject index = part("index", token);
     String revision = index.optString("revision");
@@ -55,6 +69,7 @@ final class SessionLibrary {
       }
       sections.put(section, items);
     }
+    if (!uid.equals(PrivateVodTransport.currentUid(context))) throw new IOException("La sesión ha cambiado.");
     return new Library.Data(new JSONObject().put("sections", sections));
   }
 
