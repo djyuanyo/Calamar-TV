@@ -1857,7 +1857,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       }
       String label = HostingPlayback.label(title, "Canal");
       if (configuredLinks.size() > 1) label += " · Señal " + (names.size() + 1);
-      names.add(label);
+      names.add(ProviderPlayers.isAgendaFrame(address) ? "ZicoTV · iframe oficial" : label);
       actions.add(() -> {
         officialZicoSelected = page && (ProviderPlayers.zicoFramePage(address) != null || VideoResolver.eventApi(address) != null);
         selectChannelAddress(address, page);
@@ -1947,6 +1947,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
 
   private String zicoFramePage() {
     if (pageUrl == null) return null;
+    if (ProviderPlayers.isAgendaFrame(pageUrl)) return pageUrl;
     // The source picker explicitly opts into ZicoTV's player, including any event it resolves.
     if (!officialZicoSelected && !ProviderPlayers.ZICO_EMBED_HOST.equalsIgnoreCase(Uri.parse(pageUrl).getHost())) return null;
     return ProviderPlayers.zicoFramePage(pageUrl, eventSourceOrigins.get(pageUrl));

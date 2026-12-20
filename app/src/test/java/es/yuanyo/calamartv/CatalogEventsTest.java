@@ -67,6 +67,25 @@ public class CatalogEventsTest {
         Catalog.events(Catalog.merge(null, data), data, now, false).get(0).streams);
   }
 
+  @Test public void officialIframeIsLastAndWorksWithoutAnAssignedChannel() throws Exception {
+    JSONObject data = catalog(), event = data.getJSONArray("events").getJSONObject(0);
+    String direct = "https://example.com/one.m3u8";
+    String official = "https://bp.zicotv.cc/api/player/8";
+    String frame = ProviderPlayers.agendaFrame(official);
+    event.put("id", "zico-event-98019").put("imported", true).put("cover", "")
+        .put("startAt", "2026-11-04T20:00:00Z").put("zicoIframe", official);
+    SharedCatalog.validate(data);
+    long now = SportsCatalog.instant("2026-11-04T18:00:00Z");
+    Catalog.Channel withChannel = Catalog.events(Catalog.merge(null, data), data, now, true).get(0);
+    assertEquals(Arrays.asList(direct, frame), withChannel.streams);
+    assertEquals(Arrays.asList(direct, frame), AppSources.forAndroid(withChannel.streams));
+    event.put("channelId", "");
+    assertEquals(Collections.singletonList(frame), Catalog.events(Collections.emptyList(), data, now, true).get(0).streams);
+    event.put("zicoIframe", "https://example.com/api/player/8");
+    try { SharedCatalog.validate(data); fail("Invalid iframe accepted"); } catch (JSONException expected) {}
+    assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());
+  }
+
   @Test public void agendaPlayerWithBracketsInPathSurvivesValidationAndReachesPlayback() throws Exception {
     JSONObject data = catalog(), event = data.getJSONArray("events").getJSONObject(0);
     String original = "https://example.com/embed/Football/Local-[ES]/1?quality=hd";

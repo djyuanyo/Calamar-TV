@@ -6,6 +6,20 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 
 public class ProviderPlayersTest {
+  @Test public void officialAgendaIframeUsesPublishedOriginWithoutSignature() {
+    String base = SportsCatalog.WEB + "zico-player.html#official/";
+    assertEquals(base + "bp/8", ProviderPlayers.agendaFrame("https://bp.zicotv.cc/api/player/8"));
+    assertEquals(base + "cdn/8", ProviderPlayers.agendaFrame("https://zicotv.gcorecdn.com/api/player/8"));
+    assertEquals(base + "main/8", ProviderPlayers.agendaFrame("https://zicotv.cc/api/player/8"));
+    assertTrue(ProviderPlayers.isAgendaFrame(base + "bp/8"));
+    assertEquals(base + "bp/8", ProviderPlayers.zicoFramePage(base + "bp/8"));
+    assertTrue(AppSources.zico(base + "bp/8"));
+    for (String invalid : new String[]{"https://bp.zicotv.cc/api/player/8?st=secret",
+        "https://bp.zicotv.cc.evil.example/api/player/8", "https://bp.zicotv.cc:443/api/player/8",
+        "https://user@bp.zicotv.cc/api/player/8", "https://bp.zicotv.cc/events/8"})
+      assertNull(ProviderPlayers.agendaFrame(invalid));
+  }
+
   @Test public void publicZicoEmbedIsLimitedToChannelIds() {
     String host = "https://zicotv.gcorecdn.com";
     String page = SportsCatalog.WEB + "zico-player.html#4";

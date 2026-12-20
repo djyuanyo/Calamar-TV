@@ -2,6 +2,7 @@ import { epgSource, epgId } from './epg.js';
 import { validateSports } from './sports.js';
 import { validateFixtures } from './competitions.js';
 import { isZicoAgendaEvent } from './zico-agenda.js';
+import { officialAgendaFrame } from './zico-channel.js';
 export const ADMIN_EMAIL = 'juanjocarrillo7@gmail.com';
 export const CATALOG_PATH = 'calamarCatalog/custom';
 export const CATALOG_MAX_BYTES = 500000;
@@ -20,6 +21,7 @@ export function validateCatalog(data, { checkSize = true } = {}) {
   }
   if (data.events !== undefined && !Array.isArray(data.events)) throw new Error('La lista de eventos no es válida.');
   for (const event of [...(data.events || []), ...(Array.isArray(data.fixtures) ? data.fixtures : [])]) {
+    if (event?.zicoIframe !== undefined && !officialAgendaFrame(event.zicoIframe)) throw new Error('El iframe oficial del evento no es válido.');
     if (event?.streams === undefined) continue;
     if (!Array.isArray(event.streams) || event.streams.length > 50) throw new Error('Las fuentes del evento no son válidas (máximo 50).');
     for (const link of event.streams) {
