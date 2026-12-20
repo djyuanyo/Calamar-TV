@@ -1391,6 +1391,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
           public void onPlaybackStateChanged(int state) {
             if (instance != player || !active) return;
             if (state == Player.STATE_READY) {
+              diagnosticError = "";
               cancelBufferingTimeout();
               keepControlsVisible(false);
               automaticAttempts = 0;
@@ -1643,6 +1644,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       pageUrl = null;
       documentUrl = directUrl;
     } else return false;
+    resetPlaybackDetails();
     hostingPlayback = false; hostingTriedPage = null; hostingOptions.clear(); hostingSourceId = "";
     automaticAttempts = 0;
     attemptWindow = android.os.SystemClock.elapsedRealtime();
@@ -1967,7 +1969,13 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     return checked;
   }
 
+  private void resetPlaybackDetails() {
+    diagnosticLoad = "Sin respuesta de vídeo registrada";
+    diagnosticError = "";
+  }
+
   private void selectChannelAddress(String address, boolean page) {
+    resetPlaybackDetails();
     generation++; resolving = false; webMode = false;
     handler.removeCallbacks(renewal); handler.removeCallbacks(renewalRequest);
     automaticAttempts = 0; selection = 0;
