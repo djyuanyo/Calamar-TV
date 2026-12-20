@@ -91,6 +91,31 @@ class DriveRelayTest(unittest.TestCase):
             '["one","episode","other","deleted","loop","unknown","series"]));'))
         self.assertEqual(result, [True, True, False, False, False, False, False])
 
+    def test_private_inventory_is_complete_and_never_escapes_selected_root(self):
+        helper = json.dumps(str(ROOT / 'hosting/calamar-drive-private-inventory.php'))
+        result = json.loads(php(
+            f'require {helper};'
+            '$folder=fn($id,$name,$parent)=>["id"=>$id,"name"=>$name,"parents"=>[$parent],'
+            '"mimeType"=>"application/vnd.google-apps.folder"];'
+            '$video=fn($id,$parent,$can)=>["id"=>$id,"name"=>$id,"parents"=>[$parent],'
+            '"mimeType"=>"video/mp4","capabilities"=>["canDownload"=>$can]];'
+            '$lookup=fn($id,$p)=>match($id.":".$p){'
+            '"root:"=>["files"=>[$folder("show","Serie","root")],"nextPageToken"=>"2"],'
+            '"root:2"=>["files"=>[]],'
+            '"show:"=>["files"=>[$video("one","show",true),$video("two","show",false)]]};'
+            '$inventory=drivePrivateInventory("root",["root"],$lookup);'
+            '$flag=[];'
+            'foreach ([fn()=>drivePrivateInventory("other",["root"],$lookup),'
+            'fn()=>drivePrivateInventory("root",["root"],fn()=>["files"=>[$video("bad","outside",true)]]),'
+            'fn()=>drivePrivateInventory("root",["root"],fn()=>["files"=>[],"nextPageToken"=>"again"])] as $op) {'
+            'try { $op(); $flag[]=false; } catch(Exception $e) { $flag[]=true; }}'
+            'echo json_encode([$inventory,$flag]);'))
+        inventory, rejected = result
+        self.assertEqual(inventory['folders'], 2)
+        self.assertEqual(inventory['unavailable'], 1)
+        self.assertEqual(inventory['videos'][0]['path'], ['Serie'])
+        self.assertEqual(rejected, [True, True, True])
+
     @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'requires FFmpeg')
     def test_converts_a_seeked_mkv_segment_to_h264_aac_with_spanish_audio(self):
         with tempfile.TemporaryDirectory() as directory:
