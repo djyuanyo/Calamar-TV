@@ -2,7 +2,7 @@ import { epgSource, epgId } from './epg.js';
 import { madridDay } from './audience.js';
 import { dailymotionEmbed, vidaraPlayback } from './provider-players.js';
 import { zicoEventApi } from './event-sources.js';
-import { renewablePage, zicoChannelPlayer, zicoHost, zicoPublicIframe } from './zico-channel.js';
+import { renewablePage, zicoChannelPlayer, zicoHost, zicoPublicIframe, officialAgendaFrame, officialAgendaTarget } from './zico-channel.js';
 export { renewablePage } from './zico-channel.js';
 import { isZicoAgendaEvent, manualEventStreams } from './zico-agenda.js';
 import { matchExpired } from './match-scores.js';
@@ -311,6 +311,8 @@ export function webPlayback(url, { pages = false } = {}) {
     return { ok: false, reason: 'Enlace no válido' };
   }
   const path = u.pathname.toLowerCase();
+  const agendaFrame = pages && officialAgendaTarget(url);
+  if (agendaFrame) return { ok: true, kind: 'frame', page: true, address: agendaFrame, officialAgenda: true };
   const youtube = youtubeVideo(url);
   if (youtube) return { ok: true, kind: 'frame', address: youtube.embed, youtube: youtube.watch };
   if (pages && playerEndpoint(url)
@@ -434,7 +436,8 @@ export function events(channels, custom, now = Date.now(), { allWeeks = false, f
   return all.filter((e) => !e.imported || allWeeks || imported.has(e)).sort(eventOrder).flatMap((event) => {
     const target = channels.find((c) => c.id === event.channelId && c.playable);
     const shared = { ...event, id: event.id, eventId: event.id, slug: slugs.get(event.id), event: true, ...eventArt(event, custom) };
-    const streams = [...new Set([...(target?.streams || []), ...manualEventStreams(event).map(webIptvLink)])];
+    const iframe = officialAgendaFrame(event.zicoIframe);
+    const streams = [...new Set([...(target?.streams || []), ...manualEventStreams(event).map(webIptvLink), ...(iframe ? [iframe] : [])])];
     if (isZicoAgendaEvent(event) && !streams.length) return [];
     if (streams.length) return [{ logo: '', group: '', region: '', web: '', own: true, ...target, ...shared, channelId: target?.id || '', channelName: target?.name || 'Fuentes del evento', meta: eventMeta(event, custom),
       streams, playable: true }];

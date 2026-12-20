@@ -1,14 +1,14 @@
-import { premiumZicoIframe, ZICO_EMBED_ORIGIN } from './zico-channel.js';
+import { premiumZicoIframe, ZICO_EMBED_ORIGIN, officialAgendaTarget } from './zico-channel.js';
 
 const fragment = location.hash.slice(1);
 const match = /^(premium\/)?([1-9][0-9]{0,15})(?:\?([^#]*))?$/.exec(fragment);
 
-function showPlayer(address, publicPlayer) {
+function showPlayer(address, publicPlayer, officialAgenda = false) {
   const frame = document.createElement('iframe');
   frame.title = 'Reproductor de ZicoTV';
   frame.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
   frame.allowFullscreen = true;
-  frame.referrerPolicy = 'origin';
+  if (!officialAgenda) frame.referrerPolicy = 'origin';
   if (publicPlayer) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
   frame.src = address;
   frame.addEventListener('load', () => frame.focus(), { once: true });
@@ -44,6 +44,8 @@ async function openPremium(channel, query) {
   }
 }
 
-if (!match) document.body.textContent = 'El enlace de este canal de ZicoTV no es válido.';
+const officialAgenda = officialAgendaTarget(location.href);
+if (officialAgenda) showPlayer(officialAgenda, false, true);
+else if (!match) document.body.textContent = 'El enlace de este canal de ZicoTV no es válido.';
 else if (match[1]) void openPremium(match[2], match[3]);
 else showPlayer(`${ZICO_EMBED_ORIGIN}/api/player/${match[2]}`, true);

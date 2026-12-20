@@ -308,6 +308,8 @@ public final class Catalog {
       List<String> sources = new ArrayList<>();
       if (target != null) sources.addAll(target.streams);
       for (String link : manualEventSources(event)) if (!sources.contains(link)) sources.add(link);
+      String agendaFrame = ProviderPlayers.agendaFrame(event.optString("zicoIframe"));
+      if (agendaFrame != null && !sources.contains(agendaFrame)) sources.add(agendaFrame);
       if (isZicoAgendaEvent(event) && sources.isEmpty()) continue;
       if (target == null && sources.isEmpty() && !event.optBoolean("imported")) continue;
       try {

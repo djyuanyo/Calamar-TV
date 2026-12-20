@@ -44,6 +44,7 @@ final class AppSources {
   /** A link of ZicoTV (zicotv.cc or any of its subdomains). */
   static boolean zico(String address) {
     if (address == null) return false;
+    if (ProviderPlayers.isAgendaFrame(address)) return true;
     try {
       String host = URI.create(address).getHost();
       host = host == null ? "" : host.toLowerCase(Locale.ROOT);

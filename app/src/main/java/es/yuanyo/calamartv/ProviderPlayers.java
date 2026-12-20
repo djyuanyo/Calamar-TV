@@ -58,12 +58,32 @@ final class ProviderPlayers {
   }
 
   static final String ZICO_EMBED_HOST = "zicotv.gcorecdn.com";
+  private static final String AGENDA_FRAME_PAGE = SportsCatalog.WEB + "zico-player.html#official/";
+  private static final Pattern AGENDA_PLAYER = Pattern.compile("/api/player/([1-9][0-9]{0,15})");
+
+  /** Same strict published-iframe rule as web/zico-channel.js, without a relay or token. */
+  static String agendaFrame(String address) {
+    if (address == null || !address.matches("https://(?:bp\\.zicotv\\.cc|zicotv\\.cc|zicotv\\.gcorecdn\\.com)/api/player/[1-9][0-9]{0,15}")) return null;
+    URI uri = https(address);
+    if (uri == null) return null;
+    String host = uri.getHost();
+    String origin = host.equals("bp.zicotv.cc") ? "bp" :
+        host.equals("zicotv.cc") ? "main" : host.equals(ZICO_EMBED_HOST) ? "cdn" : null;
+    Matcher id = AGENDA_PLAYER.matcher(uri.getRawPath());
+    return origin != null && id.matches() ? AGENDA_FRAME_PAGE + origin + "/" + id.group(1) : null;
+  }
+
+  static boolean isAgendaFrame(String address) {
+    return address != null && address.startsWith(AGENDA_FRAME_PAGE)
+        && address.substring(AGENDA_FRAME_PAGE.length()).matches("(?:bp|main|cdn)/[1-9][0-9]{0,15}");
+  }
   private static final Pattern ZICO_CHANNEL = Pattern.compile("/(?:api/player|channels)/([1-9][0-9]{0,15})/?");
 
   /** Load the official iframe from Calamar TV’s authorised web origin. */
   static String zicoFramePage(String address) { return zicoFramePage(address, null); }
 
   static String zicoFramePage(String address, String event) {
+    if (isAgendaFrame(address)) return address;
     URI uri = https(address);
     if (uri == null) return null;
     Matcher channel = ZICO_CHANNEL.matcher(uri.getRawPath());

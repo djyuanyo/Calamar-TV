@@ -1,6 +1,6 @@
 import { webPlayback, streamExpiry } from './catalog.js';
 import { webIptvLink } from './iptv-vps.js';
-import { zicoPlayerIframe, zicoPublicIframe } from './zico-channel.js';
+import { zicoPlayerIframe, zicoPublicIframe, officialAgendaTarget } from './zico-channel.js';
 
 /** Keep catalog numbering, including unavailable alternatives, so a source never silently vanishes. */
 export function sourceOptions(streams, now = Date.now()) {
@@ -14,7 +14,7 @@ export function sourceOptions(streams, now = Date.now()) {
     return {
       url, index, how, expiry,
       available: how.ok && !expired,
-      label: zico ? 'ZicoTV' : publicZico ? 'ZicoTV · público' : `Opción ${index + 1}`,
+      label: officialAgendaTarget(url) ? 'ZicoTV · iframe oficial' : zico ? 'ZicoTV' : publicZico ? 'ZicoTV · público' : `Opción ${index + 1}`,
       reason: expired ? 'Caducada' : how.ok ? '' : how.reason,
     };
   });

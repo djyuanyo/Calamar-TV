@@ -2,6 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { zicoEventApi, eventPlayerSources, expandEventSources } from '../web/event-sources.js';
 import { events, liveEvents, webPlayback } from '../web/catalog.js';
+import { officialAgendaFrame, officialAgendaTarget } from '../web/zico-channel.js';
+import { sourceOptions } from '../web/player-sources.js';
 import { validateCatalog } from '../web/shared-catalog.js';
 import { applyZicoAgenda, fetchZicoAgenda, editedZicoEventStreams, selectEventChannel } from '../web/zico-agenda.js';
 const page = 'https://bp.zicotv.cc/events/98019';
@@ -106,7 +108,8 @@ test('imports events with or without provider sources, and removes old automatic
   ]}), row(2)));
   assert.equal(result.count,2);
   assert.deepEqual(result.data.events.map(e => e.streams), [[], []]);
-  assert.deepEqual(events([], result.data, now), []);
+  assert.deepEqual(result.data.events.map(e => e.zicoIframe), [agendaPlayer, undefined]);
+  assert.deepEqual(events([], result.data, now).map(e => e.streams), [[officialAgendaFrame(agendaPlayer)]]);
   validateCatalog(result.data);
 });
 
@@ -182,8 +185,11 @@ test('legacy agenda lookup-only events stay out of public lists until a source e
   const data = {...catalog, events:[item]};
   assert.deepEqual(events([], data, now, {allWeeks:true, finished:true}), []);
   const updated = applyZicoAgenda(data, payload(row(2, {sources:[ownSource]}))).data;
-  assert.deepEqual(events([], updated, now), []);
-  assert.deepEqual(applyZicoAgenda(updated, payload(row(2))).data.events[0].streams, []);
+  assert.deepEqual(events([], updated, now).map(e => e.streams), [[officialAgendaFrame(agendaPlayer)]]);
+  const removed = applyZicoAgenda(updated, payload(row(2))).data;
+  assert.deepEqual(removed.events[0].streams, []);
+  assert.equal(removed.events[0].zicoIframe, undefined);
+  assert.deepEqual(events([], removed, now), []);
 });
 
 test('reuses an existing league and links the matching ESPN fixture, preserving its manual signal', () => {
@@ -205,10 +211,12 @@ test('reuses an existing league and links the matching ESPN fixture, preserving 
   assert.equal(result.data.events[0].leagueId, espnLeague.id);
   assert.deepEqual(result.data.leagues, [espnLeague]);
   assert.deepEqual(result.data.fixtures[0], {...fixture, streams:[manual],
-    sport:'Soccer',zicoEventId:'7',zicoStreams:[]});
+    sport:'Soccer',zicoEventId:'7',zicoStreams:[],zicoIframe:agendaPlayer});
   validateCatalog(result.data);
   assert.deepEqual(applyZicoAgenda(result.data, feed).data, result.data);
-  assert.deepEqual(applyZicoAgenda(result.data, payload({...match,sources:[]})).data.fixtures, result.data.fixtures);
+  const refreshed = applyZicoAgenda(result.data, payload({...match,sources:[]})).data.fixtures[0];
+  assert.equal(refreshed.zicoIframe, undefined);
+  assert.deepEqual(refreshed.streams, [manual]);
 });
 
 test('leaves a manually created event intact and does not attach a signal from another competition', () => {
@@ -220,7 +228,7 @@ test('leaves a manually created event intact and does not attach a signal from a
   const result = applyZicoAgenda(data,payload(match));
   assert.equal(result.linked, 1);
   assert.deepEqual(result.data.events[0], {...original, sport:'Soccer', zicoEventId:'9', zicoStreams:[],
-    streams:original.streams});
+    streams:original.streams,zicoIframe:agendaPlayer});
   const other = applyZicoAgenda(data,payload({...match,league:'UEFA Europa League'}));
   assert.equal(other.linked, 0);
   assert.deepEqual(other.data.events[0], original);
@@ -358,7 +366,7 @@ test('agenda refresh removes unused generated entities before the catalog exceed
   assert.deepEqual(applyZicoAgenda(refreshed, feed).data, refreshed);
 });
 
-test('the live page hides automatic links immediately and keeps the assigned channel after an import', () => {
+test('the live page ignores obsolete automatic links and adds the official iframe after import', () => {
   const old = {id:'zico-event-52076', name:'Rayo Vallecano vs Valencia', startAt:kickoff, imported:true,
     channelId:'my-channel', cover:'', streams:['https://bp.zicotv.cc/channels/4'], zicoStreams:['https://bp.zicotv.cc/channels/4']};
   const embed = 'https://zicotv.gcorecdn.com/api/player/4';
@@ -371,6 +379,8 @@ test('the live page hides automatic links immediately and keeps the assigned cha
   assert.deepEqual(updated.events[0].streams, []);
   assert.equal(updated.events[0].channelId, channel.id);
   assert.deepEqual(liveEvents(events([channel], updated, now), now).map(event => event.id), [old.id]);
+  assert.deepEqual(events([channel], updated, now)[0].streams, [direct, officialAgendaFrame(embed)]);
+  assert.deepEqual(events([], updated, now)[0].streams, [officialAgendaFrame(embed)]);
   assert.deepEqual(applyZicoAgenda(updated, feed).data, updated);
   assert.equal(webPlayback(embed, {pages:true}).kind, 'frame');
   assert.equal(webPlayback(direct, {pages:true}).kind, 'hls');
@@ -472,4 +482,62 @@ test('a saved futsal team keeps its logo and main league and the edited event ke
   const refreshed = applyZicoAgenda(initial, feed).data;
   assert.equal(refreshed.events[0].leagueId, prime.id);
   assert.deepEqual(refreshed.teams.find(team => team.id === jimbee.id), jimbee);
+});
+
+test('published iframe follows manual and assigned channel signals without acquiring media or tokens', () => {
+  const local = {id:'local',name:'Mi canal',streams:[direct],playable:true};
+  const old = {id:'zico-event-1',name:'Partido',imported:true,cover:'',channelId:local.id,streams:[]};
+  const feed = payload(row(1,{sources:[ownSource]}));
+  const result = applyZicoAgenda({...catalog,channels:[local],events:[old]},feed).data;
+  assert.equal(result.events[0].channelId, local.id);
+  const links = events([local],result,now)[0].streams;
+  assert.deepEqual(links,[direct,officialAgendaFrame(agendaPlayer)]);
+  const options = sourceOptions(links, now);
+  assert.equal(options[0].how.kind,'hls');
+  assert.equal(options[1].label,'ZicoTV · iframe oficial');
+  assert.deepEqual(options[1].how,{ok:true,kind:'frame',page:true,address:agendaPlayer,officialAgenda:true});
+  assert.equal(officialAgendaTarget(links[1]), agendaPlayer);
+  const cleared = {...result,events:[selectEventChannel(result.events[0],'')]};
+  const refreshed = applyZicoAgenda(cleared,feed).data;
+  assert.equal(refreshed.events[0].channelId,'');
+  assert.deepEqual(events([local],refreshed,now)[0].streams,[links[1]]);
+});
+
+test('agenda only accepts explicit non-premium provider iframe links with no token', () => {
+  for (const source of [
+    {...ownSource,is_premium:true},
+    {...ownSource,source:'external'},
+    {...ownSource,type:'hls'},
+    {...ownSource,url:agendaPlayer+'?token=private'},
+    {...ownSource,url:'https://bp.zicotv.cc.evil.example/api/player/8'},
+    {...ownSource,url:'https://bp.zicotv.cc:443/api/player/8'},
+    {...ownSource,url:'https://user@bp.zicotv.cc/api/player/8'},
+    {...ownSource,url:'https://bp.zicotv.cc/events/8'},
+    {source:'own',type:'iframe',channel_id:8}
+  ]) {
+    const data = applyZicoAgenda(catalog,payload(row(1,{sources:[source]}))).data;
+    assert.equal(data.events[0].zicoIframe,undefined);
+    assert.deepEqual(events([],data,now),[]);
+  }
+  assert.equal(officialAgendaTarget(officialAgendaFrame(agendaChannel)),agendaChannel);
+  assert.equal(officialAgendaTarget(officialAgendaFrame(agendaPlayer)+'?token=private'),null);
+});
+
+test('Android iframe wrapper loads the exact published iframe without a hosting request', async () => {
+  const prior = {location:globalThis.location,document:globalThis.document,fetch:globalThis.fetch};
+  const frame = {addEventListener() {}};
+  let rendered;
+  const href = officialAgendaFrame(agendaPlayer);
+  globalThis.location = {hash:new URL(href).hash,href};
+  globalThis.document = {
+    createElement(tag) { assert.equal(tag,'iframe'); return frame; },
+    body:{replaceChildren(value) { rendered=value; }},
+  };
+  globalThis.fetch = () => { throw Error('Official iframe must never request a hosting signature'); };
+  try {
+    await import('../web/zico-player.js?unit=official');
+    assert.equal(rendered,frame);
+    assert.equal(frame.src,agendaPlayer);
+    assert.equal(frame.allowFullscreen,true);
+  } finally { Object.assign(globalThis,prior); }
 });
