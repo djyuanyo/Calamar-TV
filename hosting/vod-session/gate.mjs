@@ -16,7 +16,7 @@ function json(res, status, error) {
   return res.end(JSON.stringify({ error }));
 }
 
-export function createVodGate({ authorize, serve }) {
+export function createVodGate({ authorize, serve, canaryOrigin, adminOnly = false }) {
   if (typeof authorize !== 'function' || typeof serve !== 'function') throw new TypeError('Missing VOD dependencies');
   return async function vodGate(req, res) {
     res.setHeader('Cache-Control', 'private, no-store');
@@ -24,7 +24,7 @@ export function createVodGate({ authorize, serve }) {
     res.setHeader('X-Content-Type-Options', 'nosniff');
     res.setHeader('Vary', 'Origin, Authorization');
     const origin = req.headers.origin;
-    if (origin && !ORIGINS.has(origin)) return json(res, 403, 'Origen no permitido.');
+    if (origin && !ORIGINS.has(origin) && !(adminOnly && origin === canaryOrigin)) return json(res, 403, 'Origen no permitido.');
     if (origin) {
       res.setHeader('Access-Control-Allow-Origin', origin);
       res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, OPTIONS');
@@ -45,7 +45,7 @@ export function createVodGate({ authorize, serve }) {
     catch { return json(res, 503, 'No se pudo comprobar la sesión.'); }
     if (!member) return json(res, 401, 'La sesión ya no es válida.');
     if (typeof member.uid !== 'string' || !member.uid || member.verified !== true
-        || member.anonymous !== false || member.blocked !== false || member.deleted !== false)
+        || member.anonymous !== false || member.blocked !== false || member.deleted !== false || (adminOnly && member.administrator !== true))
       return json(res, 403, 'Tu cuenta no tiene acceso a este vídeo.');
     const range = req.headers.range;
     if (range != null && (typeof range !== 'string' || !BYTE_RANGE.test(range)))

@@ -25,7 +25,7 @@ async function googleJson(response) {
     return JSON.parse(Buffer.concat(chunks).toString('utf8'));
   } finally { reader.releaseLock(); }
 }
-export function vodFirebaseMemberRest({ projectId, apiKey, request = globalThis.fetch, seconds = () => Math.floor(Date.now()/1000) }) {
+export function vodFirebaseMemberRest({ projectId, apiKey, canaryAdminEmail, request = globalThis.fetch, seconds = () => Math.floor(Date.now()/1000) }) {
   if (!/^[a-z][a-z0-9-]{4,29}$/.test(projectId || '') || !/^AIza[A-Za-z0-9_-]{35}$/.test(apiKey || ''))
     throw Error('Invalid Firebase web configuration');
   const identity = 'https://identitytoolkit.googleapis.com/v1/accounts:lookup?key='+apiKey;
@@ -54,6 +54,9 @@ export function vodFirebaseMemberRest({ projectId, apiKey, request = globalThis.
     // validSince is Firebase's revocation boundary. Unexpected responses fail closed.
     if (!/^\d{1,12}$/.test(String(acct.validSince ?? ''))) throw Error('Missing Firebase revocation boundary');
     if (claim.auth_time < Number(acct.validSince)) return null;
+    const administrator = typeof canaryAdminEmail === 'string' && canaryAdminEmail.length > 3
+      && acct.email === canaryAdminEmail && claim.email === canaryAdminEmail
+      && claim.firebase.sign_in_provider === 'google.com';
     const read = await request(members+encodeURIComponent(uid)+'?mask.fieldPaths=blocked&mask.fieldPaths=deleted', {
       headers:{ Authorization:'Bearer '+token }, redirect:'error', credentials:'omit', cache:'no-store',
       signal:AbortSignal.timeout(6000),
@@ -61,7 +64,7 @@ export function vodFirebaseMemberRest({ projectId, apiKey, request = globalThis.
     if (read.status === 404) {
       const missing = await googleJson(read);
       if (missing?.error?.status !== 'NOT_FOUND') throw Error('Unexpected missing membership response');
-      return {uid, verified:true, anonymous:false, blocked:false, deleted:false};
+      return {uid, verified:true, anonymous:false, blocked:false, deleted:false, administrator};
     }
     if (!read.ok) { await read.body?.cancel(); throw Error('Calamar TV membership lookup unavailable'); }
     const fields = (await googleJson(read))?.fields || {};
@@ -70,6 +73,6 @@ export function vodFirebaseMemberRest({ projectId, apiKey, request = globalThis.
       if (typeof fields[name]?.booleanValue !== 'boolean') throw Error('Invalid membership status');
       return fields[name].booleanValue;
     };
-    return {uid, verified:true, anonymous:false, blocked:flag('blocked'), deleted:flag('deleted')};
+    return {uid, verified:true, anonymous:false, blocked:flag('blocked'), deleted:flag('deleted'), administrator};
   };
 }

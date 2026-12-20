@@ -8,6 +8,7 @@ import { vodFirebaseMember } from './firebase-member.mjs';
 import { vodFirebaseMemberRest } from './firebase-member-rest.mjs';
 import { privateRegistry } from './registry.mjs';
 import { driveFixture } from './drive-fixture.mjs';
+import { driveCanaryUi } from './drive-canary-ui.mjs';
 
 if (process.env.FIREBASE_AUTH_EMULATOR_HOST || process.env.FIRESTORE_EMULATOR_HOST)
   throw Error('A deployed VOD service must not use Firebase emulators.');
@@ -16,9 +17,14 @@ const port = Number(process.env.CALAMAR_VOD_PORT ?? '9108');
 if (!projectId || !/^[a-z][a-z0-9-]{4,29}$/.test(projectId)
   || !Number.isInteger(port) || port < 1024 || port > 65535)
   throw Error('Invalid Calamar private VOD configuration');
+const apiKey = process.env.CALAMAR_FIREBASE_WEB_API_KEY;
+const adminOnly = Boolean(process.env.CALAMAR_DRIVE_FIXTURE_FILE || process.env.CALAMAR_DRIVE_FIXTURE_FOLDER || process.env.CALAMAR_DRIVE_FIXTURE_MEDIA_ID);
+const canaryAdminEmail = adminOnly ? process.env.CALAMAR_DRIVE_FIXTURE_ADMIN : undefined;
+const canaryOrigin = adminOnly ? 'http://localhost:19108' : undefined;
+if (adminOnly && (!apiKey || !/^[^\s@]+@[^\s@]+$/.test(canaryAdminEmail || '')))
+  throw Error('A Drive canary requires the Firebase Web key and an explicit Google administrator.');
 function authorizer() {
-  const apiKey = process.env.CALAMAR_FIREBASE_WEB_API_KEY;
-  if (apiKey) return vodFirebaseMemberRest({ projectId, apiKey });
+  if (apiKey) return vodFirebaseMemberRest({ projectId, apiKey, canaryAdminEmail });
   const app = initializeApp({ projectId, credential: applicationDefault() });
   return vodFirebaseMember({ auth: getAuth(app), db: getFirestore(app), projectId });
 }
@@ -36,7 +42,10 @@ function mediaProvider() {
   return privateDriveRelay({ socketPath: process.env.CALAMAR_INTERNAL_DRIVE_SOCKET, lookup });
 }
 const serve = mediaProvider();
-const server = createServer({ headersTimeout: 8000, requestTimeout: 10000, maxHeaderSize: 16384 }, createVodGate({ authorize, serve }));
+const gate = createVodGate({ authorize, serve, adminOnly, canaryOrigin });
+const app = adminOnly ? await driveCanaryUi({ projectId, apiKey, mediaId: process.env.CALAMAR_DRIVE_FIXTURE_MEDIA_ID,
+  browserOrigin: canaryOrigin, gate }) : gate;
+const server = createServer({ headersTimeout: 8000, requestTimeout: 10000, maxHeaderSize: 16384 }, app);
 // Direct access remains loopback-only; a separate Nginx route supplies TLS.
 server.listen(port, '127.0.0.1');
 for (const signal of ['SIGINT','SIGTERM']) process.on(signal, () => server.close());

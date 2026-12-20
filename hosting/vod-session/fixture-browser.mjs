@@ -1,0 +1,32 @@
+import { initializeApp } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-app.js';
+import { getAuth, setPersistence, inMemoryPersistence, GoogleAuthProvider, signInWithPopup, signOut } from 'https://www.gstatic.com/firebasejs/13.0.0/firebase-auth.js';
+const { projectId, apiKey, mediaId } = JSON.parse(document.getElementById('settings').textContent);
+const auth = getAuth(initializeApp({ projectId, apiKey, authDomain: projectId+'.firebaseapp.com' }));
+const ready = setPersistence(auth,inMemoryPersistence);
+const button = document.getElementById('test');
+const status = document.getElementById('result');
+const resource = '/vod-media/'+mediaId+'/media';
+button.addEventListener('click',async () => {
+  button.disabled = true;
+  status.textContent = 'Comprobando…';
+  let code = '';
+  try {
+    await ready;
+    const { user } = await signInWithPopup(auth, new GoogleAuthProvider());
+    const token = await user.getIdToken();
+    const response = await fetch(resource, {headers:{Authorization:'Bearer '+token, Range:'bytes=0-63'},
+      cache:'no-store', credentials:'omit', redirect:'error'});
+    code = response.status;
+    if (code !== 206) { await response.body?.cancel(); throw Error('no media'); }
+    const length = (await response.arrayBuffer()).byteLength;
+    await signOut(auth);
+    const anonymous = await fetch(resource,{headers:{Range:'bytes=0-63'},cache:'no-store',credentials:'omit'});
+    const denied = anonymous.status === 401;
+    await anonymous.body?.cancel();
+    status.textContent = denied && length === 64
+      ? 'OK: Drive entregó el inicio del vídeo con sesión y lo bloqueó sin sesión.'
+      : 'La comprobación no ha pasado.';
+  } catch {
+    status.textContent = code ? 'La comprobación del vídeo no ha pasado (HTTP '+code+').' : 'No se pudo completar el inicio de sesión de prueba.';
+  } finally { await signOut(auth).catch(()=>{}); button.disabled = false; }
+});

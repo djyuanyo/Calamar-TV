@@ -24,7 +24,7 @@ jobs:
       - name: Probar la reproducción privada de Drive
         run: |
           php -l hosting/vod-session/drive-fixture-token.php
-          node --test tools/vod_gate.test.mjs tools/vod_drive_direct.test.mjs tools/vod_firebase_rest.test.mjs tools/session_library.test.mjs tools/viewer_vod_library.test.mjs tools/private_library_publish.test.mjs
+          node --test tools/vod_gate.test.mjs tools/vod_drive_direct.test.mjs tools/vod_drive_canary.test.mjs tools/vod_firebase_rest.test.mjs tools/session_library.test.mjs tools/viewer_vod_library.test.mjs tools/private_library_publish.test.mjs
       - name: Probar eventos de las listas IPTV
         run: |
           php -l hosting/calamar-iptv.php

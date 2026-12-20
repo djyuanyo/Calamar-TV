@@ -18,8 +18,21 @@ try {
     if (!is_string($token) || $token === '') exit(4);
     $metadata = driveJson('files/' . $file, ['fields' => 'parents,mimeType,trashed,capabilities(canDownload)',
         'supportsAllDrives' => 'true'], '', $file, '', $token);
-    if (($metadata['parents'] ?? null) !== [$folder] || ($metadata['mimeType'] ?? '') !== 'video/mp4'
+    if (($metadata['mimeType'] ?? '') !== 'video/mp4'
         || !empty($metadata['trashed']) || ($metadata['capabilities']['canDownload'] ?? null) !== true) exit(5);
+    $seen = [$file => true];
+    $inside = false;
+    for ($depth = 0; $depth < 8; $depth++) {
+        $parents = $metadata['parents'] ?? null;
+        if (!is_array($parents) || count($parents) !== 1 || !driveId($parents[0]) || isset($seen[$parents[0]])) exit(5);
+        $parent = $parents[0];
+        if ($parent === $folder) { $inside = true; break; }
+        $seen[$parent] = true;
+        $metadata = driveJson('files/' . $parent, ['fields' => 'parents,mimeType,trashed',
+            'supportsAllDrives' => 'true'], '', $parent, '', $token);
+        if (($metadata['mimeType'] ?? '') !== 'application/vnd.google-apps.folder' || !empty($metadata['trashed'])) exit(5);
+    }
+    if (!$inside) exit(5);
     // STDOUT is captured by the Node parent only. Never invoke interactively.
     echo json_encode(['token' => $token], JSON_THROW_ON_ERROR);
 } catch (Throwable $e) { exit(6); }
