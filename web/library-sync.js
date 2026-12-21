@@ -1,5 +1,5 @@
 import { vidaraCode } from './provider-players.js';
-import { lulustreamEmbed, signedDriveLink } from './catalog.js';
+import { DRIVE_PLAYBACK_ENDPOINT, lulustreamEmbed, signedDriveLink } from './catalog.js';
 
 // Stable identities: Drive changes the encrypted playback token on every scan.
 export function videoKey(address) {
@@ -53,7 +53,12 @@ export function reconcileScan(sections, scan) {
       // An older catalog has only the section/site. New scans save the exact root folder per copy.
       const gone = !found && (previous.length ? !outside.length : managedByScan({ ...record, url: link }, section, scan));
       if (gone) continue;
-      alive.set(code, found?.link || link);
+      // A folder listing can come from a different signer than the playback VPS.
+      // Keep an existing VPS link for the same file. Only explicit renewal should
+      // replace it. A newly found mirror must not overwrite an earlier copy.
+      const published = code.startsWith('drive_') && link.startsWith(DRIVE_PLAYBACK_ENDPOINT + '?')
+        && signedDriveLink(new URL(link));
+      if (!alive.has(code) || !code.startsWith('drive_')) alive.set(code, published ? link : found?.link || link);
       const origins = [...new Set([...outside, ...(found?.scopes || [])])];
       if (origins.length) nextSources[code] = origins;
     }
