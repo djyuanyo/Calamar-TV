@@ -1,3 +1,4 @@
+import { folderLosses, privateImportState } from './library-health.js';
 import { foldSearchText } from './search-text.js';
 import { uiIcon } from './ui-icons.js';
 import { libraryItemHref, libraryShareUrl } from './library-links.js';
@@ -1084,7 +1085,8 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
     catch (error) { toggle.checked = !toggle.checked; say(error.message, true); }
     finally { toggle.disabled = false; }
   });
-  let settings = {}, current = { sections: {} }, remembered = {};
+  let settings = {}, current = { sections: {} }, remembered = {}, losses = [], lossesTruncated = false;
+  const repair = location.hash.match(/^#\/admin\/biblioteca\/reparar\/([^/]+)(?:\/(\d+))?$/);
   let libraryReady = false;
   const requireLibraryReady = () => { if (!libraryReady) throw new Error('No se ha cargado la biblioteca y su configuración. Recarga la página antes de actualizar los vídeos.'); };
   const reloadSettings = async () => {
@@ -1098,7 +1100,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
   const tmdbKey = () => { if (!settings.tmdb) throw new Error('Primero añade la clave de TMDB en «Configuración».'); return settings.tmdb; };
   const luluKey = el('input', { type: 'password', autocomplete: 'off', placeholder: 'Clave de la API de LuluStream' });
   const saveLulu = el('button', { class: 'btn secondary', type: 'button' }, 'Guardar clave de LuluStream');
-  const store = async (sections) => {
+  const store = async (sections, fromScan = false) => {
     // Each title keeps the day it arrived: new ones are «Recién llegada» for a month if they are from this year.
     const prepared = Object.fromEntries(LIBRARY_SECTIONS.map((s) => [s.key, (sections[s.key] || []).map(item =>
       applyEpisodeTitles(keepArtwork(Object.values(current.sections).flat().find(old => old.id === item.id), item)))]));
@@ -1109,10 +1111,16 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       pending[section] = items.filter(item => item.pendingIdentification);
     }
     const matches = rememberFolderMatches(remembered, current.sections, next);
-    const importState = JSON.stringify({ matches, pending });
+    const alerts = folderLosses(fromScan ? current.sections : {}, publicSections, losses);
+    const importState = privateImportState(matches, pending, alerts, lossesTruncated);
     const publication = libraryParts(luluStorageLinks(publicSections));
     await publish({ ...publication, importState, beforeUpdatedAt: current.updatedAt || '' });
     remembered = matches;
+    losses = alerts;
+    if (fromScan) {
+      const badge = document.querySelector('[data-library-losses]');
+      if (badge) badge.textContent = alerts.length ? ' · ' + alerts.length + ' retiradas' : '';
+    }
     cached = { sections: publicSections, attribution: publication.index.attribution, updatedAt: publication.index.updatedAt };
     cachedAt = Date.now();
     current = { ...cached, sections: next };
@@ -1174,7 +1182,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
   } }, el('div', { class: 'library-search-row' }, sectionPick, query, searchButton));
 
   // ---- Editor: a film's link, or a series' episode links season by season ----
-  async function openEditor(section, tmdbId, kind, savedItem) {
+  async function openEditor(section, tmdbId, kind, savedItem, requestedSeason) {
     editor.hidden = false;
     editor.replaceChildren(el('p', { class: 'note' }, 'Cargando la ficha…'));
     editor.scrollIntoView({ block: 'start', behavior: 'smooth' });
@@ -1223,7 +1231,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       const seasonPick = el('select', { 'aria-label': 'Temporada' }, editableSeasons.map((s) => el('option', { value: s.season },
         `${s.name}${s.episodes ? ` · ${s.episodes} capítulos` : ''}${(existing?.episodes || []).some((e) => e.season === s.season) ? ' ✓' : ''}`)));
       const firstWithLinks = editableSeasons.find((s) => (existing?.episodes || []).some((e) => e.season === s.season));
-      seasonPick.value = String((firstWithLinks || editableSeasons.find((s) => s.season > 0) || editableSeasons[0])?.season ?? 1);
+      seasonPick.value = String((editableSeasons.find(s => s.season === requestedSeason) || firstWithLinks || editableSeasons.find((s) => s.season > 0) || editableSeasons[0])?.season ?? 1);
       const rows = el('div', { class: 'library-episodes' });
       const readSaved = () => Object.values(current.sections).flat().find(item => item.id === id);
       let draft, request = 0;
@@ -1441,7 +1449,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       const result = await libraryFromScan(scan, current.sections, tmdb, {skipDuplicates:true, remembered,
         onProgress:(n,total,title)=>{folderNote.textContent=`Buscando ${n} de ${total}: ${title}…`;}});
       stage = 'publicar los cambios del catálogo';
-      if (result.changed) await store(result.sections);
+      if (result.changed) await store(result.sections, true);
       const pending = result.added.pending ? ' Elige su ficha en «No identificadas» para publicarlos.' : '';
       folderNote.textContent=`Hecho: ${result.added.films} películas o documentales, ${result.added.episodes} capítulos nuevos y ${result.added.pending} títulos sin ficha. Retirados: ${result.removed.films} películas o documentales, ${result.removed.shows} series y ${result.removed.episodes} capítulos. Omitidos: ${result.skipped.films} títulos y ${result.skipped.episodes} capítulos duplicados.${pending}`;
       if (scan.partialVidara) folderNote.append(' Se conservaron los enlaces de Vidara que el escaneo no pudo verificar.');
@@ -1471,7 +1479,7 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       const scan = await scanLulu(settings.lulu, { onFolder: (name) => { scanNote.textContent = `Leyendo «${name}» en LuluStream…`; } });
       const result = await libraryFromScan(scan, current.sections, key, { skipDuplicates:true, remembered, onProgress: (n, total, title) => { scanNote.textContent = `Revisando ${n} de ${total}: ${title}…`; } });
       scanNote.textContent = 'Publicando…';
-      if (result.changed) await store(result.sections);
+      if (result.changed) await store(result.sections, true);
       const { films, shows, episodes, pending } = result.added;
       scanNote.textContent = `Hecho: ${films} ${films === 1 ? 'película o documental' : 'películas y documentales'} y ${shows} ${shows === 1 ? 'serie' : 'series'} (${episodes} capítulos) publicados${pending ? `, y ${pending} sin ficha de TMDB` : ''}. Retirados: ${result.removed.films} películas o documentales, ${result.removed.shows} series y ${result.removed.episodes} capítulos.`;
       if (result.unknown.length) scanReport.replaceChildren(el('p', { class: 'note' }, `Para revisar (${result.unknown.length}). En «No identificadas», pulsa «Buscar en TMDB» y elige la ficha de cada título pendiente para publicarlo.`),
@@ -1750,6 +1758,8 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
         cachedAt = Date.now();
       }
       remembered = matches;
+      losses = imported.losses || [];
+      lossesTruncated = !!imported.lossesTruncated;
       if (settings.tmdb) key.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       if (settings.vidara) vidaraKey.placeholder = 'Clave guardada (escribe otra para cambiarla)';
       const savedVidara = (settings.sourceFolders || []).filter(source => source.provider === 'vidara');
@@ -1767,7 +1777,14 @@ export function libraryAdmin(el, { visible, setVisible, field, readSettings, sav
       // The top follows TMDB by itself: once a day, when the administrator opens this page.
       let last = '';
       try { last = localStorage.getItem(TOP_REFRESHED) || ''; } catch {}
-      if (!unidentified && settings.tmdb && last !== new Date().toISOString().slice(0, 10)) refreshTop(true).catch(() => {});
+      if (repair && location.hash === repair[0]) {
+        const id = decodeURIComponent(repair[1]);
+        const section = sectionOf(id);
+        const item = current.sections[section]?.find(entry => entry.id === id);
+        if (item) await openEditor(section, unidentifiedItem(item) ? null : item.tmdb.id, item.kind, item, repair[2] ? Number(repair[2]) : undefined);
+        else say('Este título ya no está en la biblioteca. Puedes volver a importarlo.', true);
+      }
+      if (!repair && !unidentified && settings.tmdb && last !== new Date().toISOString().slice(0, 10)) refreshTop(true).catch(() => {});
     } catch (error) { say(error.message, true); scanNote.textContent = 'No se pudo cargar la configuración o biblioteca: ' + error.message; list.replaceChildren(); }
     finally { initialControls.forEach(control => { control.disabled = false; }); }
   })();

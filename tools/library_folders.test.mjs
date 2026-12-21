@@ -291,3 +291,64 @@ test('Drive publication migrates signed film, episode and mirror URLs to .es wit
   assert.equal(sections.movies[0].url, old);
   assert.equal(DRIVE_ENDPOINT, 'https://calamarmenciano.es/calamar-drive.php');
 });
+
+import { catalogFindings, collectSchedule, episodeGaps, folderLosses, privateImportState, ranges, linkSignature } from '../web/library-health.js';
+
+const testDay = '2026-12-21';
+const show = {id:'s42',kind:'tv',tmdb:{id:42,title:'La serie'},episodes:[1,3].map(episode=>({season:1,episode,url:'https://example.com/'+episode}))};
+const aired = (season,episode,date=testDay)=>({season,episode,aired:date});
+
+test('missing episode numbers, entire seasons, Madrid premiere day and future dates',()=>{
+  const gap = episodeGaps(show,[aired(1,1),aired(1,2),aired(1,2),aired(1,3),aired(2,1),aired(2,2),aired(2,3,'2026-12-22'),
+    aired(0,1),aired(4,1,''),aired(5,1,'2026-02-31'),null],testDay);
+  assert.deepEqual(gap,[{season:1,numbers:[2],type:'episode'},{season:2,numbers:[1,2],type:'season'}]);
+  assert.equal(ranges([1,2,3,7,9,10]),'1–3, 7, 9–10');
+  assert.deepEqual(episodeGaps({...show,episodes:[...show.episodes,{season:1,episode:2,url:' ',mirrors:['copy']}]},[aired(1,2)],testDay),[]);
+});
+
+test('private losses survive later syncs, skip pending titles and clear after restoring copies',()=>{
+  const film={id:'m20',kind:'movie',title:'Film',tmdb:{id:20},url:'https://example.org/secret'};
+  const before = {movies:[film,{...film,id:'pending',pendingIdentification:true}],series:[show]};
+  const losses = folderLosses(before,{},[],testDay);
+  assert.equal(losses.length,2);
+  assert.equal(losses[0].removed,true);
+  assert.deepEqual(losses[1].numbers,[1,3]);
+  const privateData=privateImportState({}, {},losses);
+  assert.ok(!privateData.includes('secret'));
+  assert.deepEqual(folderLosses({}, {},JSON.parse(privateData).losses),losses);
+  assert.deepEqual(folderLosses(before,{movies:[{...film,url:'new'}],documentaries:[{...show,id:'newId'}]},losses),[]);
+  const partial={...show,episodes:show.episodes.slice(1)};
+  const rows=catalogFindings({series:[partial]},losses,new Map([[42,[aired(1,1),aired(1,2),aired(1,3)]]]),testDay);
+  assert.deepEqual(rows.map(row=>[row.type,row.numbers]),[['loss',undefined],['loss',[1]],['episode',[2]]]);
+  assert.equal(rows[1].removed,false);
+  assert.ok(JSON.parse(privateImportState({}, {},Array(1500).fill(losses[1]))).lossesTruncated);
+});
+
+test('TMDB scans incomplete seasons only and never guesses the date of an episode',async()=>{
+  const paths=[];
+  const request = async address=>{
+    const path=new URL(address).pathname;
+    paths.push(path);
+    if (path.endsWith('/42')) return json({seasons:[{season_number:0},{season_number:1,episode_count:3},{season_number:2,episode_count:1},
+      {season_number:3,air_date:'2027-01-01'}]});
+    return json({episodes:[{episode_number:1,air_date:'2026-12-10'},{episode_number:2,air_date:testDay},{episode_number:3}]});
+  };
+  const existing={...show,episodes:[...show.episodes,{season:2,episode:1,url:'copy'}]};
+  const calendar=await collectSchedule(42,'example',testDay,request,()=>true,existing);
+  assert.deepEqual(paths,['/3/tv/42','/3/tv/42/season/1']);
+  assert.deepEqual(episodeGaps(existing,calendar,testDay),[{season:1,numbers:[2],type:'episode'}]);
+  assert.notEqual(linkSignature(existing),linkSignature(show));
+  await assert.rejects(collectSchedule(42,'example',testDay,async()=>json({},404)));
+  await assert.rejects(collectSchedule(42,'example',testDay,request,()=>false));
+});
+
+test('folder inventory errors and surviving mirrors do not generate loss alerts',async()=>{
+  const film={id:'m',kind:'movie',title:'Film',fromFolder:true,url:'https://luplaylu.com/d/123456789abc',mirrors:['https://example.com/copy']};
+  const before={movies:[film]};
+  const scan={complete:true,inventory:[{provider:'lulu',section:'movies',id:'lulu:1',links:[]}]};
+  const {reconcileScan}=await import('../web/library-sync.js');
+  assert.deepEqual(folderLosses(before,reconcileScan(before,scan).sections),[]);
+  const last={movies:[{...film,mirrors:[]}]};
+  assert.deepEqual(folderLosses(last,reconcileScan(last,{...scan,complete:false}).sections),[]);
+  assert.equal(folderLosses(last,reconcileScan(last,scan).sections).length,1);
+});

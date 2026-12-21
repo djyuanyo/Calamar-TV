@@ -254,6 +254,13 @@ export function stampEpisodes(episodes, before, today) {
   });
 }
 
+export async function seriesSeasons(id, key, fetcher = globalThis.fetch) {
+  if (!Number.isSafeInteger(Number(id)) || Number(id) <= 0) throw Error('Serie sin identificar.');
+  const result = await tmdb('/tv/' + Number(id), {}, key, fetcher);
+  if (!Array.isArray(result.seasons)) throw Error('No se pudieron leer las temporadas.');
+  return result.seasons;
+}
+
 /** The episodes of one season: [{ episode, name, overview, still }]. */
 export async function seasonEpisodes(id, season, key, fetcher = globalThis.fetch) {
   const d = await tmdb(`/tv/${Number(id)}/season/${Number(season)}`, {}, key, fetcher);
