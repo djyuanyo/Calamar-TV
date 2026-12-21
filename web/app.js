@@ -1132,11 +1132,11 @@ async function playSource(c, index, resumeAt = 0, compatible = null, useIptvOrig
   const showFrame = (address = source.how.address || source.url, referrerPolicy = null) => {
     // The page's own player, straight from its servers: nothing passes through the hosting.
     // Keep the existing top-level navigation restrictions but allow player popups.
-    const limitedNavigation = !source.how.officialAgenda && (!!zicoPublicIframe(address) || zicoPlayerIframe(address)?.split('?')[0] === 'https://bp.zicotv.cc/api/player/4');
+    const limitedNavigation = !!zicoPublicIframe(address) || zicoPlayerIframe(address)?.split('?')[0] === 'https://bp.zicotv.cc/api/player/4';
     const sandbox = limitedNavigation ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups' : null;
     const frame = el('iframe', { id: 'player-frame', class: 'player-frame', src: address, title: c.name,
       allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowfullscreen: '',
-      referrerpolicy: source.how.officialAgenda ? 'origin' : referrerPolicy || (source.how.youtube ? 'strict-origin-when-cross-origin' : null), sandbox });
+      referrerpolicy: referrerPolicy || (source.how.youtube ? 'strict-origin-when-cross-origin' : null), sandbox });
     frame.addEventListener('load', () => {
       if (generation === playbackGeneration && current === c) watching?.privateViewing.watching(true);
     }, { once: true });

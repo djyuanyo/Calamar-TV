@@ -1,5 +1,5 @@
 import { zicoEventApi } from './event-sources.js';
-import { ZICO_EMBED_ORIGIN, officialAgendaFrame } from './zico-channel.js';
+import { ZICO_EMBED_ORIGIN } from './zico-channel.js';
 import { COMPETITIONS, fixtureEvent, MATCH_SPAN_MS } from './competitions.js';
 
 const ORIGIN = ZICO_EMBED_ORIGIN;
@@ -96,7 +96,7 @@ export function manualEventStreams(item) {
 /** The editor submits only explicitly entered URLs. An empty marker also supports older Android clients. */
 export function editedZicoEventStreams(item, streams) {
   if (!usesZicoAgenda(item)) return { ...item, streams };
-  const { zicoManualStreams, ...event } = item;
+  const { zicoManualStreams, zicoIframe, zicoGoIframe, ...event } = item;
   return { ...event, streams, zicoStreams: [] };
 }
 
@@ -151,29 +151,11 @@ function agendaChannel(row, channels) {
   return candidates.size === 1 ? candidates.values().next().value : '';
 }
 
-// Only use a provider-owned iframe explicitly present in the agenda, never direct
-// media, third-party iframe URLs, credentials, or premium source/signature requests.
-function agendaIframe(row) {
-  for (const source of Array.isArray(row.sources) ? row.sources : []) {
-    if (source?.source !== 'own' || source.type !== 'iframe' || source.is_premium) continue;
-    const address = source.player_url || source.url;
-    if (officialAgendaFrame(address)) return address;
-  }
-  return '';
-}
-
-function withAgendaIframe(item, iframe) {
-  // Older apps reject the entire catalog if zicoIframe has an unknown host.
-  const { zicoIframe, zicoGoIframe, ...rest } = item;
-  if (iframe.startsWith('https://zicotvgo.sbs/')) return { ...rest, zicoGoIframe: iframe };
-  return iframe ? { ...rest, zicoIframe: iframe } : rest;
-}
-
 const hasManualChannel = event => !!event?.channelId && event.channelId !== event.zicoChannelId;
 
 function assignAgendaChannel(item, channelId) {
   if (hasManualChannel(item)) return item;
-  const shouldAssign = channelId && !item.zicoChannelDisabled && !item.streams?.length;
+  const shouldAssign = channelId && !item.zicoChannelDisabled && (isZicoAgendaEvent(item) || !item.streams?.length);
   if (!shouldAssign && !item.zicoChannelId) return item;
   const { channelId: previousChannel, zicoChannelId, ...event } = item;
   return shouldAssign ? { ...event, channelId, zicoChannelId: channelId } : event;
@@ -303,7 +285,7 @@ export function applyZicoAgenda(catalog, payload, { maxBytes = Infinity, reserve
     seen.add(id);
 
     const zicoId = String(row.id);
-    const channelId = agendaChannel(row, broadcasters), iframe = agendaIframe(row);
+    const channelId = agendaChannel(row, broadcasters);
     const { league, region, formerAlias } = sourceLeague(row.league);
     const details = { start, league, region, name: key(name), home: teamKey(row.home_team, league), away: teamKey(row.away_team, league) };
     const explicit = manual.filter(candidate => candidate.manualEventIds.has(zicoId)
@@ -322,7 +304,7 @@ export function applyZicoAgenda(catalog, payload, { maxBytes = Infinity, reserve
           ? (target.manualEventIds.has(zicoId) ? 2 : target.league === league ? 1 : 0) : 0;
         if (!previousLink || priority > previousLink.priority
             || (priority === previousLink.priority && channelId && !previousLink.channelId)) {
-          assigned.set(target.id, { zicoEventId: zicoId, channelId, iframe, priority, sport: clean(row.sport_category).slice(0, 80) });
+          assigned.set(target.id, { zicoEventId: zicoId, channelId, priority, sport: clean(row.sport_category).slice(0, 80) });
           if (!previousLink) linked++;
         }
       }
@@ -342,19 +324,19 @@ export function applyZicoAgenda(catalog, payload, { maxBytes = Infinity, reserve
       || savedLeague?.id || addEntity(leagues, competition, null, 'zico-liga-', true);
     const homeTeamId = agendaTeam(teams, old?.homeTeamId, clean(row.home_team), httpsUrl(row.home_team_badge), leagueId);
     const awayTeamId = agendaTeam(teams, old?.awayTeamId, clean(row.away_team), httpsUrl(row.away_team_badge), leagueId);
-    events.push(assignAgendaChannel(withAgendaIframe(editedZicoEventStreams({
+    events.push(assignAgendaChannel(editedZicoEventStreams({
       ...old, id, name: old?.name || name, startAt, leagueId, homeTeamId, sport: clean(row.sport_category).slice(0, 80),
       awayTeamId: awayTeamId === homeTeamId ? '' : awayTeamId,
       venue: old?.venue || clean(row.venue), status: row.status, imported: true,
       cover: old?.cover || '',
-    }, streams), iframe), channelId));
+    }, streams), channelId));
   }
   const updateMatch = item => {
     const match = assigned.get(item.id);
     if (!usesZicoAgenda(item) && !match) return item;
     const streams = manualEventStreams(item);
     const { zicoEventId, zicoStreams, zicoManualStreams, zicoIframe, zicoGoIframe, ...base } = item;
-    if (match) return assignAgendaChannel(withAgendaIframe({ ...base, sport: base.sport || match.sport, streams, zicoEventId: match.zicoEventId, zicoStreams: [] }, match.iframe), match.channelId);
+    if (match) return assignAgendaChannel({ ...base, sport: base.sport || match.sport, streams, zicoEventId: match.zicoEventId, zicoStreams: [] }, match.channelId);
     // Keep previously linked custom events editable if their only source was an automatic link.
     if (zicoEventId && !hasManualChannel(item) && !streams.length && !fixtures.includes(item)) {
       return assignAgendaChannel({ ...base, streams, zicoEventId, zicoStreams: [] }, '');
@@ -383,19 +365,8 @@ export function applyZicoAgenda(catalog, payload, { maxBytes = Infinity, reserve
     if (Array.isArray(data.leagueOrder)) data.leagueOrder = data.leagueOrder.filter(id => !removedLeagues.has(id));
     return data;
   }
-  // Diagnostic counts only: do not expose raw provider URLs or change eligibility.
-  const activeRows = payload.data.filter(row => ['live', 'scheduled'].includes(row.status)
-    && clean(row.title) && Number.isFinite(Date.parse(row.start_time)));
-  const activeIds = new Set(activeRows.map(row => row.id));
-  const offeredIframeIds = new Set(activeRows.filter(row => agendaIframe(row)).map(row => row.id));
   const result = (data, count, omitted = 0) => ({
     data, count, linked, omitted,
-    iframeSummary: {
-      eligible: offeredIframeIds.size,
-      unavailable: activeIds.size - offeredIframeIds.size,
-      imported: [...data.events, ...(data.fixtures || [])].filter(event =>
-        usesZicoAgenda(event) && officialAgendaFrame(event.zicoGoIframe ?? event.zicoIframe)).length,
-    },
     assignedChannels: [...data.events, ...existingFixtures].filter(event =>
       event.zicoChannelId && event.channelId === event.zicoChannelId).length,
   });

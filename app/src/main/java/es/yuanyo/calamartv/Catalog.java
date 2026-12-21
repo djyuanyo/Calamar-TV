@@ -242,6 +242,18 @@ public final class Catalog {
     return event != null && (isZicoAgendaEvent(event) || !event.optString("zicoEventId").isEmpty());
   }
 
+  private static boolean isZicoPlayerLink(String link) {
+    try {
+      java.net.URI uri = java.net.URI.create(link);
+      String host = uri.getHost();
+      if (host == null || uri.getPath() == null) return false;
+      host = host.toLowerCase(Locale.ROOT);
+      return (host.equals("zicotv.cc") || host.endsWith(".zicotv.cc") || host.equals("zicotvgo.sbs")
+          || host.equals("zicotv.gcorecdn.com") || host.equals("zicotv24.cfd"))
+          && uri.getPath().matches("/(?:channels|api/player|(?:api/v1/)?events)/.*");
+    } catch (IllegalArgumentException invalid) { return false; }
+  }
+
   private static String agendaSourceKey(String link) {
     try {
       java.net.URI uri = java.net.URI.create(link);
@@ -307,9 +319,11 @@ public final class Catalog {
       for (Channel c : channels) if (c.id.equals(event.optString("channelId")) && c.playable()) { target = c; break; }
       List<String> sources = new ArrayList<>();
       if (target != null) sources.addAll(target.streams);
-      for (String link : manualEventSources(event)) if (!sources.contains(link)) sources.add(link);
-      String agendaFrame = ProviderPlayers.agendaFrame(event.optString("zicoGoIframe", event.optString("zicoIframe")));
-      if (agendaFrame != null && !sources.contains(agendaFrame)) sources.add(agendaFrame);
+      if (!isZicoAgendaEvent(event)) {
+        for (String link : manualEventSources(event)) if (!sources.contains(link)) sources.add(link);
+      }
+      boolean fromAgenda = usesZicoAgenda(event);
+      sources.removeIf(link -> ProviderPlayers.isAgendaFrame(link) || (fromAgenda && isZicoPlayerLink(link)));
       if (isZicoAgendaEvent(event) && sources.isEmpty()) continue;
       if (target == null && sources.isEmpty() && !event.optBoolean("imported")) continue;
       try {

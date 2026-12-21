@@ -2,9 +2,9 @@ import { epgSource, epgId } from './epg.js';
 import { madridDay } from './audience.js';
 import { dailymotionEmbed, vidaraPlayback } from './provider-players.js';
 import { zicoEventApi } from './event-sources.js';
-import { renewablePage, zicoChannelPlayer, zicoHost, zicoPublicIframe, officialAgendaFrame, officialAgendaTarget } from './zico-channel.js';
+import { renewablePage, zicoChannelPlayer, zicoHost, zicoPublicIframe, officialAgendaTarget } from './zico-channel.js';
 export { renewablePage } from './zico-channel.js';
-import { isZicoAgendaEvent, manualEventStreams } from './zico-agenda.js';
+import { isZicoAgendaEvent, usesZicoAgenda, manualEventStreams } from './zico-agenda.js';
 import { matchExpired } from './match-scores.js';
 import { eventOrder, eventMeta } from './sports.js';
 import { fixtureEvent, weekFixtures, madridWeek, MATCH_SPAN_MS } from './competitions.js';
@@ -311,8 +311,7 @@ export function webPlayback(url, { pages = false } = {}) {
     return { ok: false, reason: 'Enlace no válido' };
   }
   const path = u.pathname.toLowerCase();
-  const agendaFrame = pages && officialAgendaTarget(url);
-  if (agendaFrame) return { ok: true, kind: 'frame', page: true, address: agendaFrame, officialAgenda: true };
+  if (officialAgendaTarget(url)) return { ok: false, reason: 'Fuente de agenda retirada' };
   const youtube = youtubeVideo(url);
   if (youtube) return { ok: true, kind: 'frame', address: youtube.embed, youtube: youtube.watch };
   if (pages && playerEndpoint(url)
@@ -421,6 +420,14 @@ export function eventArt(event, custom) {
   return { background: image(league?.background), leagueLogo: logo(league?.logo), homeLogo: logo(find('teams', event.homeTeamId)?.logo), awayLogo: logo(find('teams', event.awayTeamId)?.logo) };
 }
 
+function isZicoPlayerLink(address) {
+  try {
+    const {hostname, pathname} = new URL(address);
+    return (zicoHost(hostname) || ['zicotvgo.sbs', 'zicotv.gcorecdn.com', 'zicotv24.cfd'].includes(hostname))
+      && /^\/(?:channels|api\/player|(?:api\/v1\/)?events)\//.test(pathname);
+  } catch { return false; }
+}
+
 /**
  * Each event has a stable identity and resolves the current channel sources. Imported matches show
  * only the week of their league's next match; until they have a channel they say «Canal por confirmar».
@@ -436,8 +443,10 @@ export function events(channels, custom, now = Date.now(), { allWeeks = false, f
   return all.filter((e) => !e.imported || allWeeks || imported.has(e)).sort(eventOrder).flatMap((event) => {
     const target = channels.find((c) => c.id === event.channelId && c.playable);
     const shared = { ...event, id: event.id, eventId: event.id, slug: slugs.get(event.id), event: true, ...eventArt(event, custom) };
-    const iframe = officialAgendaFrame(event.zicoGoIframe ?? event.zicoIframe);
-    const streams = [...new Set([...(target?.streams || []), ...manualEventStreams(event).map(webIptvLink), ...(iframe ? [iframe] : [])])];
+    // Imported listings use only the assigned channel, even with a pre-update catalog.
+    const extra = isZicoAgendaEvent(event) ? [] : manualEventStreams(event).map(webIptvLink);
+    const streams = [...new Set([...(target?.streams || []), ...extra])].filter(url =>
+      !officialAgendaTarget(url) && (!usesZicoAgenda(event) || !isZicoPlayerLink(url)));
     if (isZicoAgendaEvent(event) && !streams.length) return [];
     if (streams.length) return [{ logo: '', group: '', region: '', web: '', own: true, ...target, ...shared, channelId: target?.id || '', channelName: target?.name || 'Fuentes del evento', meta: eventMeta(event, custom),
       streams, playable: true }];
