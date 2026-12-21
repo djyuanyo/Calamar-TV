@@ -83,6 +83,9 @@ public class HostingPlaybackTest {
         scenario.onActivity(activity -> {
           try {
             if (browser.get(activity) == null) return;
+            android.webkit.WebView opener = (android.webkit.WebView) browser.get(activity);
+            assertTrue(opener.getSettings().supportMultipleWindows());
+            assertFalse(opener.getSettings().getJavaScriptCanOpenWindowsAutomatically());
             assertNull(player.get(activity));
             opened.set(((android.widget.Button) button.get(activity)).performClick());
           } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
@@ -117,6 +120,44 @@ public class HostingPlaybackTest {
           assertNotNull("The direct HLS source must use Media3", player.get(activity));
         } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
       });
+    }
+  }
+
+  @Test public void zicoWindowNeedsUserGestureAndClosesWithoutReplacingPlayer() throws Exception {
+    org.junit.Assume.assumeTrue(android.os.Build.VERSION.SDK_INT >= 26);
+    String embed = "https://zicotv.gcorecdn.com/api/player/4";
+    Intent intent = new Intent(ApplicationProvider.getApplicationContext(), NativePlayerActivity.class)
+        .putExtra("page_url", embed).putExtra("title", "Prueba de ventana");
+    Field browser = NativePlayerActivity.class.getDeclaredField("browser");
+    browser.setAccessible(true);
+    AtomicBoolean tested = new AtomicBoolean();
+    try (ActivityScenario<NativePlayerActivity> scenario = ActivityScenario.launch(intent)) {
+      long deadline = SystemClock.elapsedRealtime() + 10000;
+      while (!tested.get() && SystemClock.elapsedRealtime() < deadline) {
+        scenario.onActivity(activity -> {
+          try {
+            android.webkit.WebView opener = (android.webkit.WebView) browser.get(activity);
+            if (opener == null) return;
+            android.webkit.WebChromeClient client = opener.getWebChromeClient();
+            android.webkit.WebView.WebViewTransport transport = opener.new WebViewTransport();
+            android.os.Message message = android.os.Message.obtain(new android.os.Handler(android.os.Looper.getMainLooper()));
+            message.obj = transport;
+            assertFalse(client.onCreateWindow(opener, false, false, message));
+            assertNull(transport.getWebView());
+            assertTrue(client.onCreateWindow(opener, false, true, message));
+            android.webkit.WebView child = transport.getWebView();
+            assertNotNull(child);
+            assertNotSame(opener, child);
+            assertFalse(child.getSettings().getAllowFileAccess());
+            assertFalse(child.getSettings().getAllowContentAccess());
+            child.getWebChromeClient().onCloseWindow(child);
+            assertSame(opener, browser.get(activity));
+            tested.set(true);
+          } catch (IllegalAccessException failure) { throw new AssertionError(failure); }
+        });
+        if (!tested.get()) SystemClock.sleep(100);
+      }
+      assertTrue("Zico WebView should support user-initiated windows", tested.get());
     }
   }
 
