@@ -149,7 +149,9 @@ try {
   await page.locator('#player-close').click();
   rejectPremium = false;
   const start_time = await page.evaluate(() => new Date(Date.now()+3600000).toISOString());
-  await page.route('https://zicotv.gcorecdn.com/api/v1/events',route=>route.fulfill({headers:{'access-control-allow-origin':'*'},json:{total:3,data:[
+  let offlineAgenda = true;
+  await page.route('https://bp.zicotv.cc/api/v1/events', route=>route.abort());
+  await page.route('https://zicotvgo.sbs/api/v1/events',route=>offlineAgenda ? route.abort() : route.fulfill({headers:{'access-control-allow-origin':'*'},json:{total:3,data:[
     {id:700,title:'Partido con canal propio',status:'scheduled',sport_category:'Soccer',league:'Liga de prueba',start_time,sources:[
       {source:'own',name:'Prueba Zico',channel_id:1,url:'https://zicotv.gcorecdn.com/api/player/1'},
       {source:'manual',type:'iframe',url:'https://example.com/other-player'},
@@ -160,6 +162,22 @@ try {
     {id:702,title:'Partido sin fuentes',status:'scheduled',sport_category:'Soccer',league:'Liga de prueba',start_time,sources:[]},
   ]}}));
   await page.goto(base+'/#/admin/evento');
+  const beforeAgenda = await page.evaluate(()=>JSON.stringify(window.__published));
+  await page.getByRole('button',{name:'Importar / actualizar agenda de ZicoTV',exact:true}).click();
+  await page.getByText(/^No se pudo descargar la agenda de ZicoTV/).waitFor();
+  await page.getByLabel('Agenda JSON de ZicoTV',{exact:true}).fill(JSON.stringify({total:1,data:[
+    {id:703,title:'Ejemplo de agenda',status:'live',start_time,sources:[]}
+  ]}));
+  const dismissed = page.waitForEvent('dialog').then(async dialog => {
+    const message = dialog.message();
+    await dialog.dismiss();
+    assert.match(message,/Publicar la agenda/);
+  });
+  await page.getByRole('button',{name:'Revisar agenda JSON'}).click();
+  await dismissed;
+  await page.getByText(/^Importación cancelada/).waitFor();
+  assert.equal(await page.evaluate(()=>JSON.stringify(window.__published)),beforeAgenda);
+  offlineAgenda = false;
   await page.getByRole('button',{name:'Importar / actualizar agenda de ZicoTV',exact:true}).click();
   await page.waitForFunction(()=>window.__published?.events.some(e=>e.id==='zico-event-700'));
   assert.deepEqual(await page.evaluate(()=>window.__published.events.map(e=>[e.id,e.streams])),

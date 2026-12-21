@@ -19,7 +19,7 @@ import { auth, ready, administrator, watchAuth, logout, readCatalog, publishCata
 import { liveCounts, summarize, visitKey, madridDay } from './audience.js';
 import { libraryAdmin, fetchLibrary, itemTitle, LIBRARY_SECTIONS } from './library.js';
 import { zicoTokenStatus, saveZicoToken } from './zico-admin.js';
-import { applyZicoAgenda, fetchZicoAgenda, isZicoAgendaEvent, usesZicoAgenda, manualEventStreams, editedZicoEventStreams, selectEventChannel } from './zico-agenda.js';
+import { ZICO_AGENDA_URL, parseAgendaCopy, applyZicoAgenda, fetchZicoAgenda, isZicoAgendaEvent, usesZicoAgenda, manualEventStreams, editedZicoEventStreams, selectEventChannel } from './zico-agenda.js';
 import { COMPETITIONS, competitionFromLink, fetchSeason, applySeason, fixtureEvent } from './competitions.js';
 import { aceContentId, resolveAceStreams } from './acestream.js';
 import { vpsIptvSource } from './http-stream.js';
@@ -710,19 +710,37 @@ function findEvent(id) {
 
 function zicoAgendaPanel(rerender, state) {
   const status = el('p', { class: 'note', role: 'status' });
-  const button = el('button', { class: 'btn secondary', type: 'button', onclick: async () => {
+  const button = el('button', { class: 'btn secondary', type: 'button', onclick: () => run(false) },
+    'Importar / actualizar agenda de ZicoTV');
+  const copy = el('textarea', { rows: 4, autocomplete: 'off', spellcheck: 'false', placeholder: 'Pega la respuesta completa de la agenda' });
+  const review = el('button', { class: 'btn secondary', type: 'button', onclick: () => run(true) }, 'Revisar agenda JSON');
+  const manual = el('div', { hidden: true },
+    el('p', { class: 'note' }, 'Si la agenda abre en tu navegador, copia todo el texto y pégalo aquí. No incluyas tokens ni contraseñas.'),
+    el('a', { class: 'btn ghost', href: ZICO_AGENDA_URL, target: '_blank', rel: 'noopener', referrerpolicy: 'origin' }, 'Abrir agenda JSON'),
+    field('Agenda JSON de ZicoTV', copy), review);
+  async function run(fromCopy) {
     if (saving || button.disabled) return;
-    button.disabled = true;
-    status.textContent = 'Consultando la agenda de ZicoTV…';
+    button.disabled = review.disabled = true;
+    status.className = 'note';
+    status.textContent = fromCopy ? 'Revisando la agenda…' : 'Consultando la agenda de ZicoTV…';
+    let phase = fromCopy ? 'validate' : 'download';
     try {
-      const payload = await fetchZicoAgenda();
-      if (!button.isConnected || !file || saving) return;
+      const payload = fromCopy ? parseAgendaCopy(copy.value) : await fetchZicoAgenda();
+      if (!button.isConnected) return;
+      phase = 'validate';
+      if (!file || saving) throw Error('Vuelve a abrir Eventos cuando termine de cargar el catálogo.');
       // Leave room in Firestore to assign manual channels and links after importing.
       const { data, count, linked, omitted, assignedChannels, iframeSummary } = applyZicoAgenda(file.data, payload, {
         maxBytes: CATALOG_MAX_BYTES, reserveBytes: 16_000,
       });
       data.channels = syncTdtCopies(data, state.tdt);
       validateCatalog(data, { checkSize: false });
+      if (!count && !linked) throw Error('No hay eventos en directo o programados para guardar. Se conserva la agenda anterior.');
+      if (fromCopy && !confirm(`Se actualizarán ${count} eventos y ${linked} partidos con ${iframeSummary.imported} iframes oficiales. Los eventos importados que falten en esta lista se retirarán. ¿Publicar la agenda en la web y la app?`)) {
+        status.textContent = 'Importación cancelada. No se han guardado cambios.';
+        return;
+      }
+      phase = 'save';
       if (JSON.stringify(data) !== JSON.stringify(file.data)) {
         file.data = data;
         status.textContent = 'Publicando la agenda…';
@@ -732,14 +750,16 @@ function zicoAgendaPanel(rerender, state) {
       notice = `Guardado. Agenda de ZicoTV: ${count} eventos y ${linked} coincidencias con partidos existentes. Canales asignados: ${assignedChannels}. Iframes oficiales importados: ${iframeSummary.imported}. Eventos con iframe oficial compatible en la agenda: ${iframeSummary.eligible}; sin iframe compatible: ${iframeSummary.unavailable}.${omitted ? ` ${omitted} eventos quedaron fuera por el límite del catálogo.` : ''}`;
       rerender();
     } catch (error) {
-      status.textContent = explain(error);
+      if (phase === 'download') manual.hidden = false;
+      status.textContent = phase === 'save' ? 'No se pudo confirmar el guardado en Firebase. ' + explain(error)
+        : phase === 'download' ? error.message + ' No se ha modificado el catálogo.' : explain(error);
       status.className = 'error';
     } finally {
-      button.disabled = false;
+      button.disabled = review.disabled = false;
     }
-  } }, 'Importar / actualizar agenda de ZicoTV');
+  }
   return el('div', { class: 'form' }, el('h2', {}, 'Agenda de ZicoTV'),
-    el('p', { class: 'note' }, 'Busca los canales que ya tienes creados a partir de los nombres de la agenda de ZicoTV. Si la agenda publica un iframe oficial compatible, se añade como señal alternativa. Si un partido queda sin fuentes, puedes asignarle un canal desde Editar evento.'), button, status);
+    el('p', { class: 'note' }, 'Busca los canales que ya tienes creados a partir de los nombres de la agenda de ZicoTV. Si la agenda publica un iframe oficial compatible, se añade como señal alternativa. Si un partido queda sin fuentes, puedes asignarle un canal desde Editar evento.'), button, status, manual);
 }
 
 function zicoTokenPanel() {

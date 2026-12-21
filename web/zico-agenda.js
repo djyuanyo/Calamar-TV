@@ -3,22 +3,52 @@ import { ZICO_EMBED_ORIGIN, officialAgendaFrame } from './zico-channel.js';
 import { COMPETITIONS, fixtureEvent, MATCH_SPAN_MS } from './competitions.js';
 
 const ORIGIN = ZICO_EMBED_ORIGIN;
-const AGENDA = ORIGIN + '/api/v1/events';
+// The public event listing is separate from the legacy player CDN.
+export const ZICO_AGENDA_URL = 'https://zicotvgo.sbs/api/v1/events';
 const ownId = /^zico-event-\d+$/;
 export const isZicoAgendaEvent = event => ownId.test(event?.id || '');
 export const usesZicoAgenda = event => isZicoAgendaEvent(event) || !!event?.zicoEventId;
 
 export async function fetchZicoAgenda(fetcher = globalThis.fetch) {
-  const request = url => fetcher(url, {
-    credentials: 'omit', cache: 'no-store', signal: AbortSignal.timeout(12000),
-  });
-  let response;
-  try { response = await request(AGENDA); } catch { /* The other public agenda can still be available. */ }
-  if (!response || response.status >= 500 || response.status === 403) {
-    response = await request('https://bp.zicotv.cc/api/v1/events');
+  const endpoints = [ZICO_AGENDA_URL, 'https://bp.zicotv.cc/api/v1/events'];
+  const failures = [];
+  for (const url of endpoints) {
+    const host = new URL(url).hostname;
+    let response;
+    try {
+      response = await fetcher(url, {
+        credentials: 'omit', cache: 'no-store', referrerPolicy: 'origin', signal: AbortSignal.timeout(12000),
+      });
+    } catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      failures.push(host + (error?.name === 'TimeoutError' ? ' (tiempo agotado)' : ' (sin conexión desde la web)'));
+      continue;
+    }
+    if (!response.ok) {
+      failures.push(host + ' (HTTP ' + response.status + ')');
+      if (response.status < 500) break;
+      continue;
+    }
+    try { return await response.json(); }
+    catch (error) {
+      if (error?.name === 'AbortError') throw error;
+      throw new Error('No se pudo leer la agenda JSON de ' + host + '.');
+    }
   }
-  if (!response.ok) throw Error(`No se pudo consultar la agenda de ZicoTV (HTTP ${response.status}).`);
-  return response.json();
+  throw new Error('No se pudo descargar la agenda de ZicoTV. ' + failures.join(', ') + '.');
+}
+
+export function parseAgendaCopy(text) {
+  if (!text.trim() || text.length > 10_000_000) throw Error('Pega la agenda JSON completa, de hasta 10 millones de caracteres.');
+  let payload;
+  try { payload = JSON.parse(text.trim()); }
+  catch { throw Error('El JSON está incompleto o no es válido. Copia la respuesta completa de la agenda.'); }
+  if (!Array.isArray(payload?.data) || !payload.data.length || payload.total !== payload.data.length ||
+      payload.data.some(row => !row?.title || !Number.isFinite(Date.parse(row.start_time)) ||
+        !['live','scheduled','finished','cancelled'].includes(row.status))) {
+    throw Error('Se necesita la lista completa de eventos de ZicoTV con sus fechas y estados.');
+  }
+  return payload;
 }
 
 const clean = value => typeof value === 'string' ? value.trim().slice(0, 180) : '';
