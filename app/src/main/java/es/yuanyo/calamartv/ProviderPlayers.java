@@ -63,19 +63,20 @@ final class ProviderPlayers {
 
   /** Same strict published-iframe rule as web/zico-channel.js, without a relay or token. */
   static String agendaFrame(String address) {
-    if (address == null || !address.matches("https://(?:bp\\.zicotv\\.cc|zicotv\\.cc|zicotv\\.gcorecdn\\.com)/api/player/[1-9][0-9]{0,15}")) return null;
+    if (address == null || !address.matches("https://(?:bp\\.zicotv\\.cc|zicotv\\.cc|zicotv\\.gcorecdn\\.com|zicotvgo\\.sbs)/api/player/[1-9][0-9]{0,15}")) return null;
     URI uri = https(address);
     if (uri == null) return null;
     String host = uri.getHost();
     String origin = host.equals("bp.zicotv.cc") ? "bp" :
-        host.equals("zicotv.cc") ? "main" : host.equals(ZICO_EMBED_HOST) ? "cdn" : null;
+        host.equals("zicotv.cc") ? "main" : host.equals(ZICO_EMBED_HOST) ? "cdn" :
+        host.equals("zicotvgo.sbs") ? "go" : null;
     Matcher id = AGENDA_PLAYER.matcher(uri.getRawPath());
     return origin != null && id.matches() ? AGENDA_FRAME_PAGE + origin + "/" + id.group(1) : null;
   }
 
   static boolean isAgendaFrame(String address) {
     return address != null && address.startsWith(AGENDA_FRAME_PAGE)
-        && address.substring(AGENDA_FRAME_PAGE.length()).matches("(?:bp|main|cdn)/[1-9][0-9]{0,15}");
+        && address.substring(AGENDA_FRAME_PAGE.length()).matches("(?:bp|main|cdn|go)/[1-9][0-9]{0,15}");
   }
   private static final Pattern ZICO_CHANNEL = Pattern.compile("/(?:api/player|channels)/([1-9][0-9]{0,15})/?");
 
