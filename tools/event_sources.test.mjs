@@ -5,7 +5,7 @@ import { events, liveEvents, webPlayback } from '../web/catalog.js';
 import { officialAgendaFrame, officialAgendaTarget } from '../web/zico-channel.js';
 import { sourceOptions } from '../web/player-sources.js';
 import { validateCatalog } from '../web/shared-catalog.js';
-import { applyZicoAgenda, fetchZicoAgenda, editedZicoEventStreams, selectEventChannel } from '../web/zico-agenda.js';
+import { applyZicoAgenda, fetchZicoAgenda, parseAgendaCopy, editedZicoEventStreams, selectEventChannel } from '../web/zico-agenda.js';
 const page = 'https://bp.zicotv.cc/events/98019';
 const player = 'https://bp.zicotv.cc/api/player/22';
 const data = { data: { sources: [{ name: 'LaLiga 2', player_url: player }, { url: player }, { is_premium: true, url: 'https://example.com/premium.m3u8' }, { url: 'javascript:alert(1)' }, { url: page }] } };
@@ -124,7 +124,8 @@ test('a manually pasted Zico event URL survives matching and reimport', () => {
 
 test('fetches the documented all-sports endpoint without credentials', async () => {
   const result = await fetchZicoAgenda(async (url, options) => {
-    assert.equal(url, 'https://zicotv.gcorecdn.com/api/v1/events');
+    assert.equal(url, 'https://zicotvgo.sbs/api/v1/events');
+    assert.equal(options.referrerPolicy, 'origin');
     assert.equal(options.credentials, 'omit');
     assert.equal(options.headers, undefined);
     return { ok: true, json: async () => payload(row(1)) };
@@ -387,13 +388,13 @@ test('the live page ignores obsolete automatic links and adds the official ifram
   assert.deepEqual(eventPlayerSources({data:feed.data[0]}).map(s => s.url), [embed]);
 });
 
-test('uses the existing agenda if the public embed host is temporarily down', async () => {
+test('uses the documented agenda on a transient service failure', async () => {
   const requests = [];
   await fetchZicoAgenda(async url => {
     requests.push(url);
     return requests.length === 1 ? {ok:false, status:503} : {ok:true, json:async () => payload()};
   });
-  assert.deepEqual(requests, ['https://zicotv.gcorecdn.com/api/v1/events', 'https://bp.zicotv.cc/api/v1/events']);
+  assert.deepEqual(requests, ['https://zicotvgo.sbs/api/v1/events', 'https://bp.zicotv.cc/api/v1/events']);
 });
 
 test('a large agenda prioritizes upcoming events and preserves the manual channel', () => {
@@ -595,4 +596,33 @@ test('Go iframe from active events works with or without a channel and is safe f
     assert.equal(frame.src,url);
     assert.equal(frame.allowFullscreen,true);
   } finally { Object.assign(globalThis,prior); }
+});
+
+test('agenda errors name the failed downloads and stop on explicit refusals', async () => {
+  const calls = [];
+  await assert.rejects(fetchZicoAgenda(async url => {
+    calls.push(url);
+    throw new TypeError('Failed to fetch');
+  }), /zicotvgo\.sbs.*bp\.zicotv\.cc/);
+  assert.equal(calls.length, 2);
+  for (const status of [401, 403, 429]) {
+    const seen = [];
+    await assert.rejects(fetchZicoAgenda(async url => {
+      seen.push(url);
+      return {ok:false,status};
+    }), new RegExp('HTTP ' + status));
+    assert.deepEqual(seen,['https://zicotvgo.sbs/api/v1/events']);
+  }
+  await assert.rejects(fetchZicoAgenda(async () => ({ok:true,json:async()=>JSON.parse('<html>')})), /agenda JSON/);
+});
+
+test('manual copy accepts the complete agenda and uses the same source filters', () => {
+  for (const text of ['', '{', '{}', '{"total":0,"data":[]}', '{"total":2,"data":[{}]}']) {
+    assert.throws(() => parseAgendaCopy(text));
+  }
+  const go = 'https://zicotvgo.sbs/api/player/36';
+  const feed = payload(row(1,{sources:[{...ownSource,url:go}]}),
+    row(2,{sources:[{...ownSource,is_premium:true}]}));
+  const parsed = parseAgendaCopy(JSON.stringify(feed));
+  assert.deepEqual(applyZicoAgenda(catalog,parsed).iframeSummary,{eligible:1,unavailable:1,imported:1});
 });
