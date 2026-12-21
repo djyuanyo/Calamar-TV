@@ -21,7 +21,10 @@ export function validateCatalog(data, { checkSize = true } = {}) {
   }
   if (data.events !== undefined && !Array.isArray(data.events)) throw new Error('La lista de eventos no es válida.');
   for (const event of [...(data.events || []), ...(Array.isArray(data.fixtures) ? data.fixtures : [])]) {
-    if (event?.zicoIframe !== undefined && !officialAgendaFrame(event.zicoIframe)) throw new Error('El iframe oficial del evento no es válido.');
+    if (event?.zicoGoIframe !== undefined && (event.zicoIframe !== undefined ||
+        !officialAgendaFrame(event.zicoGoIframe) || !event.zicoGoIframe.startsWith('https://zicotvgo.sbs/')))
+      throw new Error('El iframe de ZicoTV Go del evento no es válido.');
+    if (event?.zicoIframe !== undefined && (!officialAgendaFrame(event.zicoIframe) || event.zicoIframe.startsWith('https://zicotvgo.sbs/'))) throw new Error('El iframe oficial del evento no es válido.');
     if (event?.streams === undefined) continue;
     if (!Array.isArray(event.streams) || event.streams.length > 50) throw new Error('Las fuentes del evento no son válidas (máximo 50).');
     for (const link of event.streams) {

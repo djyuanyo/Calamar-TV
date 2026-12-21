@@ -1136,7 +1136,7 @@ async function playSource(c, index, resumeAt = 0, compatible = null, useIptvOrig
     const sandbox = zicoPopupTrial ? 'allow-scripts allow-same-origin allow-forms allow-presentation' : null;
     const frame = el('iframe', { id: 'player-frame', class: 'player-frame', src: address, title: c.name,
       allow: 'autoplay; fullscreen; encrypted-media; picture-in-picture', allowfullscreen: '',
-      referrerpolicy: referrerPolicy || (source.how.youtube ? 'strict-origin-when-cross-origin' : null), sandbox });
+      referrerpolicy: source.how.officialAgenda ? 'origin' : referrerPolicy || (source.how.youtube ? 'strict-origin-when-cross-origin' : null), sandbox });
     frame.addEventListener('load', () => {
       if (generation === playbackGeneration && current === c) watching?.privateViewing.watching(true);
     }, { once: true });

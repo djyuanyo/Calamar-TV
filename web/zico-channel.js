@@ -3,10 +3,10 @@ export const ZICO_EMBED_ORIGIN = 'https://zicotv.gcorecdn.com';
 // An explicitly published iframe is kept separate from resolved/renewable channel links.
 // Never generate a player from an event ID, obtain a signature, or substitute another origin.
 const AGENDA_FRAME_PAGE = 'https://djyuanyo.github.io/Calamar-TV/zico-player.html';
-const AGENDA_FRAME_HOSTS = { bp: 'bp.zicotv.cc', main: 'zicotv.cc', cdn: 'zicotv.gcorecdn.com' };
+const AGENDA_FRAME_HOSTS = { bp: 'bp.zicotv.cc', main: 'zicotv.cc', cdn: 'zicotv.gcorecdn.com', go: 'zicotvgo.sbs' };
 export function officialAgendaFrame(address) {
   if (typeof address !== 'string' || address !== address.trim()) return null;
-  const match = /^https:\/\/(bp\.zicotv\.cc|zicotv\.cc|zicotv\.gcorecdn\.com)\/api\/player\/([1-9][0-9]{0,15})$/.exec(address);
+  const match = /^https:\/\/(bp\.zicotv\.cc|zicotv\.cc|zicotv\.gcorecdn\.com|zicotvgo\.sbs)\/api\/player\/([1-9][0-9]{0,15})$/.exec(address);
   if (!match) return null;
   const origin = Object.entries(AGENDA_FRAME_HOSTS).find(([, host]) => match[1] === host);
   return AGENDA_FRAME_PAGE + '#official/' + origin[0] + '/' + match[2];
@@ -14,7 +14,7 @@ export function officialAgendaFrame(address) {
 
 export function officialAgendaTarget(address) {
   if (typeof address !== 'string' || address !== address.trim() || !address.startsWith(AGENDA_FRAME_PAGE + '#')) return null;
-  const match = /^official\/(bp|main|cdn)\/([1-9][0-9]{0,15})$/.exec(address.slice(AGENDA_FRAME_PAGE.length + 1));
+  const match = /^official\/(bp|main|cdn|go)\/([1-9][0-9]{0,15})$/.exec(address.slice(AGENDA_FRAME_PAGE.length + 1));
   return match ? 'https://' + AGENDA_FRAME_HOSTS[match[1]] + '/api/player/' + match[2] : null;
 }
 

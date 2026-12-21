@@ -558,3 +558,41 @@ test('agenda reports eligible and unavailable official iframes without changing 
   assert.equal(result.data.events.find(e=>e.id===old.id).zicoIframe,agendaPlayer);
   assert.equal(result.data.events.find(e=>e.id==='zico-event-2').zicoIframe,undefined);
 });
+
+test('Go iframe from active events works with or without a channel and is safe for older catalogs', async () => {
+  const url = 'https://zicotvgo.sbs/api/player/36';
+  const source = {source:'own',type:'iframe',url,player_url:url,is_premium:false,channel_id:36};
+  const local = {id:'local',name:'Mi canal',streams:[direct],playable:true};
+  const old = {id:'zico-event-1',name:'Partido',imported:true,cover:'',channelId:local.id,streams:[],zicoIframe:agendaPlayer};
+  const feed = payload(row(1,{status:'live',sources:[source]}),row(2,{sources:[{...source,player_url:undefined}]}),
+    row(3,{status:'finished',sources:[source]}));
+  const result = applyZicoAgenda({...catalog,channels:[local],events:[old]},feed);
+  validateCatalog(result.data);
+  assert.deepEqual(result.iframeSummary,{eligible:2,unavailable:0,imported:2});
+  assert.ok(result.data.events.every(e=>e.zicoGoIframe===url && !('zicoIframe' in e)));
+  const href = officialAgendaFrame(url);
+  assert.equal(officialAgendaTarget(href),url);
+  const items = events([local],result.data,now);
+  assert.deepEqual(items.find(e=>e.id===old.id).streams,[direct,href]);
+  assert.deepEqual(items.find(e=>e.id==='zico-event-2').streams,[href]);
+  const option = sourceOptions([direct,href],now)[1];
+  assert.equal(option.label,'ZicoTV · iframe oficial');
+  assert.deepEqual(option.how,{ok:true,kind:'frame',page:true,address:url,officialAgenda:true});
+  const refreshed = applyZicoAgenda(result.data,payload(row(1,{sources:[{...source,is_premium:true}]})));
+  assert.equal(refreshed.data.events[0].zicoGoIframe,undefined);
+  assert.deepEqual(events([local],refreshed.data,now)[0].streams,[direct]);
+  for (const bad of [url+'?token=private',url+'#extra',url.replace('.sbs','.sbs.evil.example'),
+    url.replace('https:', 'http:'),url.replace('/api/player/','/events/'),url.replace('.sbs','.sbs:443')]) {
+    assert.equal(officialAgendaFrame(bad),null);
+  }
+  const prior = {location:globalThis.location,document:globalThis.document,fetch:globalThis.fetch};
+  const frame = {addEventListener() {}};
+  globalThis.location = {hash:new URL(href).hash,href};
+  globalThis.document = {createElement:()=>frame,body:{replaceChildren(el){assert.equal(el,frame);}}};
+  globalThis.fetch = () => { throw Error('Unexpected request'); };
+  try {
+    await import('../web/zico-player.js?unit=go');
+    assert.equal(frame.src,url);
+    assert.equal(frame.allowFullscreen,true);
+  } finally { Object.assign(globalThis,prior); }
+});

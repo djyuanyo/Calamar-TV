@@ -849,7 +849,7 @@ function eventForm(existing, rerender, catalogState) {
     catch (error) { status.textContent = error.message; }
   } });
   const links = el('textarea', { rows: 4, placeholder: 'https://… (un enlace por línea)' }, [...new Set(manualEventStreams(existing).map(webIptvLink))].join('\n'));
-  const agendaIframe = existing?.zicoIframe
+  const agendaIframe = (existing?.zicoGoIframe || existing?.zicoIframe)
     ? el('p', { class: 'note' }, 'ZicoTV · iframe oficial importado (señal alternativa).')
     : usesZicoAgenda(existing) ? el('p', { class: 'note' }, 'ZicoTV · sin iframe oficial compatible en la última importación. Se mantienen los canales y enlaces manuales.') : null;
   const submit = el('button', { class: 'btn', type: 'submit' }, 'Guardar y publicar');
@@ -865,7 +865,7 @@ function eventForm(existing, rerender, catalogState) {
   const choices = [...own.map((c) => ({ id: c.id, name: c.name })), ...tdt.map((c) => ({ id: c.id, name: c.name, tdt: true }))];
   const draw = () => {
     const channel = choices.find((c) => c.id === selected) || data.channels.find((c) => c.id === selected);
-    chosen.textContent = channel ? `Canal seleccionado: ${channel.name}${channel.tdt ? ' (TDT)' : ''}` : existing?.zicoIframe ? 'Sin canal asignado: se usará el iframe oficial de ZicoTV.' : 'Añade enlaces manuales o selecciona un canal.';
+    chosen.textContent = channel ? `Canal seleccionado: ${channel.name}${channel.tdt ? ' (TDT)' : ''}` : (existing?.zicoGoIframe || existing?.zicoIframe) ? 'Sin canal asignado: se usará el iframe oficial de ZicoTV.' : 'Añade enlaces manuales o selecciona un canal.';
     const q = foldSearchText(query.value).trim();
     const found = choices.filter((c) => foldSearchText(c.name).includes(q)).sort(byChannelName);
     const button = (c) => el('button', { class: 'btn secondary', type: 'button', 'aria-pressed': String(c.id === selected), onclick: () => { selected = c.id; channelSelectedByAdmin = true; draw(); } }, `${c.id === selected ? '✓ ' : ''}${c.name}`);

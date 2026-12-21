@@ -81,6 +81,13 @@ public class CatalogEventsTest {
     assertEquals(Arrays.asList(direct, frame), AppSources.forAndroid(withChannel.streams));
     event.put("channelId", "");
     assertEquals(Collections.singletonList(frame), Catalog.events(Collections.emptyList(), data, now, true).get(0).streams);
+    event.remove("zicoIframe");
+    event.put("zicoGoIframe", "https://zicotvgo.sbs/api/player/36");
+    SharedCatalog.validate(data);
+    String go = SportsCatalog.WEB + "zico-player.html#official/go/36";
+    assertEquals(Collections.singletonList(go), AppSources.forAndroid(
+        Catalog.events(Collections.emptyList(), data, now, true).get(0).streams));
+    event.remove("zicoGoIframe");
     event.put("zicoIframe", "https://example.com/api/player/8");
     try { SharedCatalog.validate(data); fail("Invalid iframe accepted"); } catch (JSONException expected) {}
     assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());

@@ -11,6 +11,10 @@ public class ProviderPlayersTest {
     assertEquals(base + "bp/8", ProviderPlayers.agendaFrame("https://bp.zicotv.cc/api/player/8"));
     assertEquals(base + "cdn/8", ProviderPlayers.agendaFrame("https://zicotv.gcorecdn.com/api/player/8"));
     assertEquals(base + "main/8", ProviderPlayers.agendaFrame("https://zicotv.cc/api/player/8"));
+    assertEquals(base + "go/36", ProviderPlayers.agendaFrame("https://zicotvgo.sbs/api/player/36"));
+    assertTrue(ProviderPlayers.isAgendaFrame(base + "go/36"));
+    assertNull(ProviderPlayers.agendaFrame("https://zicotvgo.sbs.example.org/api/player/36"));
+    assertNull(ProviderPlayers.agendaFrame("https://zicotvgo.sbs/api/player/36?token=private"));
     assertTrue(ProviderPlayers.isAgendaFrame(base + "bp/8"));
     assertEquals(base + "bp/8", ProviderPlayers.zicoFramePage(base + "bp/8"));
     assertTrue(AppSources.zico(base + "bp/8"));

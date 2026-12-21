@@ -75,7 +75,12 @@ final class SharedCatalog {
       if (entries == null) continue;
       for (int i = 0; i < entries.length(); i++) {
         JSONObject entry = entries.getJSONObject(i);
-        if (entry.has("zicoIframe") && ProviderPlayers.agendaFrame(entry.optString("zicoIframe")) == null)
+        if (entry.has("zicoGoIframe") && (entry.has("zicoIframe") ||
+            !entry.optString("zicoGoIframe").startsWith("https://zicotvgo.sbs/") ||
+            ProviderPlayers.agendaFrame(entry.optString("zicoGoIframe")) == null))
+          throw new JSONException("Iframe de ZicoTV Go del evento no válido");
+        if (entry.has("zicoIframe") && (entry.optString("zicoIframe").startsWith("https://zicotvgo.sbs/") ||
+            ProviderPlayers.agendaFrame(entry.optString("zicoIframe")) == null))
           throw new JSONException("Iframe oficial del evento no válido");
         if (!entry.has("streams")) continue;
         JSONArray links = entry.getJSONArray("streams");
