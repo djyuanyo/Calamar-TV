@@ -5,3 +5,12 @@
 .episode-upcoming:hover { cursor: default; }
 .episode-hero .episode-state { margin: 0 0 10px; }
 .title-premiere { margin: 10px 0; color: #ffd284; line-height: 1.4; }
+
+.health { overflow-wrap: anywhere; }
+.health .actions, .health-filters { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
+.health input[type=search] { width: 100%; margin-bottom: 12px; }
+.health-results article { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; padding: 18px 0; border-top: 1px solid #ffffff20; }
+.health-results article div { flex: 1 1 240px; min-width: 0; }
+.health-results small { color: var(--accent); font-weight: 700; }
+.health-results h3 { margin: 6px 0; }
+.health-results p { margin: 0; color: #c6c8cf; line-height: 1.5; }

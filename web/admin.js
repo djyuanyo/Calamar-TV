@@ -1,3 +1,4 @@
+import { healthPanel, pendingLink } from './admin-library-health.js';
 import { fetchDriveRenewalPlan } from './drive-renewal.js';
 import { driveRenewalPanel } from './admin-drive-renewal.js';
 import { foldSearchText } from './search-text.js';
@@ -583,8 +584,9 @@ function githubImagesPanel(rerender) {
     el('button', { class: 'ghost', type: 'button', onclick: () => guarded(() => saveFile(), rerender) }, 'Guardar catálogo y liberar espacio de las portadas antiguas'));
 }
 
-let stopUnreadReports, stopReports;
+let stopUnreadReports, stopReports, stopHealth;
 export function closeNotifications() {
+  stopHealth?.(); stopHealth = null;
   stopUnreadReports?.();
   stopReports?.();
   stopUnreadReports = stopReports = null;
@@ -611,6 +613,12 @@ export async function render(state) {
   if (!location.hash.startsWith('#/admin')) return [];
   closeNotifications();
   if (!administrator()) return loginView(rerender);
+  if (location.hash === '#/admin/pendientes') {
+    let closed = false;
+    stopHealth = () => { closed = true; };
+    return [healthPanel(el, {read:readPublishedLibrarySnapshot, settings:readLibrarySettings,
+      active:()=>!closed && administrator() && location.hash === '#/admin/pendientes'})];
+  }
   if (location.hash === '#/admin/biblioteca/renovar-drive')
     return [driveRenewalPanel(el, { read: readPublishedLibrarySnapshot, publish: publishLibraryParts,
       requestPlan: () => fetchDriveRenewalPlan(() => administrator() ? auth.currentUser.getIdToken() : null),
@@ -655,6 +663,7 @@ export async function render(state) {
       el('div', { class: 'section-head' }, el('h1', {}, 'Administración'), el('button', { class: 'ghost', type: 'button', onclick: async () => { await logout(); file = null; rerender(); } }, 'Cerrar sesión')),
       el('p', { class: 'lead' }, 'Los cambios se guardan en Firebase y se comparten con la web y la app. Tu cuenta de Google es la única autorizada para editar.'),
       shown ? el('p', { class: shown.startsWith('Guardado') ? 'ok' : 'error', role: 'status' }, shown) : null,
+      pendingLink(el, readLibrarySettings),
       appUpdatesPanel(rerender),
       githubImagesPanel(rerender),
       el('a', { class: 'btn secondary', href: '#/admin/biblioteca/renovar-drive' }, 'Renovar enlaces de Drive'),

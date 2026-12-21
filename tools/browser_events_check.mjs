@@ -1389,6 +1389,35 @@ try {
   await saveChannel(uploadedLogo);
   await editChannel(); await channelPage.getByRole('button', { name: 'Quitar imagen', exact: true }).click(); await saveChannel('');
   assert.equal(await channelPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
+  // Only test against an isolated, private admin snapshot. A lost film and two
+  // gaps should appear without modifying the published library.
+  await channelPage.evaluate(() => {
+    window.__publishedLibrarySnapshot = {index:{sections:{series:1}},parts:{'series-0':{items:[
+      {id:'s42',kind:'tv',tmdb:{id:42,title:'Águilas'},episodes:[{season:1,episode:1,url:'https://example.com/episode'}]}
+    ]}}};
+    window.__librarySettings = {tmdb:'fake',importState:JSON.stringify({losses:[
+      {section:'movies',kind:'movie',title:'Película retirada',id:'m5',lostAt:'2026-01-11',removed:true}
+    ]})};
+  });
+  await channelPage.route('https://api.themoviedb.org/3/tv/42**',route=>{
+    const path = new URL(route.request().url()).pathname;
+    const json = path.endsWith('/42') ? {seasons:[{season_number:1,episode_count:3},{season_number:2,episode_count:1}]}
+      : {episodes:[{episode_number:path.endsWith('/1')?2:1,air_date:'2025-01-01'},{episode_number:3,air_date:'2099-12-01'}]};
+    return route.fulfill({headers:{'access-control-allow-origin':'*'},json});
+  });
+  await channelPage.getByRole('link',{name:/Pendientes del catálogo/}).click();
+  await channelPage.getByText(/^Revisión terminada/).waitFor();
+  const findings = channelPage.locator('.health-results article');
+  assert.equal(await findings.count(),3);
+  assert.match(await findings.allTextContents().then(lines=>lines.join(' ')),/Película retirada/);
+  const season = findings.filter({hasText:'Falta la temporada 2'});
+  assert.equal(await season.locator('a').getAttribute('href'),'#/admin/biblioteca/reparar/s42/2');
+  await channelPage.getByLabel('Buscar en pendientes').fill('aguilas');
+  assert.equal(await findings.count(),2);
+  await channelPage.getByRole('button',{name:'Capítulos · 1',exact:true}).click();
+  assert.equal(await findings.count(),1);
+  assert.match(await findings.innerText(),/T1 · Capítulo 2/);
+  assert.equal(await channelPage.evaluate(() => document.documentElement.scrollWidth <= innerWidth), true);
   await channelPage.close(); assert.deepEqual(errors, []);
   console.log('UI verificada: crear y editar canales con subida de imagen, URL, transparencia y cancelación; crear evento, subir portada, buscar canal, fecha antes del inicio, carrusel automático y deslizable, espectadores y visitas, estadísticas, portada solo con eventos por liga, importar competición con jornadas de la semana, fondo de liga con escudos y «Canal por confirmar», multipantalla, categorías con orden arrastrable, nombre y color, pelis y series, editar y retirar eventos asociados; buscador bajo cabecera.');
 } finally { await browser?.close(); await new Promise(resolve => server.close(resolve)); }
