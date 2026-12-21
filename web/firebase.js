@@ -1,3 +1,4 @@
+import { preparePrivateLibraryWrite, publishPreparedPrivateLibrary } from './private-library-publish.js';
 import { libraryPartNames } from './drive-renewal.js';
 import { playbackReportTarget } from './channel-reports.js';
 import { externalizeImages, imageRequest } from './github-images.js';
@@ -258,6 +259,25 @@ export async function publishLibraryParts({ index, parts, importState, beforeUpd
       for (let n = index.sections[section] ?? 0; n < count; n++) transaction.delete(doc(db, 'calamarLibrary', `${section}-${n}`));
     }
   });
+}
+
+/** Staged admin-only commit. Never writes the public catalogue or changes the playback setting. */
+export async function publishPrivateLibrary(plan) {
+  requireAdministrator();
+  const prepared = preparePrivateLibraryWrite({
+    sections: plan.sections, baseRevision: plan.baseRevision, revision: crypto.randomUUID(),
+  });
+  const docRef = name => doc(db, 'calamarPrivateLibrary', name);
+  return publishPreparedPrivateLibrary(prepared, { transact: apply => runTransaction(db, async tx => {
+    requireAdministrator();
+    return apply({
+      readRevision: async () => {
+        const snap = await tx.get(docRef('index'));
+        return snap.exists() ? JSON.parse(snap.data().json).revision : '';
+      },
+      set: (name, json) => { tx.set(docRef(name), { json, updatedAt: serverTimestamp() }); },
+    });
+  }) });
 }
 
 // ---- Audience ---------------------------------------------------------------------------------

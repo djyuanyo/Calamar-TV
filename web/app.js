@@ -1,3 +1,4 @@
+import { createViewerVodLibrary } from './viewer-vod-library.js';
 import { tvGuide } from './tv-guide.js';
 import { documentaryChapters, mobileLibraryPage, mobileRecommendations, mobileRecommendationRow, recentTvChannels } from './mobile-catalog.js';
 import { matchChannelText } from './search-text.js';
@@ -30,8 +31,8 @@ import { watchPlaybackStall } from './playback-stall.js';
 import { prepareCastSource } from './cast-adapter.js';
 import { openMulti, closeMulti, multiPlayable, MULTI_MAX } from './multi-view.js';
 import { pickMultiEvent, closeMultiPicker } from './multi-picker.js';
-import { LIBRARY_SECTIONS, sectionByPage, libraryVisible, fetchLibrary, libraryPage, libraryDetail, libraryEpisode, playable, continueRow,
-  cachedLibrary, libraryFeatured, libraryTop, topRow, itemTitle, itemLine, itemPath, halloweenOn, halloweenRow, halloweenPage, HALLOWEEN_PAGE, platformPage, PLATFORM_PAGE, christmasPage, CHRISTMAS_PAGE, CHRISTMAS_TITLE,
+import { LIBRARY_SECTIONS, sectionByPage, libraryVisible, fetchLibrary as loadLegacyLibrary, libraryPage, libraryDetail, libraryEpisode, playable, continueRow,
+  cachedLibrary as cachedLegacyLibrary, libraryFeatured, libraryTop, topRow, itemTitle, itemLine, itemPath, halloweenOn, halloweenRow, halloweenPage, HALLOWEEN_PAGE, platformPage, PLATFORM_PAGE, christmasPage, CHRISTMAS_PAGE, CHRISTMAS_TITLE,
   loadProgress, saveProgress, recordProgress, removeProgress, progressList, skipButton, withIntroDb, episodeAvailable, listedEpisodes, finished, librarySearch, browseCard, similarTitles, gateSlides } from './library.js';
 import { startProfiles, onProfilesChanged, needsProfile, pickedThisVisit, profileData, listEntries, lastLiked, toggleMyList, rateTitle, inMyList, ratingOf, isFavorite, toggleFavoriteChannel, rememberWatched, watchedEntries, recentChannelIds, signedUser, accountProfiles, activeProfile } from './profiles.js';
 import { accountPage, paintAccountButton, profileGate, signIn } from './account.js';
@@ -73,6 +74,26 @@ function loadSports() {
   }).catch(() => { sportsRequest = null; }));
 }
 const state = { tdt: null, custom: null, channels: [], error: '' };
+
+// The staged catalogue is opt-in. Never use public records as fallback when it is on.
+const viewerVod = createViewerVodLibrary({
+  owner: () => {
+    const { user, decision } = webAccess.current();
+    return { enabled: sharedValue?.librarySessionOnly === true,
+      uid: decision === 'allowed' && user?.emailVerified === true && !user.isAnonymous ? user.uid : '' };
+  },
+  token: async uid => {
+    const { auth } = await shared();
+    const user = auth.currentUser;
+    if (user?.uid !== uid || user.emailVerified !== true || user.isAnonymous) return null;
+    const token = await user.getIdToken();
+    return auth.currentUser === user ? token : null;
+  },
+  legacy: loadLegacyLibrary,
+  legacyCached: cachedLegacyLibrary,
+});
+const { cached: cachedLibrary, load: fetchLibrary } = viewerVod;
+
 
 export async function fetchJson(path) {
   const bundled = window.calamarTizenData?.[path];
@@ -1897,6 +1918,7 @@ showGate();
 if (isSamsungTizen(navigator.userAgent)) updateAppDownload();
 let adminModule;
 async function route() {
+  cachedLibrary(); // Drop in-memory private records promptly after an account change.
   syncLibraryAddress();
   const admission = webAccess.current();
   const accessPage = decodeURIComponent(currentRouteHash().replace(/^#\/?/, '')).split('/')[0];

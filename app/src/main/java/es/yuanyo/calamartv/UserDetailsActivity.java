@@ -156,7 +156,7 @@ public final class UserDetailsActivity extends Activity {
     JSONObject saved = data.optJSONObject("list");
     if (saved != null && saved.length() > 0) {
       try {
-        Library.Data library = Library.download();
+        Library.Data library = SessionLibrary.downloadScoped(this, SessionLibrary.scope(this, SharedCatalog.cached(this)));
         for (List<Library.Item> section : library.sections.values())
           for (Library.Item item : section) names.put(item.id, item.title);
       } catch (Exception ignored) { }

@@ -1,0 +1,8 @@
+{
+  "name": "calamar-private-vod",
+  "private": true,
+  "type": "module",
+  "engines": { "node": ">=20" },
+  "dependencies": { "firebase-admin": "13.6.0" },
+  "scripts": { "test": "node --test ../../tools/vod_gate.test.mjs" }
+}

@@ -98,6 +98,7 @@ public class MainActivity extends Activity {
   private void showAccess(AppAccess.State state) {
     if (isFinishing() || isDestroyed()) return;
     admission = state;
+    if (state != AppAccess.State.ALLOWED && SessionLibrary.enabled(custom)) library = null;
     if (state == AppAccess.State.ALLOWED) {
       enterContent();
       return;
@@ -1269,6 +1270,7 @@ public class MainActivity extends Activity {
 
   void render() {
     if (!contentAdmitted || list == null) return;
+    refreshLibraryScope();
     if (television) TvChannelGuide.remember(channels, custom);
     visibleImages.clear();
     handler.removeCallbacks(loadHomeLibrary);
@@ -2584,6 +2586,16 @@ public class MainActivity extends Activity {
     return picker;
   }
   boolean libraryBusy;
+  String libraryScope;
+  void refreshLibraryScope() {
+    String next = SessionLibrary.scope(this, custom);
+    if (!next.equals(libraryScope)) {
+      library = null;
+      libraryAt = 0;
+      libraryError = "";
+      libraryScope = next;
+    }
+  }
   long libraryAt;
   String libraryError = "";
 
@@ -2593,6 +2605,8 @@ public class MainActivity extends Activity {
 
   /** Downloads the list at most every 2 minutes; the page redraws when it arrives. */
   void loadLibrary() {
+    refreshLibraryScope();
+    final String sourceScope = libraryScope;
     if (libraryBusy || (library != null && System.currentTimeMillis() - libraryAt < 120000)) return;
     libraryBusy = true;
     final boolean first = library == null;
@@ -2600,7 +2614,7 @@ public class MainActivity extends Activity {
       Library.Data data = null;
       String error = "";
       try {
-        data = Library.download();
+        data = SessionLibrary.downloadScoped(this, sourceScope);
       } catch (Exception e) {
         error = e instanceof UnknownHostException ? "Sin conexión" : "No se pudo cargar el catálogo de vídeos";
       }
@@ -2608,6 +2622,8 @@ public class MainActivity extends Activity {
       final String failure = error;
       runOnUiThread(() -> {
         libraryBusy = false;
+        if (!contentAdmitted || isDestroyed()) return;
+        if (!sourceScope.equals(SessionLibrary.scope(this, custom))) { render(); return; }
         if (result != null) { library = result; libraryAt = System.currentTimeMillis(); handler.post(this::openPendingAppLink); }
         libraryError = failure;
         // The home page also draws again the first time, for the titles «En portada» and the top.

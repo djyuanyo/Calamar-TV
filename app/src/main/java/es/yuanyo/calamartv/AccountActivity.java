@@ -53,6 +53,7 @@ public class AccountActivity extends Activity {
   private String emailValue = "";
   private Runnable stopAccess;
   private Library.Data library;
+  private String libraryScope;
   private boolean loadingLibrary;
   private final java.util.concurrent.ExecutorService posterWorker = java.util.concurrent.Executors.newFixedThreadPool(3);
   @Override
@@ -329,6 +330,8 @@ public class AccountActivity extends Activity {
   }
 
   private void accountRows() {
+    final String sourceScope = SessionLibrary.scope(this, SharedCatalog.cached(this));
+    if (!sourceScope.equals(libraryScope)) { libraryScope = sourceScope; library = null; loadingLibrary = false; }
     java.util.List<JSONObject> liked = ProfileData.entries(Profiles.data(), "ratings");
     liked.removeIf(entry -> entry.optInt("value") <= 0);
     java.util.List<JSONObject> mine = ProfileData.entries(Profiles.data(), "list");
@@ -337,8 +340,13 @@ public class AccountActivity extends Activity {
       loadingLibrary = true;
       new Thread(() -> {
         try {
-          Library.Data result = Library.download();
-          runOnUiThread(() -> { library = result; if (editing == null && !isDestroyed()) draw(); });
+          Library.Data result = SessionLibrary.downloadScoped(this, sourceScope);
+          runOnUiThread(() -> {
+            if (isDestroyed() || AppAccess.current() != AppAccess.State.ALLOWED ||
+                !sourceScope.equals(SessionLibrary.scope(this, SharedCatalog.cached(this)))) return;
+            library = result;
+            if (editing == null) draw();
+          });
         } catch (Exception unavailable) { /* The list can be loaded the next time this screen opens. */ }
       }).start();
     }
