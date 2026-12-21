@@ -9,7 +9,7 @@ function showPlayer(address, publicPlayer, officialAgenda = false) {
   frame.allow = 'autoplay; fullscreen; encrypted-media; picture-in-picture';
   frame.allowFullscreen = true;
   if (!officialAgenda) frame.referrerPolicy = 'origin';
-  if (publicPlayer) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation');
+  if (publicPlayer) frame.setAttribute('sandbox', 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups');
   frame.src = address;
   frame.addEventListener('load', () => frame.focus(), { once: true });
   document.body.replaceChildren(frame);

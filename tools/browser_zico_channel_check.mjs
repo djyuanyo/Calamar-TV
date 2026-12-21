@@ -76,7 +76,7 @@ try {
     ]}}});
     if (u.hostname==='cdn.example' && u.pathname==='/fallback.m3u8') return route.fulfill({headers,contentType:'application/vnd.apple.mpegurl',body:'#EXTM3U\n#EXT-X-TARGETDURATION:9\n#EXTINF:8.023,\nvideo.ts\n#EXT-X-ENDLIST\n'});
     if (u.hostname==='cdn.example' && u.pathname==='/video.ts') return route.fulfill({headers,contentType:'video/mp2t',body:segment});
-    if (['bp.zicotv.cc', 'zicotv.gcorecdn.com'].includes(u.hostname) && ['/api/player/1','/api/player/4','/api/player/56429'].includes(u.pathname))
+    if (['bp.zicotv.cc', 'zicotv.gcorecdn.com', 'zicotvgo.sbs'].includes(u.hostname) && ['/api/player/1','/api/player/4','/api/player/56429'].includes(u.pathname))
       return route.fulfill({contentType:'text/html',body:testPlayer});
     if (u.hostname==='calamarmenciano.com' && u.searchParams.has('zico_embed')) {
       assert.equal(route.request().method(),'GET');
@@ -90,12 +90,18 @@ try {
       return route.fulfill({headers,status:403});
     return route.abort();
   });
-  const blockedPopupAndPlaying = async (frame, keyboard = false) => {
+  // The new tab is a local fixture too. Never reach an ad network from the test.
+  await page.context().route('https://ads.example/popup',route=>route.fulfill({contentType:'text/html',body:'<p>Prueba</p>'}));
+  const popupAndPlaying = async (frame, keyboard = false) => {
     const inside = frame.contentFrame();
     const play = inside.getByRole('button', {name:'Play',exact:true});
+    const opened = page.waitForEvent('popup', { timeout: 8000 });
     if (keyboard) await play.press('Enter');
     else await play.click();
-    await inside.getByText('Ventana bloqueada',{exact:true}).waitFor();
+    const popup = await opened;
+    await inside.getByText('Ventana abierta',{exact:true}).waitFor();
+    await popup.close();
+    await page.bringToFront();
     await inside.locator('video[data-playing="true"]').waitFor({timeout:5000});
     assert.equal(page.context().pages().length, 1);
   };
@@ -104,7 +110,7 @@ try {
     await frame.waitFor();
     assert.equal(await frame.getAttribute('src'), `https://bp.zicotv.cc/api/player/${channel}?st=sample-embed-signature-test`);
     assert.equal(await frame.getAttribute('referrerpolicy'),'origin');
-    assert.equal(await frame.getAttribute('sandbox'), channel === 4 ? 'allow-scripts allow-same-origin allow-forms allow-presentation' : null);
+    assert.equal(await frame.getAttribute('sandbox'), channel === 4 ? 'allow-scripts allow-same-origin allow-forms allow-presentation allow-popups' : null);
     assert.ok((await frame.getAttribute('allow')).includes('fullscreen'));
     await frame.contentFrame().getByText('Reproductor oficial de prueba').waitFor();
     assert.equal(requests.some(url=>new URL(url).searchParams.has('page')),false);
@@ -126,7 +132,7 @@ try {
   await waitForVideo();
   await page.getByLabel('Cambiar fuente').selectOption({label:'ZicoTV'});
   await embedded(4);
-  await blockedPopupAndPlaying(page.locator('#player iframe'));
+  await popupAndPlaying(page.locator('#player iframe'));
   assert.equal(requests.some(u=>u.includes('/channels/')||u.includes('/premium')),false);
   assert.deepEqual(errors,[]);
   await page.getByLabel('Cambiar fuente').selectOption('0');
@@ -151,13 +157,16 @@ try {
   const start_time = await page.evaluate(() => new Date(Date.now()+3600000).toISOString());
   let offlineAgenda = true;
   await page.route('https://bp.zicotv.cc/api/v1/events', route=>route.abort());
-  await page.route('https://zicotvgo.sbs/api/v1/events',route=>offlineAgenda ? route.abort() : route.fulfill({headers:{'access-control-allow-origin':'*'},json:{total:3,data:[
+  await page.route('https://zicotvgo.sbs/api/v1/events',route=>offlineAgenda ? route.abort() : route.fulfill({headers:{'access-control-allow-origin':'*'},json:{total:4,data:[
     {id:700,title:'Partido con canal propio',status:'scheduled',sport_category:'Soccer',league:'Liga de prueba',start_time,sources:[
       {source:'own',name:'Prueba Zico',channel_id:1,url:'https://zicotv.gcorecdn.com/api/player/1'},
       {source:'manual',type:'iframe',url:'https://example.com/other-player'},
     ]},
     {id:701,title:'Partido solo externo',status:'scheduled',sport_category:'Soccer',league:'Liga de prueba',start_time,sources:[
       {source:'manual',type:'iframe',url:'https://example.com/external'},
+    ]},
+    {id:704,title:'Partido con iframe oficial',status:'scheduled',sport_category:'Soccer',league:'Liga de prueba',start_time,sources:[
+      {source:'own',type:'iframe',is_premium:false,url:'https://zicotvgo.sbs/api/player/1'},
     ]},
     {id:702,title:'Partido sin fuentes',status:'scheduled',sport_category:'Soccer',league:'Liga de prueba',start_time,sources:[]},
   ]}}));
@@ -181,10 +190,18 @@ try {
   await page.getByRole('button',{name:'Importar / actualizar agenda de ZicoTV',exact:true}).click();
   await page.waitForFunction(()=>window.__published?.events.some(e=>e.id==='zico-event-700'));
   assert.deepEqual(await page.evaluate(()=>window.__published.events.map(e=>[e.id,e.streams])),
-    [['zico-event-700',[]],['zico-event-701',[]],['zico-event-702',[]]]);
+    [['zico-event-700',[]],['zico-event-701',[]],['zico-event-704',[]],['zico-event-702',[]]]);
   await page.goto(base+'/#/directo');
   await page.locator('.event-card').filter({hasText:'Partido con canal propio'}).waitFor();
   assert.equal(await page.locator('.event-card').filter({hasText:'Partido solo externo'}).count(), 0);
+  await page.locator('.event-card').filter({hasText:'Partido con iframe oficial'}).click();
+  const agendaFrame = page.locator('#player iframe');
+  await agendaFrame.waitFor();
+  assert.equal(await agendaFrame.getAttribute('src'),'https://zicotvgo.sbs/api/player/1');
+  assert.equal(await agendaFrame.getAttribute('referrerpolicy'),'origin');
+  assert.equal(await agendaFrame.getAttribute('sandbox'),null);
+  await popupAndPlaying(agendaFrame);
+  await page.locator('#player-close').click();
   await page.goto(base+'/#/admin/editar-evento/zico-event-700');
   assert.equal(await page.getByLabel('Enlaces adicionales del evento',{exact:true}).inputValue(),'');
   await page.getByRole('button',{name:'✓ Prueba Zico',exact:true}).click();
@@ -224,7 +241,7 @@ try {
   assert.ok(requests.includes('https://bp.zicotv.cc/api/v1/events/116061'));
   assert.deepEqual(errors,[]);
   await page.locator('#player-close').click();
-  assert.equal(requests.some(url=>new URL(url).hostname==='ads.example'),false);
+  assert.equal(requests.some(url=>url==='https://ads.example/preroll.mp4'),false);
   await page.goto(base+'/zico-player.html#premium/4');
   const wrapper = page.locator('iframe');
   await wrapper.waitFor();
@@ -232,6 +249,9 @@ try {
   assert.equal(await wrapper.getAttribute('referrerpolicy'),'origin');
   assert.deepEqual(errors,[]);
   console.log('PASS: both channel and event switch between direct HLS and the signed Zico iframe');
+  await page.goto(base+'/zico-player.html#1');
+  await popupAndPlaying(page.locator('iframe'),true);
+  console.log('PASS: play allows a separate window without replacing the public player');
 
   fixture.channels.push({id:'piloto-cdn',name:'Canal CDN de prueba',streams:[pilotLegacyOrigin]});
   // Target the public pilot fingerprint using a synthetic registry key.

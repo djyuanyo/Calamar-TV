@@ -68,6 +68,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   private boolean renewingInBackground;
   private PlayerView playerView;
   private WebView browser;
+  private android.app.Dialog playerWindow;
   private LinearLayout root, panel;
   private FrameLayout stage;
   /** Phones and tablets: the match of an event with a Google match link, under the video. */
@@ -1979,6 +1980,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     browser = new WebView(this);
     final int browserGeneration = generation;
     final String youtube = Library.Media.youtubeEmbed(pageUrl);
+    if (zicoFrame != null) browser.getSettings().setSupportMultipleWindows(true);
     final String providerPage = zicoFrame != null ? zicoFrame : ProviderPlayers.embed(pageUrl);
     final String embed = youtube != null ? youtube : providerPage;
     browser.getSettings().setJavaScriptEnabled(true);
@@ -2061,6 +2063,13 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     if (youtube != null || zicoFrame != null) {
       if (youtube != null) youtubeLink.setVisibility(View.VISIBLE);
       browser.setWebChromeClient(new WebChromeClient() {
+        @Override public boolean onCreateWindow(WebView opener, boolean dialog, boolean userGesture,
+            android.os.Message result) {
+          if (zicoFrame == null || !userGesture || !active || opener != browser || generation != browserGeneration
+              || playerWindow != null || isFinishing() || isDestroyed()) return false;
+          return showPlayerWindow(opener, result);
+        }
+
         @Override public void onShowCustomView(View view, CustomViewCallback callback) {
           if (!active || webFullscreen != null) { callback.onCustomViewHidden(); return; }
           webFullscreen = view;
@@ -2076,6 +2085,75 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     if (youtube != null) browser.loadUrl(youtube, java.util.Collections.singletonMap("Referer", "https://es.yuanyo.calamartv/"));
     else browser.loadUrl(embed == null ? pageUrl : embed);
     browser.requestFocus();
+  }
+
+  // A click in the provider iframe can open an external site. Keep its origin and
+  // close control outside the page, and never replace the player or launch intents.
+  private boolean showPlayerWindow(WebView opener, android.os.Message result) {
+    if (result == null || !(result.obj instanceof WebView.WebViewTransport)) return false;
+    android.app.Dialog dialog = new android.app.Dialog(this);
+    dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+    LinearLayout content = new LinearLayout(this);
+    content.setOrientation(LinearLayout.VERTICAL);
+    LinearLayout bar = new LinearLayout(this);
+    bar.setGravity(Gravity.CENTER_VERTICAL);
+    bar.setBackgroundColor(Color.BLACK);
+    TextView origin = new TextView(this);
+    origin.setTextColor(Color.WHITE);
+    origin.setSingleLine(true);
+    origin.setEllipsize(android.text.TextUtils.TruncateAt.START);
+    origin.setPadding(Ui.dp(this, 12), 0, Ui.dp(this, 8), 0);
+    origin.setText("Ventana externa");
+    bar.addView(origin, new LinearLayout.LayoutParams(0, -2, 1));
+    Button close = new Button(this);
+    close.setText("Cerrar");
+    close.setOnClickListener(v -> dialog.dismiss());
+    bar.addView(close, new LinearLayout.LayoutParams(-2, -2));
+    content.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+    WebView child = new WebView(this);
+    child.getSettings().setAllowFileAccess(false);
+    child.getSettings().setAllowContentAccess(false);
+    child.getSettings().setSupportMultipleWindows(true);
+    child.getSettings().setDomStorageEnabled(true);
+    child.getSettings().setJavaScriptEnabled(true);
+    child.setWebChromeClient(new WebChromeClient() {
+      @Override public void onCloseWindow(WebView window) {
+        if (window == child) dialog.dismiss();
+      }
+    });
+    child.setWebViewClient(new WebViewClient() {
+      @Override public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
+        return request.isForMainFrame() && !allowed(request.getUrl().toString());
+      }
+      private boolean allowed(String url) {
+        if ("about:blank".equals(url)) return true;
+        Uri uri = Uri.parse(url);
+        return "https".equals(uri.getScheme()) && uri.getHost() != null && uri.getUserInfo() == null;
+      }
+      @Override public void onPageStarted(WebView view, String url, android.graphics.Bitmap icon) {
+        if (!allowed(url)) { view.stopLoading(); dialog.dismiss(); return; }
+        origin.setText("about:blank".equals(url) ? "Ventana externa" : "https://" + Uri.parse(url).getEncodedAuthority());
+      }
+      @Override public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
+        dialog.dismiss();
+        return true;
+      }
+    });
+    content.addView(child, new LinearLayout.LayoutParams(-1, 0, 1));
+    dialog.setContentView(content);
+    dialog.setOnDismissListener(ignored -> {
+      if (playerWindow == dialog) playerWindow = null;
+      content.removeView(child);
+      child.destroy();
+      if (active && browser == opener) opener.requestFocus();
+    });
+    playerWindow = dialog;
+    dialog.show();
+    dialog.getWindow().setLayout(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT);
+    close.requestFocus();
+    ((WebView.WebViewTransport) result.obj).setWebView(child);
+    result.sendToTarget();
+    return true;
   }
 
   private void openYouTube() {
@@ -2204,6 +2282,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       stage.removeView(view);
       view.destroy();
       if (browser == view) {
+        if (playerWindow != null) playerWindow.dismiss();
         browser = null;
         if (active) problem("El reproductor web se ha cerrado. Pulsa Refrescar para volver a abrirlo.");
       }
@@ -2216,6 +2295,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   };
 
   private void clearWeb() {
+    if (playerWindow != null) playerWindow.dismiss();
     handler.removeCallbacks(hideWebPanel);
     closeWebFullscreen();
     if (youtubeLink != null) youtubeLink.setVisibility(View.GONE);
