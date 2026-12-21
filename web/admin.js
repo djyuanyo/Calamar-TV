@@ -730,13 +730,13 @@ function zicoAgendaPanel(rerender, state) {
       phase = 'validate';
       if (!file || saving) throw Error('Vuelve a abrir Eventos cuando termine de cargar el catálogo.');
       // Leave room in Firestore to assign manual channels and links after importing.
-      const { data, count, linked, omitted, assignedChannels, iframeSummary } = applyZicoAgenda(file.data, payload, {
+      const { data, count, linked, omitted, assignedChannels } = applyZicoAgenda(file.data, payload, {
         maxBytes: CATALOG_MAX_BYTES, reserveBytes: 16_000,
       });
       data.channels = syncTdtCopies(data, state.tdt);
       validateCatalog(data, { checkSize: false });
       if (!count && !linked) throw Error('No hay eventos en directo o programados para guardar. Se conserva la agenda anterior.');
-      if (fromCopy && !confirm(`Se actualizarán ${count} eventos y ${linked} partidos con ${iframeSummary.imported} iframes oficiales. Los eventos importados que falten en esta lista se retirarán. ¿Publicar la agenda en la web y la app?`)) {
+      if (fromCopy && !confirm(`Se actualizarán ${count} eventos y ${linked} partidos. Los eventos importados que falten en esta lista se retirarán. ¿Publicar la agenda en la web y la app?`)) {
         status.textContent = 'Importación cancelada. No se han guardado cambios.';
         return;
       }
@@ -747,7 +747,7 @@ function zicoAgendaPanel(rerender, state) {
         await saveFile();
       }
       if (!button.isConnected) return;
-      notice = `Guardado. Agenda de ZicoTV: ${count} eventos y ${linked} coincidencias con partidos existentes. Canales asignados: ${assignedChannels}. Iframes oficiales importados: ${iframeSummary.imported}. Eventos con iframe oficial compatible en la agenda: ${iframeSummary.eligible}; sin iframe compatible: ${iframeSummary.unavailable}.${omitted ? ` ${omitted} eventos quedaron fuera por el límite del catálogo.` : ''}`;
+      notice = `Guardado. Agenda de ZicoTV: ${count} eventos y ${linked} coincidencias con partidos existentes. Canales asignados: ${assignedChannels}.${omitted ? ` ${omitted} eventos quedaron fuera por el límite del catálogo.` : ''}`;
       rerender();
     } catch (error) {
       if (phase === 'download') manual.hidden = false;
@@ -759,7 +759,7 @@ function zicoAgendaPanel(rerender, state) {
     }
   }
   return el('div', { class: 'form' }, el('h2', {}, 'Agenda de ZicoTV'),
-    el('p', { class: 'note' }, 'Busca los canales que ya tienes creados a partir de los nombres de la agenda de ZicoTV. Si la agenda publica un iframe oficial compatible, se añade como señal alternativa. Si un partido queda sin fuentes, puedes asignarle un canal desde Editar evento.'), button, status, manual);
+    el('p', { class: 'note' }, 'Importa los eventos y busca coincidencias con tus canales. Si falta un canal, asígnalo en Editar evento para que aparezca en la web y la app.'), button, status, manual);
 }
 
 function zicoTokenPanel() {
@@ -869,9 +869,7 @@ function eventForm(existing, rerender, catalogState) {
     catch (error) { status.textContent = error.message; }
   } });
   const links = el('textarea', { rows: 4, placeholder: 'https://… (un enlace por línea)' }, [...new Set(manualEventStreams(existing).map(webIptvLink))].join('\n'));
-  const agendaIframe = (existing?.zicoGoIframe || existing?.zicoIframe)
-    ? el('p', { class: 'note' }, 'ZicoTV · iframe oficial importado (señal alternativa).')
-    : usesZicoAgenda(existing) ? el('p', { class: 'note' }, 'ZicoTV · sin iframe oficial compatible en la última importación. Se mantienen los canales y enlaces manuales.') : null;
+  const channelOnly = isZicoAgendaEvent(existing);
   const submit = el('button', { class: 'btn', type: 'submit' }, 'Guardar y publicar');
   let submitting = false;
   let selected = existing?.channelId || '';
@@ -885,7 +883,7 @@ function eventForm(existing, rerender, catalogState) {
   const choices = [...own.map((c) => ({ id: c.id, name: c.name })), ...tdt.map((c) => ({ id: c.id, name: c.name, tdt: true }))];
   const draw = () => {
     const channel = choices.find((c) => c.id === selected) || data.channels.find((c) => c.id === selected);
-    chosen.textContent = channel ? `Canal seleccionado: ${channel.name}${channel.tdt ? ' (TDT)' : ''}` : (existing?.zicoGoIframe || existing?.zicoIframe) ? 'Sin canal asignado: se usará el iframe oficial de ZicoTV.' : 'Añade enlaces manuales o selecciona un canal.';
+    chosen.textContent = channel ? `Canal seleccionado: ${channel.name}${channel.tdt ? ' (TDT)' : ''}` : channelOnly ? 'Sin canal asignado. El evento solo se mostrará cuando tenga un canal.' : 'Añade enlaces manuales o selecciona un canal.';
     const q = foldSearchText(query.value).trim();
     const found = choices.filter((c) => foldSearchText(c.name).includes(q)).sort(byChannelName);
     const button = (c) => el('button', { class: 'btn secondary', type: 'button', 'aria-pressed': String(c.id === selected), onclick: () => { selected = c.id; channelSelectedByAdmin = true; draw(); } }, `${c.id === selected ? '✓ ' : ''}${c.name}`);
@@ -903,7 +901,7 @@ function eventForm(existing, rerender, catalogState) {
     try {
       if (!name.value.trim()) throw new Error('Escribe el nombre del evento.');
       if (!(imported && !selectedCover) && !validCover(selectedCover)) throw new Error('Añade una portada o un enlace de imagen HTTPS.');
-      const streams = [...new Set(links.value.split(/\r?\n/).map((s) => webIptvLink(s.trim())).filter(Boolean))];
+      const streams = channelOnly ? manualEventStreams(existing) : [...new Set(links.value.split(/\r?\n/).map((s) => webIptvLink(s.trim())).filter(Boolean))];
       if (!streams.length && !((imported || usesZicoAgenda(existing)) && !selected) && !choices.some((c) => c.id === selected) && !data.channels.some((c) => c.id === selected)) throw new Error('Selecciona un canal de la lista.');
       let entry = { ...(existing || {}), id: existing?.id || `evento-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`, name: name.value.trim(), cover: selectedCover, channelId: selected, streams, startAt: madridInstant(start.value), featured: star.checked, leagueId: league.value, homeTeamId: home.value, awayTeamId: away.value, status: state.value, season: season.value.trim(), round: round.value.trim(), venue: venue.value.trim(), description: description.value.trim() };
       const link = matchLink.value.trim();
@@ -914,7 +912,7 @@ function eventForm(existing, rerender, catalogState) {
         Object.assign(entry, { matchUrl: link, matchId: resolved.matchId, matchDate: resolved.matchDate });
       } else { delete entry.matchUrl; delete entry.matchId; delete entry.matchDate; }
       if (streams.some(aceContentId)) status.textContent = 'Preparando Ace Stream en IONOS…';
-      entry = editedZicoEventStreams(entry, await publishableStreams(streams));
+      entry = editedZicoEventStreams(entry, channelOnly ? streams : await publishableStreams(streams));
       if (channelSelectedByAdmin) entry = selectEventChannel(entry, selected);
       if (fixtureImport) {
         // Only what differs from the import is kept, so the catalog stays small.
@@ -943,7 +941,7 @@ function eventForm(existing, rerender, catalogState) {
       status.textContent = 'Publicando…'; await saveFile(); rerender();
     } catch (error) { status.textContent = explain(error); status.className = 'error'; }
     finally { submitting = false; submit.disabled = false; }
-  } }, el('h2', {}, existing ? 'Editar evento' : 'Crear evento'), field('Nombre del evento', name), el('div', { class: 'event-fields' }, field('Liga', league), field('Fecha y hora', start, 'Horario de Madrid (España), con cambio de hora automático.'), field('Equipo local', home), field('Equipo visitante', away), field('Temporada', season), field('Jornada o fase', round), field('Estado', state), field('Lugar', venue)), field('Descripción', description), field('Enlace del partido en Google (opcional)', matchLink, 'Pega el enlace de Compartir de Google del partido. Se reconoce por el propio enlace, aunque el nombre, los equipos o la fecha del evento no coincidan. Marcador, estadísticas y alineaciones: ESPN; solo partidos de su cobertura.'), el('div', { class: 'actions' }, matchCheck, matchPick), matchPreview, pickList, el('label', { class: 'actions' }, star, 'Destacar en portada'), field(imported ? 'Foto de portada (opcional)' : 'Foto de portada', upload, imported ? 'Sin portada se usa el fondo de la liga con los escudos de los dos equipos.' : 'La imagen ocupa toda la carátula. Se comprime y se guarda en GitHub al publicar.'), field('O pega el enlace HTTPS de la portada', cover), preview, field('Enlaces adicionales del evento', links, 'Un enlace por línea, incluidos enlaces Ace Stream. Se añaden a las fuentes del canal, o puedes usarlos sin seleccionar canal. La reproducción depende del proveedor.'), agendaIframe, field('Buscar canal (opcional si añades enlaces)', query), chosen, options,
+  } }, el('h2', {}, existing ? 'Editar evento' : 'Crear evento'), field('Nombre del evento', name), el('div', { class: 'event-fields' }, field('Liga', league), field('Fecha y hora', start, 'Horario de Madrid (España), con cambio de hora automático.'), field('Equipo local', home), field('Equipo visitante', away), field('Temporada', season), field('Jornada o fase', round), field('Estado', state), field('Lugar', venue)), field('Descripción', description), field('Enlace del partido en Google (opcional)', matchLink, 'Pega el enlace de Compartir de Google del partido. Se reconoce por el propio enlace, aunque el nombre, los equipos o la fecha del evento no coincidan. Marcador, estadísticas y alineaciones: ESPN; solo partidos de su cobertura.'), el('div', { class: 'actions' }, matchCheck, matchPick), matchPreview, pickList, el('label', { class: 'actions' }, star, 'Destacar en portada'), field(imported ? 'Foto de portada (opcional)' : 'Foto de portada', upload, imported ? 'Sin portada se usa el fondo de la liga con los escudos de los dos equipos.' : 'La imagen ocupa toda la carátula. Se comprime y se guarda en GitHub al publicar.'), field('O pega el enlace HTTPS de la portada', cover), preview, channelOnly ? null : field('Enlaces adicionales del evento', links, 'Un enlace por línea, incluidos enlaces Ace Stream. Se añaden a las fuentes del canal, o puedes usarlos sin seleccionar canal. La reproducción depende del proveedor.'), field(channelOnly ? 'Buscar canal' : 'Buscar canal (opcional si añades enlaces)', query), chosen, options,
   el('div', { class: 'actions' }, submit, existing ? el('a', { class: 'ghost', href: '#/admin/evento' }, 'Cancelar edición') : null), status);
 }
 
@@ -958,7 +956,7 @@ function eventList(rerender, state) {
     const found = [...data.events, ...(data.fixtures || []).map((f) => fixtureEvent(f, data))].sort(eventOrder).filter(e => (!league.value || e.leagueId === league.value) && `${e.name} ${eventMeta(e, data)}`.toLocaleLowerCase('es').includes(query.value.trim().toLocaleLowerCase('es')));
     output.replaceChildren(...found.map(event => el('div', { class: 'item' },
       el('img', { src: event.cover || data.teams.find((t) => t.id === event.homeTeamId)?.logo || undefined, alt: '', style: event.cover ? 'object-fit:cover' : 'object-fit:contain' }),
-      el('div', { class: 'meta' }, el('b', {}, `${event.featured ? '★ ' : ''}${event.name}`), el('span', {}, eventMeta(event, data)), el('span', {}, data.channels.find(c => c.id === event.channelId)?.name || (state?.channels || []).find((c) => c.id === event.channelId)?.name || (manualEventStreams(event).length ? `${manualEventStreams(event).length} fuentes del evento` : event.imported || usesZicoAgenda(event) ? 'Canal por confirmar · Importado' : 'Canal no disponible'))),
+      el('div', { class: 'meta' }, el('b', {}, `${event.featured ? '★ ' : ''}${event.name}`), el('span', {}, eventMeta(event, data)), el('span', {}, data.channels.find(c => c.id === event.channelId)?.name || (state?.channels || []).find((c) => c.id === event.channelId)?.name || (!isZicoAgendaEvent(event) && manualEventStreams(event).length ? `${manualEventStreams(event).length} fuentes del evento` : event.imported || usesZicoAgenda(event) ? 'Canal por confirmar · Importado' : 'Canal no disponible'))),
       el('div', { class: 'actions' }, el('a', { class: 'btn small secondary', href: eventPath({ ...event, slug: slugs.get(event.id) }) }, 'Abrir evento'),
         el('button', { class: 'btn small secondary', type: 'button', onclick: async (e) => {
           try { const button = e.currentTarget; await navigator.clipboard.writeText(eventShareLink({ ...event, slug: slugs.get(event.id) })); button.textContent = 'Copiado'; }

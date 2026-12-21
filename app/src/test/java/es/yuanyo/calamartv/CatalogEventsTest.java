@@ -42,15 +42,15 @@ public class CatalogEventsTest {
     event.put("zicoStreams", new JSONArray().put(page));
     assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());
     event.put("zicoManualStreams", new JSONArray().put(page));
-    assertEquals(Collections.singletonList(page), Catalog.events(Collections.emptyList(), data, now, true).get(0).streams);
+    assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());
     event.remove("zicoManualStreams");
     event.remove("zicoStreams");
     event.getJSONArray("streams").put("https://bp.zicotv.cc/api/player/22");
-    assertEquals(1, Catalog.events(Collections.emptyList(), data, now, true).size());
+    assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());
     event.put("imported", false);
     try { SharedCatalog.validate(data); fail("A manual event still needs a cover"); } catch (JSONException expected) {}
   }
-  @Test public void agendaEventPlaysItsAssignedCatalogChannelAndDropsOnlyLegacyLinks() throws Exception {
+  @Test public void agendaEventPlaysOnlyItsAssignedCatalogChannel() throws Exception {
     JSONObject data = catalog(), event = data.getJSONArray("events").getJSONObject(0);
     String legacy = "https://bp.zicotv.cc/channels/4", alias = "https://zicotv.gcorecdn.com/api/player/4";
     String manual = "https://example.com/manual.m3u8";
@@ -61,49 +61,49 @@ public class CatalogEventsTest {
     long now = SportsCatalog.instant("2026-11-04T18:00:00Z");
     List<Catalog.Channel> live = Catalog.liveEvents(Catalog.events(Catalog.merge(null, data), data, now, false), now);
     assertEquals("sports", live.get(0).channelId);
-    assertEquals(Arrays.asList("https://example.com/one.m3u8", manual), live.get(0).streams);
+    assertEquals(Collections.singletonList("https://example.com/one.m3u8"), live.get(0).streams);
     event.put("zicoManualStreams", new JSONArray().put(alias));
-    assertEquals(Arrays.asList("https://example.com/one.m3u8", alias, manual),
+    assertEquals(Collections.singletonList("https://example.com/one.m3u8"),
         Catalog.events(Catalog.merge(null, data), data, now, false).get(0).streams);
   }
 
-  @Test public void officialIframeIsLastAndWorksWithoutAnAssignedChannel() throws Exception {
+  @Test public void legacyIframesNeverAppearInTheAgendaSourcePicker() throws Exception {
     JSONObject data = catalog(), event = data.getJSONArray("events").getJSONObject(0);
     String direct = "https://example.com/one.m3u8";
     String official = "https://bp.zicotv.cc/api/player/8";
-    String frame = ProviderPlayers.agendaFrame(official);
+    data.getJSONArray("channels").getJSONObject(0).getJSONArray("streams").put(official).put(ProviderPlayers.agendaFrame(official));
     event.put("id", "zico-event-98019").put("imported", true).put("cover", "")
         .put("startAt", "2026-11-04T20:00:00Z").put("zicoIframe", official);
     SharedCatalog.validate(data);
     long now = SportsCatalog.instant("2026-11-04T18:00:00Z");
     Catalog.Channel withChannel = Catalog.events(Catalog.merge(null, data), data, now, true).get(0);
-    assertEquals(Arrays.asList(direct, frame), withChannel.streams);
-    assertEquals(Arrays.asList(direct, frame), AppSources.forAndroid(withChannel.streams));
+    assertEquals(Collections.singletonList(direct), withChannel.streams);
+    assertEquals(Collections.singletonList(direct), AppSources.forAndroid(withChannel.streams));
     event.put("channelId", "");
-    assertEquals(Collections.singletonList(frame), Catalog.events(Collections.emptyList(), data, now, true).get(0).streams);
+    assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());
     event.remove("zicoIframe");
     event.put("zicoGoIframe", "https://zicotvgo.sbs/api/player/36");
     SharedCatalog.validate(data);
-    String go = SportsCatalog.WEB + "zico-player.html#official/go/36";
-    assertEquals(Collections.singletonList(go), AppSources.forAndroid(
-        Catalog.events(Collections.emptyList(), data, now, true).get(0).streams));
+    assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());
+    event.put("channelId", "sports");
+    assertEquals(Collections.singletonList(direct), Catalog.events(Catalog.merge(null, data), data, now, true).get(0).streams);
+    event.put("channelId", "");
     event.remove("zicoGoIframe");
     event.put("zicoIframe", "https://example.com/api/player/8");
     try { SharedCatalog.validate(data); fail("Invalid iframe accepted"); } catch (JSONException expected) {}
     assertTrue(Catalog.events(Collections.emptyList(), data, now, true).isEmpty());
   }
 
-  @Test public void agendaPlayerWithBracketsInPathSurvivesValidationAndReachesPlayback() throws Exception {
+  @Test public void manualPlayerWithBracketsInPathSurvivesValidationAndReachesPlayback() throws Exception {
     JSONObject data = catalog(), event = data.getJSONArray("events").getJSONObject(0);
     String original = "https://example.com/embed/Football/Local-[ES]/1?quality=hd";
     String player = "https://example.com/embed/Football/Local-%5BES%5D/1?quality=hd";
-    event.put("id", "zico-event-98019").put("imported", true).put("channelId", "").put("cover", "")
-        .put("streams", new JSONArray().put("https://bp.zicotv.cc/events/98019").put(original));
+    event.put("channelId", "").put("streams", new JSONArray().put(original));
     SharedCatalog.validate(data);
     long now = SportsCatalog.instant("2026-11-04T18:00:00Z");
     Catalog.Channel card = Catalog.events(Collections.emptyList(), data, now, true).get(0);
     assertEquals(player, AppSources.forAndroid(card.streams).get(0));
-    assertEquals(original, event.getJSONArray("streams").getString(1));
+    assertEquals(original, event.getJSONArray("streams").getString(0));
     assertEquals("http://[::1]/one.m3u8", UserChannels.normalizeEventSource("http://[::1]/one.m3u8"));
     assertNull(UserChannels.normalizeEventSource("https://user@example.com/embed/[ES]"));
   }
