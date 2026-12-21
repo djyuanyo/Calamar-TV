@@ -228,7 +228,8 @@ try {
   await page.goto(base+'/zico-player.html#official/go/36');
   await page.getByText(/Fuente retirada/).waitFor();
   assert.equal(await page.locator('iframe').count(),0);
-  await page.goto(base+'/zico-player.html#premium/4');
+  // Changing only the fragment reuses the previous document without running the module again.
+  await page.goto(base+'/zico-player.html?case=premium#premium/4');
   const wrapper = page.locator('iframe');
   await wrapper.waitFor();
   assert.equal(await wrapper.getAttribute('src'),'https://bp.zicotv.cc/api/player/4?st=sample-embed-signature-test');
