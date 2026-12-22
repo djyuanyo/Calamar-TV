@@ -443,7 +443,8 @@ final class Library {
         o.put("key", e == null ? id : e.id).put("section", section).put("item", id).put("episode", e == null ? "" : e.id)
             .put("url", e == null ? url : e.url).put("title", e == null ? title : episodeTitle(e)).put("name", title)
             .put("sub", e == null ? (year > 0 ? String.valueOf(year) : "") : e.seasonLabel() + " · " + e.title())
-            .put("image", e != null && !e.still.isEmpty() ? e.still : !backdrop.isEmpty() ? backdrop : poster);
+            .put("image", e != null && !e.still.isEmpty() ? e.still : !backdrop.isEmpty() ? backdrop : poster)
+            .put("runtime_minutes", e == null ? runtime : e.runtime);
         if (e != null) {
           o.put("aired", e.aired);
           int[] marks = skipMarks(skip, e.season);
