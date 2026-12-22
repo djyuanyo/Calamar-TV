@@ -1,5 +1,7 @@
 """Drive imports expose only video links; their API key is authenticated and encrypted."""
 import json
+import math
+import struct
 import os
 import pathlib
 import shutil
@@ -112,6 +114,54 @@ class DriveRelayTest(unittest.TestCase):
                 ['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', target], text=True))
             self.assertEqual([s['codec_name'] for s in video['streams']], ['h264', 'aac'])
             self.assertAlmostEqual(float(video['format']['duration']), 2, delta=.15)
+
+    @unittest.skipUnless(shutil.which('ffmpeg') and shutil.which('ffprobe'), 'requires FFmpeg')
+    def test_drive_audio_prevents_clipping_without_boosting_quiet_audio(self):
+        # Float PCM keeps the original waveform intact until the production segment converter runs.
+        fixtures = {
+            'hot-stereo': 'aevalsrc=0.99*sin(2*PI*997*t)|0.99*sin(2*PI*997*t):s=44100:d=3:c=stereo',
+            'hot-surround': ('aevalsrc=0.99*sin(2*PI*997*t)|0.99*sin(2*PI*997*t)|'
+                             '0.99*sin(2*PI*997*t)|0.8*sin(2*PI*80*t)|'
+                             '0.99*sin(2*PI*997*t)|0.99*sin(2*PI*997*t):s=48000:d=3:c=5.1'),
+            'quiet-stereo': 'aevalsrc=0.25*sin(2*PI*440*t)|0.2*sin(2*PI*550*t):s=44100:d=3:c=stereo',
+            'mono': 'sine=frequency=450:sample_rate=32000:duration=3',
+            'silent': None,
+        }
+        for name, audio in fixtures.items():
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as directory:
+                original = str(pathlib.Path(directory) / 'original.mkv')
+                target = str(pathlib.Path(directory) / 'part.ts')
+                source = ['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'color=c=gray:s=160x90:r=25:d=3']
+                if audio:
+                    source += ['-f', 'lavfi', '-i', audio, '-c:a', 'pcm_f32le', '-shortest']
+                subprocess.run(source + ['-c:v', 'mpeg4', original], check=True)
+                result = json.loads(php(
+                    f'$input=["-i",{json.dumps(original)}]; $output=[]; driveCompatExec($input,$output);'
+                    '$info=driveCompatMetadata(implode("\\n",$output)); $logs=[];'
+                    f'$args=driveCompatSegmentArguments($input,0,3,$info["audio"],{json.dumps(target)});'
+                    '$ok=driveCompatExec($args,$logs); echo json_encode([$ok,$logs]);'))
+                self.assertTrue(result[0], result[1])
+                probe = json.loads(subprocess.check_output(
+                    ['ffprobe', '-v', 'error', '-show_streams', '-show_format', '-of', 'json', target], text=True))
+                tracks = [stream for stream in probe['streams'] if stream['codec_type'] == 'audio']
+                self.assertAlmostEqual(float(probe['format']['duration']), 3, delta=.15)
+                if not audio:
+                    self.assertEqual(tracks, [])
+                    continue
+                self.assertEqual(len(tracks), 1)
+                self.assertEqual(tracks[0]['codec_name'], 'aac')
+                self.assertEqual(tracks[0]['profile'], 'LC')
+                self.assertEqual(tracks[0]['channels'], 2)
+                self.assertEqual(tracks[0]['sample_rate'], '48000')
+                pcm = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', target, '-map', '0:a:0',
+                                               '-c:a', 'pcm_f32le', '-f', 'f32le', '-'])
+                samples = struct.unpack('<' + 'f' * (len(pcm) // 4), pcm)
+                self.assertTrue(samples)
+                self.assertLess(max(abs(v) for v in samples), 1.0, 'decoded AAC must not clip')
+                if name == 'quiet-stereo':
+                    center = samples[len(samples)//4:3*len(samples)//4]
+                    rms = math.sqrt(sum(v*v for v in center) / len(center))
+                    self.assertAlmostEqual(rms, math.sqrt((.25**2 + .2**2) / 4), delta=.015)
 
     def test_http_rejects_unsigned_video_and_allows_cast_preflight(self):
         with socket.socket() as sock:
