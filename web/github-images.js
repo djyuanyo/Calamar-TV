@@ -1,5 +1,5 @@
 /** Catalog photos live in GitHub; the hosting holds the repository credential. */
-export const IMAGE_ENDPOINT = 'https://calamarmenciano.com/calamar-images.php';
+export const IMAGE_ENDPOINT = 'https://calamarmenciano.es/calamar-images.php';
 const RAW = 'https://raw.githubusercontent.com/djyuanyo/Calamar-TV/main/web/images/';
 export async function imageIdentity(data) {
   const match = /^data:image\/(jpeg|png|webp);base64,([A-Za-z0-9+/]+=*)$/.exec(data);
