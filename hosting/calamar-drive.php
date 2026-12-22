@@ -399,12 +399,15 @@ function driveCompatCacheFile($dir, $key, $suffix, $generate) {
     } finally { fclose($lock); }
 }
 
+// Explicit stereo rematrixing and headroom prevent loud multichannel mixes from clipping.
+// Keep the limiter's automatic makeup gain disabled and compensate its lookahead delay.
 function driveCompatSegmentArguments($input, $start, $length, $audio, $tmp) {
     return array_merge(array('-loglevel', 'error', '-y', '-ss', (string)$start), $input, array(
         '-t', sprintf('%.3F', $length), '-map', '0:V:0', '-map', $audio,
         '-vf', "yadif=deint=interlaced,scale=w='min(1280,iw)':h='min(720,ih)':force_original_aspect_ratio=decrease:force_divisible_by=2",
         '-c:v', 'libx264', '-preset', 'ultrafast', '-threads', '2', '-profile:v', 'main', '-pix_fmt', 'yuv420p', '-r', '30', '-g', '60',
-        '-crf', '23', '-maxrate', '2500k', '-bufsize', '2500k', '-c:a', 'aac', '-ac', '2', '-ar', '48000', '-b:a', '128k',
+        '-crf', '23', '-maxrate', '2500k', '-bufsize', '2500k', '-af', 'aresample=48000:rematrix_maxval=1,aformat=channel_layouts=stereo,alimiter=limit=0.7943:level=false:latency=true',
+        '-c:a', 'aac', '-profile:a', 'aac_low', '-ac', '2', '-ar', '48000', '-b:a', '160k',
         '-f', 'mpegts', $tmp));
 }
 
@@ -441,7 +444,7 @@ function driveCompat($file, $token, $head) {
         driveAnswer(array('error' => 'Segmento fuera de rango.'), 404);
     $start = (int)$part * DRIVE_SEGMENT_SECONDS;
     $length = min(DRIVE_SEGMENT_SECONDS, $info['duration'] - $start);
-    $segment = driveCompatCacheFile($dir, hash('sha256', $key . ':' . $part), 'segment', function($tmp) use ($inputUrl, $start, $length, $info) {
+    $segment = driveCompatCacheFile($dir, hash('sha256', 'audio-clean-v2:' . $key . ':' . $part), 'segment', function($tmp) use ($inputUrl, $start, $length, $info) {
         $args = driveCompatSegmentArguments(driveCompatInput($inputUrl), $start, $length, $info['audio'], $tmp);
         $output = array();
         if (!driveCompatExec($args, $output) || !is_file($tmp) || filesize($tmp) < 188)
