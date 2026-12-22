@@ -97,7 +97,7 @@ try {
   await page.getByText('Ahora mismo no hay eventos en directo.', { exact: false }).waitFor();
   await page.evaluate(() => { navigator.share = async (data) => { window.__liveShared = data; }; });
   await page.getByRole('button', { name: '⤴ Compartir' }).click();
-  assert.equal(await page.evaluate(() => window.__liveShared.url), 'https://djyuanyo.github.io/Calamar-TV/directo/');
+  assert.equal(await page.evaluate(() => window.__liveShared.url), 'https://calamartv.com/directo/');
 
   await page.locator('.nav a').filter({ hasText: 'Inicio' }).click();
   await page.locator('.event-card:not(.live-rail *)').waitFor();
@@ -155,7 +155,7 @@ try {
   // Sharing an event uses its preview page (cover and name in WhatsApp).
   await page.evaluate(() => { navigator.share = async data => { window.__shared = data; }; });
   await page.getByRole('button', { name: 'Compartir', exact: true }).click();
-  assert.deepEqual(await page.evaluate(() => window.__shared), { title: 'Local vs visitante', url: 'https://djyuanyo.github.io/Calamar-TV/evento/local-vs-visitante/' });
+  assert.deepEqual(await page.evaluate(() => window.__shared), { title: 'Local vs visitante', url: 'https://calamartv.com/evento/local-vs-visitante/' });
   await page.locator('#player-viewers:not([hidden])').waitFor();
   assert.equal(await page.locator('#player-viewers b').textContent(), '3');
   assert.equal(await page.locator('#player-viewers .sr').textContent(), '3 personas viendo');

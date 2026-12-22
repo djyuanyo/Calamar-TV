@@ -15,7 +15,7 @@ test('Madrid time converts winter and summer and round trips',()=>{
 test('event links use the slug of the event name, like channels, and ignore the chosen channel',()=>{
   const data=make(); const before=events(merge(null,data),data)[0];
   assert.equal(eventPath(before),'#/evento/partido');
-  assert.equal(eventShareLink(before),'https://djyuanyo.github.io/Calamar-TV/evento/partido/');
+  assert.equal(eventShareLink(before),'https://calamartv.com/evento/partido/');
   data.channels[0]={...channel,name:'Otro canal'};
   assert.equal(eventPath(events(merge(null,data),data)[0]),'#/evento/partido');
   data.events[0].name='Final de Copa: Menciana–Ñora';

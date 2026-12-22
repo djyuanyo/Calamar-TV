@@ -3047,7 +3047,7 @@ public class MainActivity extends Activity {
     share.setContentDescription("Compartir");
     share.setOnClickListener(v -> {
       Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-          .putExtra(Intent.EXTRA_TEXT, item.title + " · https://djyuanyo.github.io/Calamar-TV/" + Library.page(section) + "/" + Uri.encode(item.id) + "/");
+          .putExtra(Intent.EXTRA_TEXT, item.title + " · " + SportsCatalog.WEB + Library.page(section) + "/" + Uri.encode(item.id) + "/");
       try { startActivity(Intent.createChooser(send, "Compartir")); }
       catch (RuntimeException none) { Toast.makeText(this, "No hay ninguna aplicación para compartir.", Toast.LENGTH_SHORT).show(); }
     });

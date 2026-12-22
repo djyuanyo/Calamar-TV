@@ -96,7 +96,7 @@ final class SportsCatalog {
   }
 
   /** Shared link: the public web publishes evento/<slug>/ with the cover and name for WhatsApp. */
-  static final String WEB = "https://djyuanyo.github.io/Calamar-TV/";
+  static final String WEB = "https://calamartv.com/";
   static String link(String slug) { return WEB + "evento/" + slug + "/"; }
   /** A league's shared link: the public web publishes liga/<slug>/ with its card. */
   static String liveLink() { return WEB + "directo/"; }
