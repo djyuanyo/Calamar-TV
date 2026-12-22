@@ -27,6 +27,14 @@ BASE = 'https://djyuanyo.github.io/Calamar-TV/'
 
 
 class EventPagesTest(unittest.TestCase):
+    def test_custom_domain_preserves_public_slugs(self):
+        base = 'https://calamartv.com/'
+        for kind, slug in [('canal', 'la-1'), ('evento', 'local-visitante'), ('series', 's123')]:
+            html = pages.page({'name': 'Prueba'}, {}, slug, base, base + 'image.jpg', kind=kind, text='Prueba')
+            self.assertIn(f'og:url" content="{base}{kind}/{slug}/"', html)
+            self.assertIn(f'{base}#/{kind}/{slug}', html)
+            self.assertNotIn('djyuanyo.github.io', html)
+
     def test_slugs_match_the_web(self):
         self.assertEqual(pages.event_slugs(CATALOG), {'b': 'local-vs-visitante-co', 'a': 'final-de-copa-nora-1', 'c': 'final-de-copa-nora-2',
                                                       'd': 'celtic-vs-celta', 'e': 'betis-vs-feyenoord'})

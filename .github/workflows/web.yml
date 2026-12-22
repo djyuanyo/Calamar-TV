@@ -59,7 +59,7 @@ jobs:
       - name: Probar el registro de canales en el VPS
         run: node --test tools/iptv_registration.test.mjs
       - name: Probar los enlaces de los canales
-        run: node --test tools/access_policy.test.mjs tools/iptv_lists.test.mjs tools/multi_view.test.mjs tools/app_links.test.mjs tools/library_folders.test.mjs tools/library_vidara.test.mjs tools/hosted_sources.test.mjs tools/hls_continuity.test.mjs tools/zico_channel.test.mjs tools/renewable_player.test.mjs tools/match_scores.test.mjs tools/sports.test.mjs tools/events.test.mjs tools/catalog_slugs.test.mjs tools/stream_errors.test.mjs tools/direct_player.test.mjs tools/player_sources.test.mjs tools/ts_player.test.mjs tools/cast_player.test.mjs tools/audience.test.mjs tools/github_images.test.mjs tools/library.test.mjs tools/progress_sync.test.mjs tools/library_home.test.mjs tools/tdt_events.test.mjs tools/polymarket.test.mjs tools/votes.test.mjs tools/match_center.test.mjs tools/library_tmdb.test.mjs tools/library_lulu.test.mjs tools/library_browse.test.mjs tools/autoplay.test.mjs tools/trailer.test.mjs tools/event_sources.test.mjs tools/player_tracks.test.mjs tools/profiles.test.mjs
+        run: node --test tools/site_domain.test.mjs tools/access_policy.test.mjs tools/iptv_lists.test.mjs tools/multi_view.test.mjs tools/app_links.test.mjs tools/library_folders.test.mjs tools/library_vidara.test.mjs tools/hosted_sources.test.mjs tools/hls_continuity.test.mjs tools/zico_channel.test.mjs tools/renewable_player.test.mjs tools/match_scores.test.mjs tools/sports.test.mjs tools/events.test.mjs tools/catalog_slugs.test.mjs tools/stream_errors.test.mjs tools/direct_player.test.mjs tools/player_sources.test.mjs tools/ts_player.test.mjs tools/cast_player.test.mjs tools/audience.test.mjs tools/github_images.test.mjs tools/library.test.mjs tools/progress_sync.test.mjs tools/library_home.test.mjs tools/tdt_events.test.mjs tools/polymarket.test.mjs tools/votes.test.mjs tools/match_center.test.mjs tools/library_tmdb.test.mjs tools/library_lulu.test.mjs tools/library_browse.test.mjs tools/autoplay.test.mjs tools/trailer.test.mjs tools/event_sources.test.mjs tools/player_tracks.test.mjs tools/profiles.test.mjs
       - name: Actualizar canales TDT
         if: github.event_name == 'workflow_dispatch' || github.event.schedule == '17 */6 * * *'
         run: |
@@ -122,7 +122,11 @@ jobs:
         with:
           path: .tdt-epg/ripper-es.xml.gz
           key: ripper-epg-v1-${{ steps.epg-clock.outputs.slot }}
+      - uses: actions/configure-pages@v5
+        id: pages
       - name: Montar la web
+        env:
+          PAGES_BASE_URL: ${{ steps.pages.outputs.base_url }}
         run: |
           mkdir -p _site
           cp -r web/. _site/
@@ -141,7 +145,7 @@ jobs:
           # Every deploy loads as a whole: without this a browser can mix new and cached old files.
           python tools/version_assets.py _site "${GITHUB_SHA::12}"
           # One page per event and channel with its card drawn as image, so shared links show it in WhatsApp.
-          python tools/event_pages.py _site https://djyuanyo.github.io/Calamar-TV/ .share-cache
+          python tools/event_pages.py _site "${PAGES_BASE_URL%/}/" .share-cache
           # Copies of the administrator's logos on this web: some logo sites are blocked in Spain.
           python tools/logo_mirror.py _site .share-cache
           python -c "import json; [json.load(open(f'_site/data/{n}.json')) for n in ('tdt', 'custom')]"
@@ -155,7 +159,6 @@ jobs:
           npm ci --prefix tizen --no-audit --no-fund
           node tizen/build.mjs _site/downloads/Calamar-TV-Tizen.wgt
           unzip -tq _site/downloads/Calamar-TV-Tizen.wgt
-      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
