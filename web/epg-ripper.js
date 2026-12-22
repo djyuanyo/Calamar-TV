@@ -1,5 +1,6 @@
 import { epgId, epgSource } from './epg.js';
-export const RIPPER_GUIDE = 'https://djyuanyo.github.io/Calamar-TV/data/ripper-es.xml.gz';
+import { WEB_BASE } from './site-url.js';
+export const RIPPER_GUIDE = WEB_BASE + 'data/ripper-es.xml.gz';
 export function channelGuideFields(url, rawId) {
   const override = url.trim(), value = rawId.trim();
   if (!override && !value) return { source: '', id: '' };
