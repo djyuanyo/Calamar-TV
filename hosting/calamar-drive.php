@@ -256,20 +256,25 @@ function driveServiceMedia($file, $url, $head, $range) {
     return null;
 }
 
+const DRIVE_THROTTLED_MESSAGE = 'Google Drive ha limitado temporalmente el acceso a este vídeo. Inténtalo más tarde.';
+
+function driveRequireNotThrottled($status) {
+    if ($status === 429) driveAnswer(array('error' => DRIVE_THROTTLED_MESSAGE, 'reason' => 'drive_throttled'), 429);
+    return $status;
+}
+
 function driveStream($file, $head = false) {
     $range = $_SERVER['HTTP_RANGE'] ?? '';
     if (!driveRange($range)) driveAnswer(array('error' => 'Rango de vídeo no válido.'), 416);
     @set_time_limit(0); @ini_set('zlib.output_compression', '0');
     while (ob_get_level()) { if (!@ob_end_clean()) break; }
     $api = 'https://www.googleapis.com/drive/v3/files/' . $file['id'] . '?alt=media&supportsAllDrives=true';
-    $authorizedStatus = driveServiceMedia($file, $api, $head, $range);
-    $status = $authorizedStatus === 416 ? 416 : driveTransfer($file, $api, $head, $range);
-    // Google can allow an anonymous shared download even when its API cannot deliver that file.
+    // Stop immediately when Drive refuses access due to a limit. Do not retry by other routes.
+    $authorizedStatus = driveRequireNotThrottled(driveServiceMedia($file, $api, $head, $range));
+    $status = $authorizedStatus === 416 ? 416 : driveRequireNotThrottled(driveTransfer($file, $api, $head, $range));
     if ($status !== 416) {
-        $publicStatus = driveTransfer($file, drivePublicDownload($file), $head, $range);
-        $status = $status === 429 ? 429 : $publicStatus;
+        $status = driveRequireNotThrottled(driveTransfer($file, drivePublicDownload($file), $head, $range));
     }
-    if ($status === 429 || $authorizedStatus === 429) driveAnswer(array('error' => 'Google Drive ha alcanzado la cuota de descarga de este vídeo.'), 429);
     driveAnswer(array('error' => 'Google Drive no ha entregado el vídeo. Comprueba que siga compartido y tenga cuota disponible.',
         'upstream_http' => $status), $status === 416 ? 416 : 502);
 }
@@ -354,7 +359,7 @@ function driveCompatInspect($url) {
     } catch (RuntimeException $error) {
         $reason = 'formato';
         if (preg_match('/(?:HTTP error|Server returned) 429/i', $description))
-            throw new RuntimeException('Google Drive ha alcanzado la cuota de descarga de este vídeo.', 429);
+            throw new RuntimeException(DRIVE_THROTTLED_MESSAGE, 429);
         if (preg_match('/(?:timed out|timeout|Operation canceled)/i', $description)) $reason = 'tiempo de espera';
         elseif (preg_match('/(?:certificate|verifyhost|TLS)/i', $description)) $reason = 'conexión TLS';
         elseif (preg_match('/(?:HTTP error|Server returned) (\d{3})/i', $description, $match)) $reason = 'HTTP ' . $match[1];
