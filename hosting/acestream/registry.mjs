@@ -80,7 +80,9 @@ export function registryServer(file, authorize = verifyAdmin, metrics = startVps
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Origin');
     const origin = req.headers.origin;
-    if (origin && !origins.has(origin)) return reply(res, 403);
+    const metricsOrigin = req.url === '/ace-metrics' && (req.method === 'GET' || req.method === 'OPTIONS')
+      && (origin === 'https://calamartv.com' || origin === 'https://www.calamartv.com');
+    if (origin && !origins.has(origin) && !metricsOrigin) return reply(res, 403);
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     const readsMetrics = req.url === '/ace-metrics';
     if (!readsMetrics && req.url !== '/ace-register') return reply(res, 404);
