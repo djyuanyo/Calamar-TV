@@ -1,4 +1,5 @@
 import { libraryPartNames } from './drive-renewal.js';
+import { emailCredentialNotice } from './access-policy.js';
 import { playbackReportTarget } from './channel-reports.js';
 import { externalizeImages, imageRequest } from './github-images.js';
 import { firebaseConfig } from './firebase-config.js';
@@ -295,14 +296,13 @@ export async function visits(from, to) {
 }
 
 export function explain(error) {
+  const credentialNotice = emailCredentialNotice(error.code);
+  if (credentialNotice) return credentialNotice;
   const messages = {
     'auth/popup-closed-by-user': 'Has cerrado la ventana de Google. Puedes volver a entrar.',
     'auth/popup-blocked': 'Permite las ventanas emergentes para acceder con Google.',
     'auth/unauthorized-domain': 'Este dominio todavía no está autorizado para acceder con Google.',
     'auth/invalid-email': 'Ese correo no es válido.',
-    'auth/invalid-credential': 'El correo o la contraseña no son correctos.',
-    'auth/wrong-password': 'El correo o la contraseña no son correctos.',
-    'auth/user-not-found': 'No hay ninguna cuenta con ese correo.',
     'auth/email-already-in-use': 'Ya hay una cuenta con ese correo. Entra con él o recupera la contraseña.',
     'auth/weak-password': 'La contraseña tiene que tener al menos 6 caracteres.',
     'auth/too-many-requests': 'Demasiados intentos. Espera un momento y vuelve a probar.',

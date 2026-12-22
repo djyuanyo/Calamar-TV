@@ -977,9 +977,10 @@ public class AccountActivity extends Activity {
   /** Firebase's errors in plain Spanish (as explain() on the web). */
   static String explain(Exception error) {
     String code = error instanceof com.google.firebase.auth.FirebaseAuthException ? ((com.google.firebase.auth.FirebaseAuthException) error).getErrorCode() : "";
+    String credentialNotice = EmailCredentialNotice.forCode(code);
+    if (credentialNotice != null) return credentialNotice;
     switch (code) {
       case "ERROR_INVALID_EMAIL": return "Ese correo no es válido.";
-      case "ERROR_WRONG_PASSWORD": case "ERROR_INVALID_CREDENTIAL": case "ERROR_USER_NOT_FOUND": return "El correo o la contraseña no son correctos.";
       case "ERROR_EMAIL_ALREADY_IN_USE": return "Ya hay una cuenta con ese correo. Entra con él o recupera la contraseña.";
       case "ERROR_WEAK_PASSWORD": return "La contraseña tiene que tener al menos 6 caracteres.";
       case "ERROR_TOO_MANY_REQUESTS": return "Demasiados intentos. Espera un momento y vuelve a probar.";

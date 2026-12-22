@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { accessDecision, webPolicy, mergeUserDirectory, findUsers } from '../web/access-policy.js';
+import { accessDecision, webPolicy, mergeUserDirectory, findUsers, emailCredentialNotice } from '../web/access-policy.js';
 import { createWebAccess } from '../web/web-access.js';
 import { verificationCode, verificationDraft } from '../web/verification-reminder.js';
 const base = { policy: { requireLogin:true }, policyReady:true, authReady:true, blockReady:true, user:null };
@@ -55,4 +55,13 @@ test('deleted users disappear from the directory even when their old profile exi
   const profiles = [{ uid: 'deleted', json: '{"profiles":[{"name":"Old"}]}' }];
   const access = [{ uid: 'deleted', blocked: true, deleted: true }, { uid: 'blocked', blocked: true }];
   assert.deepEqual(mergeUserDirectory(members, profiles, access).map(user => user.uid), ['blocked']);
+});
+
+
+test('email sign-in gives one useful Google hint without confirming a registered account', () => {
+  const codes = ['auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/wrong-password', 'auth/user-not-found'];
+  const messages = codes.map(emailCredentialNotice);
+  assert.equal(new Set(messages).size, 1);
+  assert.match(messages[0], /Si te registraste con Google, inicia sesión con Google/);
+  for (const other of ['auth/too-many-requests', 'auth/invalid-email', 'auth/network-request-failed', undefined]) assert.equal(emailCredentialNotice(other), null);
 });
