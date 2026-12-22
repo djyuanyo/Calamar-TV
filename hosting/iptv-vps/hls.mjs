@@ -14,7 +14,7 @@ import { createRegistry } from './register.mjs';
 import { verifyViewer } from './access.mjs';
 
 const route = /^\/iptv-hls\/([a-f0-9]{32})\/(index\.m3u8|seg[0-9]{1,16}\.ts)$/;
-const origins = new Set(['https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com']);
+const origins = new Set(['https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com', 'https://calamartv.com']);
 const wordpressPlayback = new Set(['https://calamarmenciano.es', 'https://www.calamarmenciano.es']);
 const sampleBytes = 256 * 1024;
 const presenceIdle = 45000;
