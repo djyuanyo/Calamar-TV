@@ -15,7 +15,7 @@ test('only the two exact Calamar TV origins select the root domain', () => {
   assert.equal(siteBase(undefined), LEGACY_WEB_BASE);
 });
 
-test('share links and clean library titles use the current official origin', () => {
+test('shared URLs use the canonical domain without changing local navigation', () => {
   for (const base of [LEGACY_WEB_BASE, 'https://calamartv.com/', 'https://www.calamartv.com/']) {
     const script = [
       "import assert from 'node:assert/strict';",
@@ -23,8 +23,10 @@ test('share links and clean library titles use the current official origin', () 
       "const s = await import('./web/sports.js');",
       "const l = await import('./web/library-links.js');",
       "const d = await import('./web/device-login.js');",
-      "assert.equal(s.channelShareLink({slug:'la-1'}), " + JSON.stringify(base + 'canal/la-1/') + ");",
-      "assert.equal(s.eventShareLink({slug:'local-visitante'}), " + JSON.stringify(base + 'evento/local-visitante/') + ");",
+      "assert.equal(s.channelShareLink({slug:'la-1'}), " + JSON.stringify('https://calamartv.com/canal/la-1/') + ");",
+      "assert.equal(s.eventShareLink({slug:'local-visitante'}), " + JSON.stringify('https://calamartv.com/evento/local-visitante/') + ");",
+      "assert.equal(l.libraryShareUrl('peliculas', 'm 123'), 'https://calamartv.com/peliculas/m%20123/');",
+      "assert.equal(l.libraryShareUrl('series', 's123'), 'https://calamartv.com/series/s123/');",
       "assert.equal(l.libraryItemHref('series', 's123'), " + JSON.stringify(base + 'series/s123/') + ");",
       "assert.equal(l.currentRouteHash(), '#/series/s123');",
       "assert.equal(d.DEVICE_LOGIN_URL, " + JSON.stringify(base + 'tv/') + ");",

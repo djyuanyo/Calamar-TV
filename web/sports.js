@@ -2,18 +2,18 @@ import { googleMatchUrl } from './match-scores.js';
 export const EVENT_STATES = { scheduled: 'Programado', live: 'En juego', finished: 'Finalizado' };
 /** The event's link uses the slug of its name, like channels: #/evento/local-vs-visitante. */
 export const eventPath = (event) => `#/evento/${encodeURIComponent(event.slug || event.eventId || event.id)}`;
-import { WEB_BASE } from './site-url.js';
+import { WEB_BASE, PUBLIC_SHARE_BASE } from './site-url.js';
 export { WEB_BASE };
 /**
  * Link to share: tools/event_pages.py publishes evento/<slug>/ on the public web with the cover and
  * the name for WhatsApp, and it opens the event. Until that page exists 404.html still opens it.
  */
-export const eventShareLink = (event) => `${WEB_BASE}evento/${encodeURIComponent(event.slug || event.eventId || event.id)}/`;
+export const eventShareLink = (event) => `${PUBLIC_SHARE_BASE}evento/${encodeURIComponent(event.slug || event.eventId || event.id)}/`;
 /** A league's link to share: tools/event_pages.py publishes liga/<slug>/ with the league's card. */
-export const liveShareLink = () => `${WEB_BASE}directo/`;
-export const leagueShareLink = (slug) => `${WEB_BASE}liga/${encodeURIComponent(slug)}/`;
+export const liveShareLink = () => `${PUBLIC_SHARE_BASE}directo/`;
+export const leagueShareLink = (slug) => `${PUBLIC_SHARE_BASE}liga/${encodeURIComponent(slug)}/`;
 /** A channel's link to share: tools/event_pages.py publishes canal/<slug>/ with its logo card. */
-export const channelShareLink = (channel) => `${WEB_BASE}canal/${encodeURIComponent(channel.slug || channel.id)}/`;
+export const channelShareLink = (channel) => `${PUBLIC_SHARE_BASE}canal/${encodeURIComponent(channel.slug || channel.id)}/`;
 export const eventOrder = (a, b) => (Date.parse(a.startAt) || Infinity) - (Date.parse(b.startAt) || Infinity) || String(a.id).localeCompare(String(b.id));
 export function eventMeta(event, data) {
   const league = (data?.leagues || []).find((l) => l.id === event.leagueId)?.name || '';

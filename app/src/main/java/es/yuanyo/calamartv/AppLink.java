@@ -16,6 +16,8 @@ final class AppLink {
       if ("https".equalsIgnoreCase(uri.getScheme()) && "djyuanyo.github.io".equalsIgnoreCase(uri.getHost())) {
         if (!"/Calamar-TV".equals(uri.getRawPath()) && !uri.getRawPath().startsWith("/Calamar-TV/")) return null;
         route = uri.getRawFragment() != null ? uri.getRawFragment() : uri.getRawPath().substring("/Calamar-TV".length());
+      } else if ("https".equalsIgnoreCase(uri.getScheme()) && ("calamartv.com".equalsIgnoreCase(uri.getHost()) || "www.calamartv.com".equalsIgnoreCase(uri.getHost()))) {
+        route = uri.getRawFragment() != null ? uri.getRawFragment() : uri.getRawPath();
       } else if ("calamartv".equalsIgnoreCase(uri.getScheme()) && "open".equalsIgnoreCase(uri.getHost())) route = uri.getRawPath();
       else return null;
       if (route == null) return null;

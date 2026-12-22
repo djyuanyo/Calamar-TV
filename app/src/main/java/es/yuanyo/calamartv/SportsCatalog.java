@@ -96,11 +96,13 @@ final class SportsCatalog {
   }
 
   /** Shared link: the public web publishes evento/<slug>/ with the cover and name for WhatsApp. */
+  // Internal resources retain their existing origin; shared catalog pages use the canonical domain.
   static final String WEB = "https://djyuanyo.github.io/Calamar-TV/";
-  static String link(String slug) { return WEB + "evento/" + slug + "/"; }
+  static final String SHARE_WEB = "https://calamartv.com/";
+  static String link(String slug) { return SHARE_WEB + "evento/" + slug + "/"; }
   /** A league's shared link: the public web publishes liga/<slug>/ with its card. */
-  static String liveLink() { return WEB + "directo/"; }
-  static String leagueLink(String slug) { return WEB + "liga/" + slug + "/"; }
+  static String liveLink() { return SHARE_WEB + "directo/"; }
+  static String leagueLink(String slug) { return SHARE_WEB + "liga/" + slug + "/"; }
 
   /** Link name of every league, as leagueSlugs() on the web: its name, repeated names get -2, -3… */
   static Map<String, String> leagueSlugs(JSONObject data) {

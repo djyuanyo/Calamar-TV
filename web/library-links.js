@@ -1,10 +1,11 @@
-import { WEB_BASE } from './sports.js';
+import { WEB_BASE, PUBLIC_SHARE_BASE } from './site-url.js';
 
 const titleRoute = /^#\/(peliculas|series|documentales)\/([^/?#]+)$/;
 const onPages = () => globalThis.location?.href.startsWith(WEB_BASE);
 
-export const libraryShareUrl = (page, id) => WEB_BASE + page + '/' + encodeURIComponent(id) + '/';
-export const libraryItemHref = (page, id) => onPages() ? libraryShareUrl(page, id) : '#/' + page + '/' + encodeURIComponent(id);
+const libraryPagePath = (page, id) => page + '/' + encodeURIComponent(id) + '/';
+export const libraryShareUrl = (page, id) => PUBLIC_SHARE_BASE + libraryPagePath(page, id);
+export const libraryItemHref = (page, id) => onPages() ? WEB_BASE + libraryPagePath(page, id) : '#/' + page + '/' + encodeURIComponent(id);
 
 function titleHash(url) {
   if (!url.startsWith(WEB_BASE)) return '';

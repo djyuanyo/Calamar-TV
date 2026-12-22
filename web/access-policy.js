@@ -1,4 +1,8 @@
 // The same policy is used on the web, Android and Android TV. Missing settings require a real account.
+// Account existence and sign-in provider must not be disclosed before authentication.
+const emailCredentialErrors = new Set(['auth/invalid-credential', 'auth/invalid-login-credentials', 'auth/wrong-password', 'auth/user-not-found']);
+export const emailCredentialNotice = code => emailCredentialErrors.has(code) ? 'El correo o la contraseña no son correctos. Si te registraste con Google, inicia sesión con Google.' : null;
+
 export const DEFAULT_WEB_ACCESS = Object.freeze({ requireLogin: true });
 export const webPolicy = value => ({ requireLogin: value?.requireLogin !== false });
 export const registeredAccount = user => !!user && user.isAnonymous !== true && user.pending !== true && user.emailVerified !== false;
