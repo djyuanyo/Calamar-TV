@@ -2,7 +2,8 @@ import { googleMatchUrl } from './match-scores.js';
 export const EVENT_STATES = { scheduled: 'Programado', live: 'En juego', finished: 'Finalizado' };
 /** The event's link uses the slug of its name, like channels: #/evento/local-vs-visitante. */
 export const eventPath = (event) => `#/evento/${encodeURIComponent(event.slug || event.eventId || event.id)}`;
-export const WEB_BASE = 'https://djyuanyo.github.io/Calamar-TV/';
+import { WEB_BASE } from './site-url.js';
+export { WEB_BASE };
 /**
  * Link to share: tools/event_pages.py publishes evento/<slug>/ on the public web with the cover and
  * the name for WhatsApp, and it opens the event. Until that page exists 404.html still opens it.
