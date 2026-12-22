@@ -22,6 +22,15 @@ def php(code):
 
 
 class DriveRelayTest(unittest.TestCase):
+    def test_drive_rate_limit_stops_processing_and_reports_a_neutral_error(self):
+        result = json.loads(php('driveRequireNotThrottled(429); echo "unexpected retry";'))
+        self.assertEqual(result['reason'], 'drive_throttled')
+        self.assertIn('Drive ha limitado', result['error'])
+
+    def test_drive_other_statuses_remain_unchanged(self):
+        result = json.loads(php('echo json_encode([driveRequireNotThrottled(null), driveRequireNotThrottled(403), driveRequireNotThrottled(416), driveRequireNotThrottled(502)]);'))
+        self.assertEqual(result, [None, 403, 416, 502])
+
     def test_public_download_has_the_same_id_and_resource_key_without_api_credentials(self):
         url = php('echo drivePublicDownload(["id"=>"episode123","resourceKey"=>"r_key","key"=>"PRIVATE_GOOGLE_KEY"]);')
         self.assertEqual(url, 'https://drive.usercontent.google.com/download?id=episode123&export=download&confirm=t&resourcekey=r_key')
