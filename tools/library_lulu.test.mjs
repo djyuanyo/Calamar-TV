@@ -54,21 +54,20 @@ test('once the browser may not call the API, the hosting is used directly and re
   resetLuluRoute();
 });
 
-test('when the hosting connector is unavailable, use IONOS for remaining folder reads', async () => {
+test('when the .es hosting connector is unavailable, fail closed without contacting the retired domain', async () => {
   resetLuluRoute();
   const calls = [];
   const fetcher = async (url, options) => {
     if (isDirect(url)) throw new TypeError('Failed to fetch');
     calls.push(url);
     assert.equal(options.method, 'POST');
-    if (url.startsWith('https://calamarmenciano.es/')) return json(null, 404);
-    return json({ status: 200, result: { folders: [], files: [] } });
+    assert.equal(options.redirect, 'error');
+    return json(null, 404);
   };
   try {
-    await luluFolder(0, 'clave123456', fetcher);
-    await luluFolder(1, 'clave123456', fetcher);
-    assert.deepEqual(calls, ['https://calamarmenciano.es/calamar-lulu.php',
-      'https://video.calamarmenciano.com/calamar-lulu.php', 'https://video.calamarmenciano.com/calamar-lulu.php']);
+    await assert.rejects(luluFolder(0, 'synthetic-key', fetcher), /HTTP 404.*No se ha actualizado el catálogo/);
+    await assert.rejects(luluFolder(1, 'synthetic-key', fetcher), /HTTP 404.*No se ha actualizado el catálogo/);
+    assert.deepEqual(calls, ['https://calamarmenciano.es/calamar-lulu.php', 'https://calamarmenciano.es/calamar-lulu.php']);
   } finally { resetLuluRoute(); }
 });
 

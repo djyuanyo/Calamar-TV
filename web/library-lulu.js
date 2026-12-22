@@ -24,42 +24,30 @@ export const LULU_DIRECT_MS = 12000, LULU_HOSTING_MS = 50000;
 const limited = (ms) => (typeof AbortSignal !== 'undefined' && AbortSignal.timeout ? { signal: AbortSignal.timeout(ms) } : {});
 // Once the browser is not allowed to call the API itself (CORS), the following calls go straight to the hosting.
 let directBlocked = false;
-const LULU_VPS_API = 'https://video.calamarmenciano.com/calamar-lulu.php';
-let preferredRelay = LULU_ENDPOINT;
-export const resetLuluRoute = () => { directBlocked = false; preferredRelay = LULU_ENDPOINT; };
+export const resetLuluRoute = () => { directBlocked = false; };
 const pause = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const luluUnavailable = (reason) => new Error('No se pudo consultar LuluStream en calamarmenciano.es. ' + reason + '. No se ha actualizado el catálogo.');
 
-/** Keep the working relay for the rest of the scan; fall back to IONOS if the hosting is unavailable. */
+/** Use only the configured .es relay. Never send the API key to the retired domain. */
 async function viaHosting(action, params, key, fetcher) {
-  const endpoints = [preferredRelay, preferredRelay === LULU_ENDPOINT ? LULU_VPS_API : LULU_ENDPOINT];
-  const failures = [];
-  for (const endpoint of endpoints) {
-    const label = endpoint === LULU_VPS_API ? 'IONOS' : 'hosting';
-    for (let attempt = 1; attempt <= 2; attempt++) {
-      let response, data;
-      try {
-        response = await fetcher(endpoint, { method: 'POST', body: new URLSearchParams({ api: action, ...params, key }), referrerPolicy: 'no-referrer', redirect: 'error', ...limited(LULU_HOSTING_MS) });
-        data = await response.json().catch(() => null);
-      } catch (error) {
-        if (attempt < 2) { await pause(2000); continue; }
-        failures.push(label + ': sin conexión o tiempo de espera');
-        break;
-      }
-      if (response.status >= 500) {
-        if (attempt < 2) { await pause(2000); continue; }
-        failures.push(label + ': HTTP ' + response.status);
-        break;
-      }
-      if (!data || [404, 405].includes(response.status)) {
-        failures.push(label + ': HTTP ' + response.status + ' (conector no disponible)');
-        break;
-      }
-      if (data.error) throw new Error(data.error);
-      preferredRelay = endpoint;
-      return data;
+  for (let attempt = 1; attempt <= 2; attempt++) {
+    let response, data;
+    try {
+      response = await fetcher(LULU_ENDPOINT, { method: 'POST', body: new URLSearchParams({ api: action, ...params, key }), referrerPolicy: 'no-referrer', redirect: 'error', ...limited(LULU_HOSTING_MS) });
+      data = await response.json().catch(() => null);
+    } catch (error) {
+      if (attempt < 2) { await pause(2000); continue; }
+      throw luluUnavailable('Sin conexión o tiempo de espera');
     }
+    if (response.status >= 500) {
+      if (attempt < 2) { await pause(2000); continue; }
+      throw luluUnavailable('HTTP ' + response.status);
+    }
+    if (!data || [404, 405].includes(response.status))
+      throw luluUnavailable('HTTP ' + response.status + ' (conector no disponible)');
+    if (data.error) throw new Error(data.error);
+    return data;
   }
-  throw new Error('No se pudo consultar LuluStream. ' + failures.join(' · ') + '. No se ha actualizado el catálogo.');
 }
 
 /** One API call: straight from the browser, or through the hosting when the browser is not allowed to. */
