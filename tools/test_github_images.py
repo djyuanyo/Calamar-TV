@@ -8,6 +8,23 @@ class GithubImages(unittest.TestCase):
         result = subprocess.run([PHP, '-r', "require 'hosting/calamar-images.php';\n" + code], cwd=ROOT, capture_output=True, text=True, check=True)
         return json.loads(result.stdout)
 
+
+    def test_preflight_accepts_current_domains_and_rejects_retired_or_untrusted(self):
+        data = self.run_php(r'''
+        $_SERVER['REQUEST_METHOD']='OPTIONS';
+        $origins=['https://djyuanyo.github.io','https://calamartv.com','https://www.calamartv.com','https://calamarmenciano.es','https://www.calamarmenciano.es','https://calamarmenciano.com','https://www.calamarmenciano.com','https://example.invalid'];
+        $results=[];
+        foreach($origins as $origin) {
+            $_SERVER['HTTP_ORIGIN']=$origin;
+            http_response_code(200);
+            ob_start();
+            imageMain();
+            ob_end_clean();
+            $results[]=http_response_code();
+        }
+        echo json_encode($results);''')
+        self.assertEqual(data, [204, 204, 204, 204, 204, 403, 403, 403])
+
     def test_image_upload_validates_bytes_and_uses_a_content_addressed_fixed_path(self):
         data = self.run_php(r'''
         $image='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aRZkAAAAASUVORK5CYII=';
