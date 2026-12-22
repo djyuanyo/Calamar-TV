@@ -11,14 +11,17 @@
   // preview page was published (evento/<slug>/, canal/<slug>/) still opens it in the web; the app's short link to sign
   // in from a phone (tv/<key>) opens that page.
   (function () {
-    var path = location.pathname, tv = path.match(/^(.*\/)tv\/([A-Za-z0-9]{4})\/?$/);
+    var github = location.hostname === 'djyuanyo.github.io';
+    var base = github ? '/Calamar-TV/' : '/';
+    var path = location.pathname;
+    // Previously shared paths retain the project prefix on GitHub, but not on the custom domain.
+    if (path.indexOf('/Calamar-TV/') === 0) path = path.slice('/Calamar-TV/'.length);
+    else path = path.replace(/^\/+/, '');
+    var tv = path.match(/^tv\/([A-Za-z0-9]{4})\/?$/);
     var code = (location.search.match(/[?&]c=([A-Za-z0-9]{4})/) || [])[1];
-    if (tv) { location.replace(tv[1] + '#/tv/' + tv[2].toUpperCase() + (code ? '/' + code.toUpperCase() : '')); return; }
-    var live = path.match(/^(.*\/)directo\/?$/);
-    if (live) { location.replace(live[1] + '#/directo'); return; }
-    var found = path.match(/^(.*\/)(evento|canal|liga|peliculas|series|documentales)\/([^/]+)/);
-    var base = found ? found[1] : '/' + (path.split('/')[1] || '') + '/';
-    location.replace(base + (found ? '#/' + found[2] + '/' + found[3] : ''));
+    if (tv) { location.replace(base + '#/tv/' + tv[1].toUpperCase() + (code ? '/' + code.toUpperCase() : '')); return; }
+    var route = path.match(/^(?:directo|(?:evento|canal|liga|peliculas|series|documentales)\/[^/]+(?:\/capitulo\/[^/]+)?)\/?$/);
+    location.replace(base + (route ? '#/' + route[0].replace(/\/$/, '') : ''));
   })();
 </script>
 </head>
