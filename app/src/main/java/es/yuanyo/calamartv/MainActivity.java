@@ -2175,7 +2175,7 @@ public class MainActivity extends Activity {
     if(c.event)intent.putExtra("event_info",eventInfo(c).toString());
     // Events and channels are shared from the player with their preview link (their card in WhatsApp).
     if (c.event) intent.putExtra("share_url", SportsCatalog.link(SportsCatalog.slugs(custom).get(c.id)));
-    else { String slug = Catalog.slugs(channels).get(c.id); if (slug != null) intent.putExtra("share_url", SportsCatalog.WEB + "canal/" + slug + "/"); }
+    else { String slug = Catalog.slugs(channels).get(c.id); if (slug != null) intent.putExtra("share_url", SportsCatalog.SHARE_WEB + "canal/" + slug + "/"); }
     startActivity(intent);
   }
 
@@ -3047,7 +3047,7 @@ public class MainActivity extends Activity {
     share.setContentDescription("Compartir");
     share.setOnClickListener(v -> {
       Intent send = new Intent(Intent.ACTION_SEND).setType("text/plain")
-          .putExtra(Intent.EXTRA_TEXT, item.title + " · " + SportsCatalog.WEB + Library.page(section) + "/" + Uri.encode(item.id) + "/");
+          .putExtra(Intent.EXTRA_TEXT, item.title + " · " + SportsCatalog.SHARE_WEB + Library.page(section) + "/" + Uri.encode(item.id) + "/");
       try { startActivity(Intent.createChooser(send, "Compartir")); }
       catch (RuntimeException none) { Toast.makeText(this, "No hay ninguna aplicación para compartir.", Toast.LENGTH_SHORT).show(); }
     });

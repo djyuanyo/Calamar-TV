@@ -4,6 +4,12 @@ import org.junit.Test;
 import org.json.*;
 import java.util.*;
 public class SportsCatalogTest {
+  @Test public void sharedPagesDoNotChangeTheInternalResourceOrigin() {
+    assertEquals("https://djyuanyo.github.io/Calamar-TV/", SportsCatalog.WEB);
+    assertEquals("https://calamartv.com/", SportsCatalog.SHARE_WEB);
+    assertEquals("https://calamartv.com/directo/", SportsCatalog.liveLink());
+  }
+
   @Test public void madridTimeUsesDaylightSavingAndRejectsImpossibleDates() throws Exception {
     assertEquals("2026-12-01T20:00:00.000Z",SportsCatalog.fromMadrid("2026-12-01 21:00"));
     assertEquals("2026-07-01T19:00:00.000Z",SportsCatalog.fromMadrid("2026-07-01 21:00"));

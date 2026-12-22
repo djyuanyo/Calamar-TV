@@ -67,7 +67,7 @@ final class TvChannelGuide {
             || AppSources.forAndroid(channel.streams).isEmpty()) continue;
         String slug = slugs.get(channel.id);
         indexed.put(channel.id, new Entry(channel, indexed.size() + 1, guideUrl(channel, custom),
-            slug == null ? null : SportsCatalog.WEB + "canal/" + slug + "/"));
+            slug == null ? null : SportsCatalog.SHARE_WEB + "canal/" + slug + "/"));
       }
       byId = Collections.unmodifiableMap(indexed);
       entries = Collections.unmodifiableList(new ArrayList<>(indexed.values()));
