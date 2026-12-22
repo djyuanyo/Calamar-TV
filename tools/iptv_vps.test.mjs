@@ -155,6 +155,19 @@ test('three HLS channels play concurrently and viewers of the same channel share
     assert.equal((await fetch(`${endpoint}/${first}/index.m3u8?admission=1`, { method: 'HEAD' }))
       .headers.get('x-calamar-admission'), 'normal');
     assert.deepEqual(inputs, []);
+    // Verify the canonical website's origin using HEAD only: no upstream media is requested.
+    const websiteOrigin = 'https://calamartv.com';
+    const websiteHead = await fetch(`${endpoint}/${first}/index.m3u8`, {
+      method: 'HEAD', headers: { Origin: websiteOrigin }
+    });
+    assert.equal(websiteHead.status, 200);
+    assert.equal(websiteHead.headers.get('access-control-allow-origin'), websiteOrigin);
+    const foreignHead = await fetch(`${endpoint}/${first}/index.m3u8`, {
+      method: 'HEAD', headers: { Origin: 'https://example.invalid' }
+    });
+    assert.equal(foreignHead.status, 403);
+    assert.equal(foreignHead.headers.get('access-control-allow-origin'), null);
+    assert.deepEqual(inputs, []);
     const origin = 'https://djyuanyo.github.io';
     const viewers = [first, first, second, third];
     const manifests = await Promise.all(viewers.map(key => fetch(`${endpoint}/${key}/index.m3u8`, { headers: { Origin: origin } })));
