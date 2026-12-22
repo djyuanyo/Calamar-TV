@@ -352,3 +352,23 @@ test('folder inventory errors and surviving mirrors do not generate loss alerts'
   assert.deepEqual(folderLosses(last,reconcileScan(last,{...scan,complete:false}).sections),[]);
   assert.equal(folderLosses(last,reconcileScan(last,scan).sections).length,1);
 });
+
+test('folder refresh cannot undo a VPS renewal for a movie, an episode or a mirror',async()=>{
+  const url = (id, letter='A') => 'https://video.calamarmenciano.es/calamar-drive.php?id='+id+'&v='+letter.repeat(80);
+  const film = {id:'m1',kind:'movie',title:'Película',url:url('film'),mirrors:[url('mirror')],fromFolder:true};
+  const episode = {id:'e1',season:4,episode:1,url:url('episode')+'&hls=1',fromFolder:true};
+  const show = {id:'s1',kind:'tv',title:'Serie',tmdb:{id:42,title:'Serie'},episodes:[episode]};
+  const input = {movies:[film],series:[show]};
+  const scan = {complete:true,films:[],series:[],unknown:[],inventory:[
+    {provider:'drive',id:'drive:films',section:'movies',links:[url('film','B'),url('mirror','B')]},
+    {provider:'drive',id:'drive:series',section:'series',links:[url('episode','B')]}
+  ]};
+  const result = await libraryFromScan(scan,input,'tmdb',{skipDuplicates:true,fetcher:noTmdb});
+  assert.equal(result.sections.movies[0].url,film.url);
+  assert.deepEqual(result.sections.movies[0].mirrors,film.mirrors);
+  assert.equal(result.sections.series[0].episodes[0].url,episode.url);
+  assert.deepEqual(result.sections.series[0].episodes[0].folderSources.drive_episode,['drive:series']);
+  scan.inventory[0].links.shift();
+  const next = await libraryFromScan(scan,result.sections,'tmdb',{skipDuplicates:true,fetcher:noTmdb});
+  assert.equal(next.sections.movies[0].url,film.mirrors[0]);
+});
