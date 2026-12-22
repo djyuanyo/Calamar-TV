@@ -345,24 +345,37 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     return target != null && target.matches("^[ce]:[A-Za-z0-9_-]{1,200}$") ? target : null;
   }
 
-  private String filmReportTarget() {
+  private String libraryReportTarget() {
     String target = getIntent().getStringExtra("audience_target");
-    return progressEntry != null && "movies".equals(progressEntry.optString("section"))
-        && target != null && target.matches("^l:[A-Za-z0-9_-]{1,200}$") ? target : null;
+    if (progressEntry == null || target == null || !target.matches("^l:[A-Za-z0-9_-]{1,200}$")) return null;
+    String section = progressEntry.optString("section");
+    return ("movies".equals(section) || "series".equals(section) || "documentaries".equals(section)) ? target : null;
   }
 
-  private void offerFilmReport() {
-    offerPlaybackReport(filmReportTarget());
+  private void offerLibraryReport() {
+    offerPlaybackReport(libraryReportTarget());
   }
 
   private void offerChannelReport() {
     offerPlaybackReport(channelReportTarget());
   }
 
+  private void offerFailureReport() {
+    String libraryTarget = libraryReportTarget();
+    offerPlaybackReport(libraryTarget != null ? libraryTarget : channelReportTarget());
+  }
+
   private void offerPlaybackReport(String target) {
     if (!active || isFinishing() || target == null || title == null || title.trim().isEmpty()
         || (reportDialog != null && reportDialog.isShowing())) return;
-    reportDialog = ChannelReports.offer(this, target, title, isTelevision() ? "tv" : "android");
+    // Keep the existing library item target (and current Firestore rules), but make the exact episode visible in the inbox and push.
+    String reportTitle = title;
+    if (target.startsWith("l:") && progressEntry != null && !progressEntry.optString("episode").isEmpty()) {
+      String name = progressEntry.optString("name", title);
+      int season = progressEntry.optInt("season"), episode = progressEntry.optInt("episode_number");
+      if (season > 0 && episode > 0) reportTitle = name + " · T" + season + " · Capítulo " + episode;
+    }
+    reportDialog = ChannelReports.offer(this, target, reportTitle, isTelevision() ? "tv" : "android");
   }
   private boolean mediaSystemRetry;
   private Runnable bufferingTimeout;
@@ -395,6 +408,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   private boolean episodeStarted, episodeCompleted;
   private long resumeMs;
   private boolean ended;
+  private DriveVodEndGuard driveVodEnd;
   // «Saltar intro» during the intro set for the series; «Siguiente capítulo» with a 10-second count during
   // the credits (✕ keeps watching them; the next episode still starts when this one ends).
   private static final int NEXT_COUNT = 10;
@@ -409,6 +423,8 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   // Films, series and documentaries, as in Netflix: under the bar the time watched and the time left.
   private final Runnable remainingTick = new Runnable() { public void run() {
     TextView left = playerView == null ? null : playerView.findViewById(androidx.media3.ui.R.id.exo_duration);
+    if (driveVodEnd != null && player != null)
+      driveVodEnd.sample(player.getCurrentPosition(), player.getDuration(), player.isPlaying());
     if (left != null && player != null && player.getDuration() > 0)
       left.setText(Library.remainingTime(player.getDuration() - player.getCurrentPosition()));
     handler.postDelayed(this, 500);
@@ -561,7 +577,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       });
     }
     if (progressEntry == null) sourceButton = button(controls, "Fuentes", this::chooseSource);
-    if (filmReportTarget() != null) button(controls, "Avisar de un fallo", this::offerFilmReport);
+    if (libraryReportTarget() != null) button(controls, "Avisar de un fallo", this::offerLibraryReport);
     // Channels and events, as on the web: their preview link (their card in WhatsApp) through the share sheet.
     if (shareUrl != null) {
       ImageButton shareButton = new ImageButton(this);
@@ -1272,6 +1288,9 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       return;
     }
     releasePlayer();
+    if (progressEntry != null && CastSource.driveCompatibility(source.url) != null)
+      driveVodEnd = new DriveVodEndGuard(progressEntry.optInt("runtime_minutes"),
+          !progressEntry.optString("episode").isEmpty(), CastSource.isDriveCompatibility(source.url), resumeMs);
     DataSource.Factory http;
     // The signed URL and its media must use the same working system route to our hosting.
     final boolean hostedSource = hostingPlayback && HostingPlayback.isRelay(source.url);
@@ -1382,6 +1401,13 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
             if (instance != player || !active) return;
             if (state == Player.STATE_READY) {
               cancelBufferingTimeout();
+              if (driveVodEnd != null) {
+                driveVodEnd.sample(instance.getCurrentPosition(), instance.getDuration(), instance.isPlaying());
+                if (!CastSource.isDriveCompatibility(source.url) && driveVodEnd.suspiciousDuration(instance.getDuration())) {
+                  handler.post(() -> prematureDriveEnd(instance, source));
+                  return;
+                }
+              }
               keepControlsVisible(false);
               automaticAttempts = 0;
               status.setText("");
@@ -1390,7 +1416,10 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
               status.setText("Cargando vídeo…");
               armBufferingTimeout(instance, source);
             } else if (state == Player.STATE_ENDED && progressEntry != null) {
-              endEpisode();
+              cancelBufferingTimeout();
+              if (driveVodEnd != null && !driveVodEnd.canComplete(instance.getCurrentPosition(), instance.getDuration()))
+                handler.post(() -> prematureDriveEnd(instance, source));
+              else endEpisode();
             } else cancelBufferingTimeout();
           }
 
@@ -1417,6 +1446,13 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
             if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
                 || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT || detail.contains("RESET")) {
               if (retryHostingAddress(source, error) || retryChromiumNetwork(source) || retrySystemNetwork(source) || tryNextZicoSource()) return;
+            }
+            if (driveVodEnd != null && CastSource.isDriveCompatibility(source.url)) {
+              handler.post(() -> {
+                if (active && instance == player)
+                  reportDriveFailure("No se pudo reproducir este archivo de Drive. Pulsa Refrescar para reintentar.");
+              });
+              return;
             }
             if (tryIptvFallback(source)) return;
             if (directUrl != null
@@ -1453,6 +1489,25 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     scheduleRenewal(source.url);
   }
 
+  /** A premature Drive EOF is a failure of this source, not a finished episode. */
+  private void prematureDriveEnd(ExoPlayer instance, VideoResolver.Source source) {
+    if (!active || instance != player || driveVodEnd == null || ended) return;
+    lastReport += "\nVídeo: duración incompleta o final prematuro de Drive.";
+    resumeMs = driveVodEnd.resumeForRetry(instance.getDuration());
+    driveVodEnd.reject(); // releasePlayer must not store the incorrect final position.
+    if (tryCompatibleDrive(source)) return;
+    reportDriveFailure("Este vídeo de Drive terminó antes de tiempo. Pulsa Refrescar para reintentar.");
+  }
+
+  private void reportDriveFailure(String message) {
+    if (driveVodEnd != null) driveVodEnd.reject();
+    handler.removeCallbacks(renewal);
+    handler.removeCallbacks(renewalRequest);
+    releasePlayer();
+    problem(message);
+    offerLibraryReport();
+  }
+
   private void cancelBufferingTimeout() {
     if (bufferingTimeout != null) handler.removeCallbacks(bufferingTimeout);
     bufferingTimeout = null;
@@ -1468,6 +1523,10 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
       if (tryCompatibleDrive(source)) return;
       if (retryHostingAddress(source, new java.net.SocketTimeoutException("Hosting sin vídeo"))) return;
       if (retryChromiumNetwork(source) || retrySystemNetwork(source) || tryNextZicoSource()) return;
+      if (driveVodEnd != null && CastSource.isDriveCompatibility(source.url)) {
+        reportDriveFailure("El modo compatible de Drive no ha respondido. Pulsa Refrescar para reintentar.");
+        return;
+      }
       if (tryIptvFallback(source)) return;
       if (directUrl != null && BrowserPlayback.supports(source.url) && channelReportTarget() == null) {
         openDirectWeb();
@@ -1608,7 +1667,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
           directUrl != null
               ? "No se pudo reproducir el enlace. Comprueba el enlace o vuelve a abrir el canal."
               : "No se pudo recuperar la emisión. Prueba otra opción en Fuentes o vuelve a abrir el canal.");
-      offerChannelReport();
+      offerFailureReport();
       return;
     }
     status.setText(message);
@@ -2189,6 +2248,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     if (!BrowserPlayback.supports(address)) {
       problem(
           "El modo web admite enlaces HLS (.m3u8) por HTTPS. Usa Modo nativo para esta fuente.");
+      offerLibraryReport();
       return;
     }
     generation++;
@@ -2219,7 +2279,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
           @Override
           public void onPageFinished(WebView view, String url) {
             if (active && webMode && generation == request && browser == view) {
-              if (channelReportTarget() != null) watchDirectWebFailure(view, request, 9);
+              if (channelReportTarget() != null || libraryReportTarget() != null) watchDirectWebFailure(view, request, 9);
               status.setText(
                   "Reproductor web · Si no empieza, pulsa Reproducir. Atrás sale de pantalla"
                       + " completa.");
@@ -2232,8 +2292,8 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
               android.webkit.WebResourceRequest resource,
               android.webkit.WebResourceError error) {
             if (resource.isForMainFrame() && active && generation == request && browser == view) {
-              problem("No se pudo cargar el reproductor web. Comprueba la conexión y vuelve a abrir el canal.");
-              offerChannelReport();
+              problem("No se pudo cargar el reproductor web. Comprueba la conexión y vuelve a abrir el vídeo.");
+              offerFailureReport();
             }
           }
         });
@@ -2250,7 +2310,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
         if (!active || generation != request || browser != view) return;
         if ("\"failed\"".equals(state) || (remaining <= 1 && !"\"playing\"".equals(state)
             && !"\"requires-input\"".equals(state))) {
-          offerChannelReport();
+          offerFailureReport();
         } else if (!"\"playing\"".equals(state) && remaining > 1) {
           watchDirectWebFailure(view, request, remaining - 1);
         }
@@ -2311,6 +2371,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   private void rememberPosition() {
     if (progressEntry == null || player == null || ended) return;
     long position = player.getCurrentPosition(), duration = player.getDuration();
+    if (driveVodEnd != null && !driveVodEnd.canRemember(position, duration)) return;
     if (position <= 0) return;
     resumeMs = position;
     if (position >= 10000) rememberEpisode(Library.Progress.finished(position, duration));
@@ -2328,6 +2389,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
   private void releasePlayer() {
     continuity = null; renewingInBackground = false;
     rememberPosition();
+    driveVodEnd = null;
     cancelBufferingTimeout();
     if (player != null) {
       playerView.setPlayer(null);
@@ -2470,7 +2532,8 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     if (duration == androidx.media3.common.C.TIME_UNSET) duration = -1;
     int shown = player == null || webMode ? 0 : Library.skipButton(skipMarks, t, duration, hasNext);
     show(skipIntroButton, shown == 1);
-    boolean next = shown == 2 && !nextDismissed;
+    boolean next = shown == 2 && !nextDismissed
+        && (driveVodEnd == null || driveVodEnd.canOfferNext(t, duration));
     show(nextButton, next);
     show(nextDismissButton, next);
     if (!next || !player.isPlaying()) { nextCountAt = -1; if (next) nextButton.setText("Siguiente capítulo"); return; }
