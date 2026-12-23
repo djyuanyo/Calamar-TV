@@ -73,7 +73,7 @@ function imageUpload($image, $token, $request = 'imageHttp') {
 function imageMain() {
     header('Cache-Control: no-store'); header('X-Content-Type-Options: nosniff'); header('Referrer-Policy: no-referrer');
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
-    if ($origin !== '' && !in_array($origin, ['https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com'], true)) { imageReply(403, ['error' => 'Origen no permitido.']); return; }
+    if ($origin !== '' && !in_array($origin, ['https://djyuanyo.github.io', 'https://calamartv.com', 'https://www.calamartv.com', 'https://calamarmenciano.es', 'https://www.calamarmenciano.es'], true)) { imageReply(403, ['error' => 'Origen no permitido.']); return; }
     if ($origin !== '') { header('Access-Control-Allow-Origin: ' . $origin); header('Vary: Origin'); }
     header('Access-Control-Allow-Methods: GET, POST, OPTIONS'); header('Access-Control-Allow-Headers: Content-Type, Authorization');
     $method = $_SERVER['REQUEST_METHOD'] ?? '';

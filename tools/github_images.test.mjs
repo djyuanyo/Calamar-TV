@@ -37,7 +37,7 @@ test('Firebase authorization goes only to the HTTPS hosting; no repository crede
   const result=await imageRequest({action:'upload',image:photo},'firebase-id-token',async(url,options)=>{
     request={url,options};return {ok:true,headers:new Headers({'content-type':'application/json'}),json:async()=>({url:'https://example.com/photo.jpg'})};
   });
-  assert.equal(request.url,'https://calamarmenciano.com/calamar-images.php');
+  assert.equal(request.url,'https://calamarmenciano.es/calamar-images.php');
   assert.equal(request.options.headers.Authorization,'Bearer firebase-id-token');
   assert.equal(new URL(request.url).search,'');assert.equal(JSON.parse(request.options.body).image,photo);assert.ok(result.url);
 });

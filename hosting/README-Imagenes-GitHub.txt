@@ -20,5 +20,5 @@ Las imágenes y sus enlaces son públicos, como las portadas del catálogo. El r
 Esto utiliza el hosting y GitHub que ya tienes; no configura servicios de pago.
 
 Si aparece «Falta subir calamar-images.php», revisa que el archivo esté en:
-https://calamarmenciano.com/calamar-images.php
+https://calamarmenciano.es/calamar-images.php
 La comprobación debe devolver JSON con configured: false o true, nunca mostrar la credencial.
