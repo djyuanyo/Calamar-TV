@@ -160,6 +160,10 @@ function luluMain() {
     header('Referrer-Policy: no-referrer');
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     $allowed = array('https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com');
+    // The catalog API is also called from the new official web domain. Keep video handling unchanged.
+    if (in_array($_SERVER['REQUEST_METHOD'] ?? '', array('POST', 'OPTIONS'), true)) {
+        $allowed = array('https://djyuanyo.github.io', 'https://calamartv.com', 'https://www.calamartv.com');
+    }
     // Chromecast plays a film from its own origin: the video (code=…&hls=1 and its signed pieces) is
     // open to any origin, as it already is without one (the app); the rest only to this web.
     $video = ($_SERVER['REQUEST_METHOD'] ?? '') === 'GET' && (isset($_GET['seg']) || isset($_GET['code']));
