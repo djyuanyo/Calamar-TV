@@ -19,7 +19,7 @@ import { fetchScores, fetchSummary, matchExpired, matchDeadline, shouldPollMatch
 import { parseMatchCenter, renderMatchCenter, eventMatchModel, withPlayerExtras, LINEUPS_ENDPOINT } from './match-center.js';
 import { fetchOdds, fetchGoalMarkets, fetchHistory } from './polymarket.js';
 import { matchKey, votingOpen, tally, voterId, myPick, rememberPick, fetchVotes, sendVote, VOTES_MS } from './votes.js';
-import { findBySlug, leagueSlugs, leagueEvents, merge, byChannelName, setLogoCopies, events, catalogEvents, PENDING, FINISHED, eventRows, liveEvents, todayLeagueEvents, thisWeekEvents, LIVE_ROW, homeHighlights, groups, categoryList, webPlayback, findChannel, explainStreamError, streamFailureReport, PLAYER_ENDPOINT } from './catalog.js';
+import { findBySlug, leagueSlugs, leagueEvents, merge, byChannelName, setLogoCopies, events, catalogEvents, PENDING, FINISHED, eventRows, liveEvents, todayLeagueEvents, thisWeekEvents, LIVE_ROW, homeHighlights, groups, categoryList, webPlayback, findChannel, explainStreamError, streamFailureReport, driveThrottleMessage, PLAYER_ENDPOINT } from './catalog.js';
 import { eventPath, eventShareLink, channelShareLink, leagueShareLink, liveShareLink, EVENT_STATES } from './sports.js';
 import { initControls, icon } from './player-controls.js';
 import { mountTs, videoFailure } from './ts-player.js';
@@ -1065,12 +1065,14 @@ async function playSource(c, index, resumeAt = 0, compatible = null, useIptvOrig
     failureHandled = true;
     if (stopStallWatch) { stopStallWatch(); stopStallWatch = null; }
     const positionToKeep = c.vod ? resumeAt || video.currentTime || 0 : 0;
-    if (compatibility && !compatible) {
+    const throttle = driveThrottleMessage(source.how.address || source.url, data?.response?.code);
+    if (throttle) data = { ...data, userMessage: throttle };
+    if (!throttle && compatibility && !compatible) {
       playSource(c, source.index, positionToKeep, true);
-    } else if (position + 1 < playable.length) {
+    } else if (!throttle && position + 1 < playable.length) {
       playerStatus.textContent = 'Esta fuente no responde. Probando la siguiente…';
       playSource(c, playable[position + 1].index, positionToKeep);
-    } else if (data?.details !== 'liveStartupTimeout' && (!compatible || data?.response?.code !== 429) && recoveryRound(c)) {
+    } else if (!throttle && data?.details !== 'liveStartupTimeout' && recoveryRound(c)) {
       // Back to the first source: a server that failed a moment ago often answers again.
       if (hls) hls.stopLoad();
       if (stopTs) { stopTs(); stopTs = null; }
@@ -1332,7 +1334,9 @@ async function playSource(c, index, resumeAt = 0, compatible = null, useIptvOrig
       if (data.fatal && source.how.address && !source.how.page && !compatible && data.response?.code === 409) data.userMessage = 'Este vídeo todavía se está procesando en LuluStream. Prueba de nuevo en un rato.';
       // Player pages read by the hosting (calamar-player.php): what failed, in plain words.
       if (data.fatal && source.how.page && /^manifest/i.test(data.details || '')) data.userMessage = pagePlaybackError(data.response?.code);
-      if (data.fatal && compatible && data.response?.code === 429) data.userMessage = 'Google Drive ha alcanzado la cuota de descarga de este vídeo.';
+      // Stop on the first explicit Drive 429, even if Hls.js would otherwise retry.
+      const throttle = driveThrottleMessage(source.how.address || source.url, data.response?.code);
+      if (throttle) { data.userMessage = throttle; void failHls(data); return; }
       if (data.fatal && compatible && data.response?.code === 503) data.userMessage = 'El hosting está adaptando otros vídeos. Pulsa Reintentar en un momento.';
       if (data.fatal || (registeredIptv && !cdn && data.response?.code === 503 && /^(manifest|level)/i.test(data.details || ''))) void failHls(data);
     });

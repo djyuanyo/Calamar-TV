@@ -196,6 +196,17 @@ export function streamExpiry(url) {
 }
 
 /** A plain-language reason for a fatal hls.js error. `code` is the HTTP status, 0 or missing when the request never got an answer. */
+/** A Drive throttle is not a codec failure: do not retry or select another route. */
+export function driveThrottleMessage(address, status) {
+  if (Number(status) !== 429) return null;
+  try {
+    const u = new URL(address);
+    const api = u.origin === 'https://www.googleapis.com' && /^\/drive\/v3\/files\/[A-Za-z0-9_-]+$/.test(u.pathname) && u.searchParams.get('alt') === 'media';
+    if (signedDriveLink(u) || api) return 'Google Drive ha limitado temporalmente el acceso a este vídeo. Inténtalo más tarde.';
+  } catch { /* Invalid addresses are not evidence of a Drive quota. */ }
+  return null;
+}
+
 export function explainStreamError({ details = '', code = 0, expiry = null, now = Date.now() } = {}) {
   if (code === 401 || code === 403) {
     if (expiry && expiry > now) return `El servidor rechaza la solicitud (HTTP ${code}), aunque el token todavía no ha caducado.`;
