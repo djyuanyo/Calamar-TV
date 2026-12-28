@@ -1316,6 +1316,9 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
     mediaProgress =
         "Esperando la lista y los fragmentos · HTTP " + (requestHttp1 ? "1.1" : "automático");
     lastReport += "\nIntento de reproducción: HTTP " + (requestHttp1 ? "1.1" : "automático");
+    final boolean driveSource = CastSource.driveCompatibility(source.url) != null;
+    DefaultMediaSourceFactory mediaFactory = new DefaultMediaSourceFactory(this).setDataSourceFactory(http);
+    if (driveSource) mediaFactory.setLoadErrorHandlingPolicy(new DriveLoadErrorPolicy());
     player =
         new ExoPlayer.Builder(this)
             // Up to 30 s ahead (it starts after 2.5 s): with only 5 s, a slow piece from a distant
@@ -1324,7 +1327,7 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
                 .setBufferDurationsMs(12000, 30000, 2500, 5000)
                 .setTargetBufferBytes(isTelevision() ? 16 * 1024 * 1024 : 32 * 1024 * 1024)
                 .setPrioritizeTimeOverSizeThresholds(false).build())
-            .setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(http))
+            .setMediaSourceFactory(mediaFactory)
             .build();
     player.setAudioAttributes(
         new androidx.media3.common.AudioAttributes.Builder()
@@ -1442,6 +1445,13 @@ public final class NativePlayerActivity extends androidx.appcompat.app.AppCompat
             lastReport += "\nVídeo: " + error.getErrorCodeName() + " · " + detail;
             lastReport += "\n" + mediaProgress;
             cancelBufferingTimeout();
+            if (driveSource && DriveLoadErrorPolicy.isThrottled(error)) {
+              handler.post(() -> {
+                if (active && instance == player)
+                  reportDriveFailure("Google Drive ha limitado temporalmente el acceso a este vídeo. Inténtalo más tarde.");
+              });
+              return;
+            }
             if (tryCompatibleDrive(source)) return;
             if (error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
                 || error.errorCode == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT || detail.contains("RESET")) {

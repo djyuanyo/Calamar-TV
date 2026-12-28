@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { explainStreamError, streamExpiry, streamFailureReport } from '../web/catalog.js';
+import { explainStreamError, streamExpiry, streamFailureReport, driveThrottleMessage } from '../web/catalog.js';
 
 const at = (iso) => Date.parse(iso);
 
@@ -68,4 +68,15 @@ test('server failures and browser decode failures are distinct from CORS', () =>
   assert.doesNotMatch(explainStreamError({ details: 'fragLoadError', code: 502 }), /CORS/);
   assert.match(explainStreamError({ details: 'mediaDecodeError' }), /navegador.*vídeo/i);
   assert.equal(streamFailureReport({ mediaCode: 3 }).mediaCode, 3);
+});
+
+test('only an explicit Drive 429 stops automatic recovery', () => {
+  const drive = 'https://video.calamarmenciano.es/calamar-drive.php?id=test&v=' + 'a'.repeat(80);
+  assert.match(driveThrottleMessage(drive, 429), /limitado temporalmente/);
+  assert.match(driveThrottleMessage(drive + '&hls=1', '429'), /limitado temporalmente/);
+  assert.match(driveThrottleMessage('https://www.googleapis.com/drive/v3/files/test?alt=media', 429), /limitado temporalmente/);
+  assert.equal(driveThrottleMessage('https://example.invalid/drive?hls=1', 429), null);
+  assert.equal(driveThrottleMessage(drive, 403), null);
+  assert.equal(driveThrottleMessage(drive, 503), null);
+  assert.equal(driveThrottleMessage(drive, undefined), null);
 });
