@@ -1,6 +1,6 @@
 {
  "source": "TDTChannels · https://github.com/LaQuay/TDTChannels",
- "updated_at": 1798153159228,
+ "updated_at": 1798698656538,
  "channels": [
   {
    "id": "la-1",
@@ -4046,7 +4046,8 @@
    "streams": [
     "https://play.turesportmedia.com/hls/abr_tvalmassora/index.m3u8"
    ],
-   "geo": false
+   "geo": false,
+   "epgId": "TVAlmassora.TV"
   },
   {
    "id": "punt-3-vall-uixo",
@@ -4907,7 +4908,7 @@
    "name": "Junta General del Principado de Asturias",
    "group": "Autonómicos",
    "region": "P. de Asturias",
-   "logo": "https://pbs.twimg.com/profile_images/2030898420681232384/TBZNbHLJ_200x200.jpg",
+   "logo": "https://pbs.twimg.com/profile_images/2134951101023543296/iBKolTF7_200x200.jpg",
    "web": "https://www.jgpa.es/emision-en-directo",
    "streams": [
     "https://wmserver.jgpa.es/live/_definst_/livestream2/playlist.m3u8"
@@ -5541,7 +5542,7 @@
    "logo": "https://graph.facebook.com/retroplustv/picture?width=200&height=200",
    "web": "https://www.retroplustv.com/#se%C3%B1ales",
    "streams": [
-    "https://scl.edge.grupoz.cl/retroplustvuno/live/playlist.m3u8"
+    "https://video06.logicahost.com.br/aretroplustv01/aretroplustv01/playlist.m3u8"
    ],
    "geo": false
   },
