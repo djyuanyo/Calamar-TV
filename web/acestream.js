@@ -1,6 +1,6 @@
-const HLS_ORIGIN = 'https://video.calamarmenciano.com';
+const REGISTER_ORIGIN = 'https://video.calamarmenciano.es';
 const CONTENT_ID = /^[a-f0-9]{40}$/i;
-const HLS_LINK = /^https:\/\/video\.calamarmenciano\.com\/ace-hls\/[a-f0-9]{32}\/index\.m3u8$/;
+const HLS_LINK = /^https:\/\/video\.calamarmenciano\.(?:com|es)\/ace-hls\/[a-f0-9]{32}\/index\.m3u8$/;
 
 export function aceContentId(input) {
   if (!/^acestream:/i.test(input)) return null;
@@ -22,7 +22,7 @@ export async function resolveAceStreams(links, getToken, request = fetch) {
     if (!id || resolved.has(id)) continue;
     let response;
     try {
-      response = await request(`${HLS_ORIGIN}/ace-register`, {
+      response = await request(`${REGISTER_ORIGIN}/ace-register`, {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ contentId: id }),
