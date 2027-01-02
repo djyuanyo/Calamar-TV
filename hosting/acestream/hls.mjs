@@ -11,6 +11,8 @@ const channelFile = '/etc/calamar-acestream/channels.json';
 const idleMs = 35000;
 const sessions = new Map();
 const origins = new Set([
+  'https://calamartv.com',
+  'https://www.calamartv.com',
   'https://djyuanyo.github.io',
   'https://calamarmenciano.com',
   'https://www.calamarmenciano.com',
