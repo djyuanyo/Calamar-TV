@@ -51,12 +51,22 @@ test('Ace Stream sources are normalized, registered once and stored as playable 
     calls.push([url, options.headers.Authorization, JSON.parse(options.body)]);
     return new Response(JSON.stringify({ url: hls }));
   });
-  assert.deepEqual(calls, [['https://video.calamarmenciano.com/ace-register', 'Bearer test-token', { contentId: id }]]);
+  assert.deepEqual(calls, [['https://video.calamarmenciano.es/ace-register', 'Bearer test-token', { contentId: id }]]);
   assert.deepEqual(result, [regular, hls]);
   assert.equal(sourceOptions(result)[1].available, true);
   assert.equal(aceContentId(regular), null);
   assert.throws(() => aceContentId('acestream:?infohash=' + id), /Content ID/);
   assert.throws(() => aceContentId(query + '&content_id=' + id), /Content ID/);
+});
+
+test('Ace registry accepts a result from the migrated host', async () => {
+  const id = 'a'.repeat(40);
+  const hls = `https://video.calamarmenciano.es/ace-hls/${'b'.repeat(32)}/index.m3u8`;
+  const result = await resolveAceStreams([`acestream://${id}`], async () => 'test-token', async (url) => {
+    assert.equal(url, 'https://video.calamarmenciano.es/ace-register');
+    return new Response(JSON.stringify({ url: hls }));
+  });
+  assert.deepEqual(result, [hls]);
 });
 
 test('regular sources work without Ace Stream registration and failures surface in the editor', async () => {
