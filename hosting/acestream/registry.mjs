@@ -9,6 +9,7 @@ const project = 'menciamedia';
 const adminEmail = 'juanjocarrillo7@gmail.com';
 const apiKey = 'AIzaSyB5lJLnPd79iEupekufK5x11SXSqYL4dsk'; // Public Firebase client key.
 const origins = new Set(['https://djyuanyo.github.io', 'https://calamarmenciano.com', 'https://www.calamarmenciano.com']);
+const migratedOrigins = new Set(['https://calamartv.com', 'https://www.calamartv.com']);
 const validId = /^[a-f0-9]{40}$/;
 const validKey = /^[a-f0-9]{32}$/;
 
@@ -80,7 +81,10 @@ export function registryServer(file, authorize = verifyAdmin, metrics = startVps
     res.setHeader('Cache-Control', 'no-store');
     res.setHeader('Vary', 'Origin');
     const origin = req.headers.origin;
-    if (origin && !origins.has(origin)) return reply(res, 403);
+    const migratedOrigin = migratedOrigins.has(origin)
+      && ((req.url === '/ace-register' && (req.method === 'POST' || req.method === 'OPTIONS'))
+        || (req.url === '/ace-metrics' && (req.method === 'GET' || req.method === 'OPTIONS')));
+    if (origin && !origins.has(origin) && !migratedOrigin) return reply(res, 403);
     if (origin) res.setHeader('Access-Control-Allow-Origin', origin);
     const readsMetrics = req.url === '/ace-metrics';
     if (!readsMetrics && req.url !== '/ace-register') return reply(res, 404);
@@ -109,7 +113,7 @@ export function registryServer(file, authorize = verifyAdmin, metrics = startVps
       if (typeof id !== 'string' || !validId.test(id)) return reply(res, 400);
       if (!await authorize(token)) return reply(res, 401);
       const key = addChannel(file, id);
-      return reply(res, 200, { url: `https://video.calamarmenciano.com/ace-hls/${key}/index.m3u8` });
+      return reply(res, 200, { url: `https://video.calamarmenciano.es/ace-hls/${key}/index.m3u8` });
     } catch (error) {
       if (res.destroyed) return;
       console.error(readsMetrics ? 'Métricas VPS:' : 'Registro Ace Stream:', error.code || error.name);
